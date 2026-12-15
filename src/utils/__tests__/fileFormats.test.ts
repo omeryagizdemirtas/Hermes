@@ -29,11 +29,17 @@ vi.mock('../downloadUtils', async (importOriginal) => {
 });
 
 import {
+  buildTxtExportContent,
   detectFileFormat,
   exportOriginalFormat,
   importTranslationFile,
   type ImportedProjectPayload,
 } from '../fileFormats';
+import {
+  canMergeWithNext,
+  mergeSegments,
+  splitSegmentAt,
+} from '../segmentSplitMerge';
 
 function makeProject(
   imported: ImportedProjectPayload,
@@ -109,7 +115,9 @@ describe('fileFormats round-trip', () => {
     expect(detectFileFormat('locales/en.json')).toBe('json');
     expect(detectFileFormat('messages.xliff')).toBe('xliff');
     expect(detectFileFormat('messages.xlf')).toBe('xliff');
-    expect(detectFileFormat('notes.txt')).toBeNull();
+    expect(detectFileFormat('notes.txt')).toBe('txt');
+    expect(detectFileFormat('NOTES.TXT')).toBe('txt');
+    expect(detectFileFormat('archive.pdf')).toBeNull();
   });
 
   it('round-trips .srt preserving timecodes, cue indices, and multi-line translations', async () => {
@@ -461,6 +469,168 @@ describe('fileFormats round-trip', () => {
     );
     expect(reimported.segments[1].source).toBe(
       'Lütfen [1]önemli şartları[/1] dikkatlice okuyun.'
+    );
+  });
+
+  it('imports and round-trips .txt in paragraph mode (default) with UTF-8 BOM, Turkish chars, blank lines, and source fallback', async () => {
+    const rawTxt = [
+      '\uFEFFBölüm 1: Başlangıç',
+      'Çağdaş çeviri araçları ğ, ş, ı, İ, ö, ü karakterlerini eksiksiz işler.',
+      '',
+      'İkinci paragraf burada yer alır. İki cümle tek paragrafta kalır.',
+      '',
+      '',
+      'Üçüncü paragraf çevrilmeden bırakılacak.',
+      '',
+    ].join('\r\n');
+
+    const imported = await importTranslationFile(
+      makeTextFile(rawTxt, 'roman.txt')
+    );
+
+    expect(imported.importedFile.format).toBe('txt');
+    expect(imported.importedFile.txtSegmentationMode).toBe('paragraph');
+    expect(imported.segments).toHaveLength(4);
+    expect(imported.segments[0].source).toBe('Bölüm 1: Başlangıç');
+    expect(imported.segments[0].source.startsWith('\uFEFF')).toBe(false);
+    expect(imported.segments[1].meta?.txtLeadingNewlines).toBe('\n');
+    expect(imported.segments[2].meta?.txtLeadingNewlines).toBe('\n\n');
+    expect(imported.segments[3].meta?.txtLeadingNewlines).toBe('\n\n\n');
+
+    const translated: Segment[] = [
+      { ...imported.segments[0], target: 'Chapter 1: Beginning' },
+      {
+        ...imported.segments[1],
+        target: 'Modern translation tools handle Turkish letters flawlessly.',
+      },
+      {
+        ...imported.segments[2],
+        target:
+          'The second paragraph sits here. Two sentences remain in one paragraph.',
+      },
+      // Leave segment #4 empty to verify fallback to source text on export
+      { ...imported.segments[3], target: '' },
+    ];
+
+    const saveRes = await exportOriginalFormat(
+      makeProject(imported, translated),
+      translated
+    );
+    expect(saveRes.saved).toBe(true);
+    expect(capturedExports).toHaveLength(1);
+    expect(capturedExports[0].filename).toBe('roman-ceviri.txt');
+
+    const exportedTxt = capturedExports[0].content as string;
+    expect(exportedTxt).toBe(
+      [
+        'Chapter 1: Beginning',
+        'Modern translation tools handle Turkish letters flawlessly.',
+        '',
+        'The second paragraph sits here. Two sentences remain in one paragraph.',
+        '',
+        '',
+        'Üçüncü paragraf çevrilmeden bırakılacak.',
+        '',
+      ].join('\n')
+    );
+  });
+
+  it('imports .txt in abbreviation-aware sentence mode and reconstructs original paragraphs on export', async () => {
+    const rawTxt =
+      'Dr. Yılmaz bugün geldi. 1. madde onaylandı!\r\n\r\nMr. Smith wrote e.g. two notes. Final line.\r\n';
+
+    const imported = await importTranslationFile(
+      makeTextFile(rawTxt, 'belge.txt'),
+      { txtMode: 'sentence' }
+    );
+
+    expect(imported.importedFile.format).toBe('txt');
+    expect(imported.importedFile.txtSegmentationMode).toBe('sentence');
+    expect(imported.segments.map((s) => s.source)).toEqual([
+      'Dr. Yılmaz bugün geldi.',
+      '1. madde onaylandı!',
+      'Mr. Smith wrote e.g. two notes.',
+      'Final line.',
+    ]);
+
+    const targets = [
+      'Dr. Yilmaz arrived today.',
+      'Article 1 was approved!',
+      'Bay Smith örn. iki not yazdı.',
+      'Son satır.',
+    ];
+    const translated = imported.segments.map((s, idx) => ({
+      ...s,
+      target: targets[idx],
+    }));
+
+    const out = buildTxtExportContent(makeProject(imported, translated), translated);
+    expect(out).toBe(
+      'Dr. Yilmaz arrived today. Article 1 was approved!\n\nBay Smith örn. iki not yazdı. Son satır.\n'
+    );
+  });
+
+  it('round-trips .txt cleanly after Split and Merge operations', async () => {
+    const rawTxt =
+      'First sentence. Second sentence.\n\nThird paragraph.\n\nFourth paragraph.\n';
+
+    const imported = await importTranslationFile(
+      makeTextFile(rawTxt, 'edit-flow.txt'),
+      { txtMode: 'paragraph' }
+    );
+    expect(imported.segments).toHaveLength(3);
+
+    // 1. Split paragraph #1 into two segments and translate both halves
+    const afterSplit = splitSegmentAt(
+      imported.segments,
+      0,
+      'First sentence.'.length
+    );
+    expect(afterSplit).toHaveLength(4);
+    expect(afterSplit[0].source).toBe('First sentence.');
+    expect(afterSplit[1].source).toBe('Second sentence.');
+    expect(afterSplit[1].meta?.txtLeadingNewlines).toBeUndefined();
+    expect(afterSplit[1].meta?.joinWithPrev).toBe(' ');
+
+    const translatedSplit: Segment[] = [
+      { ...afterSplit[0], target: 'İlk cümle.' },
+      { ...afterSplit[1], target: 'İkinci cümle.' },
+      { ...afterSplit[2], target: 'Üçüncü paragraf.' },
+      { ...afterSplit[3], target: 'Dördüncü paragraf.' },
+    ];
+
+    const splitExport = buildTxtExportContent(
+      makeProject(imported, translatedSplit),
+      translatedSplit
+    );
+    expect(splitExport).toBe(
+      'İlk cümle. İkinci cümle.\n\nÜçüncü paragraf.\n\nDördüncü paragraf.\n'
+    );
+
+    // 2. Merge paragraphs #3 and #4 (indices 2 and 3 in translatedSplit)
+    const mergeCheck = canMergeWithNext(
+      translatedSplit,
+      2,
+      imported.importedFile
+    );
+    expect(mergeCheck.canMerge).toBe(true);
+
+    const afterMerge = mergeSegments(
+      translatedSplit,
+      2,
+      imported.importedFile
+    );
+    expect(afterMerge).toHaveLength(3);
+    expect(afterMerge[2].target).toBe('Üçüncü paragraf. Dördüncü paragraf.');
+
+    const saveRes = await exportOriginalFormat(
+      makeProject(imported, afterMerge),
+      afterMerge
+    );
+    expect(saveRes.saved).toBe(true);
+    expect(capturedExports[0].filename).toBe('edit-flow-ceviri.txt');
+    expect(capturedExports[0].content).toBe(
+      'İlk cümle. İkinci cümle.\n\nÜçüncü paragraf. Dördüncü paragraf.\n'
     );
   });
 });

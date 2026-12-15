@@ -8,7 +8,7 @@ export interface SaveFileResult {
 
 export function slugifyFileName(
   name: string,
-  fallback = 'lingoguard-proje'
+  fallback = 'hermes-proje'
 ): string {
   const cleaned = name
     .trim()

@@ -56,7 +56,9 @@ export type IssueCategory =
   | 'register_inconsistency'
   | 'unnatural_phrasing';
 
-export type ImportedFileFormat = 'docx' | 'srt' | 'json' | 'xliff';
+export type ImportedFileFormat = 'docx' | 'txt' | 'srt' | 'json' | 'xliff';
+
+export type TxtSegmentationMode = 'paragraph' | 'sentence';
 
 export interface SegmentMeta {
   // v1.1.0 Faz 3 — Structural round-trip grouping for split & merged segments
@@ -78,6 +80,9 @@ export interface SegmentMeta {
   unitId?: string;
   xliffVersion?: '1.2' | '2.0';
   xliffOrderIndex?: number;
+  // TXT metadata (preserves blank lines & paragraph structure across round-trip)
+  txtParagraphIndex?: number;
+  txtLeadingNewlines?: string;
   // PO / key-based unit metadata (structural boundary protection)
   poMsgId?: string;
   poContext?: string;
@@ -93,6 +98,10 @@ export interface ImportedFileInfo {
   // - srt: optional original raw text
   originalPayload?: string;
   docxAssetKey?: string;
+  // TXT round-trip metadata
+  txtSegmentationMode?: TxtSegmentationMode;
+  txtLeadingWhitespace?: string;
+  txtTrailingNewline?: string;
 }
 
 export interface ConflictingSegmentPreview {
@@ -173,6 +182,8 @@ export interface QaEditorSettings {
   autoPropagationConfirm: boolean;
   // v1.1.0 Faz 2 — Inline AutoSuggest
   autoSuggestEnabled: boolean;
+  // v1.2 — Optional browser spellcheck on target textareas (default off to prevent false red underlines)
+  spellCheckEnabled: boolean;
 }
 
 export const DEFAULT_QA_EDITOR_SETTINGS: QaEditorSettings = {
@@ -190,6 +201,7 @@ export const DEFAULT_QA_EDITOR_SETTINGS: QaEditorSettings = {
   autoPropagationOverwriteConfirmed: false,
   autoPropagationConfirm: false,
   autoSuggestEnabled: true,
+  spellCheckEnabled: false,
 };
 
 export interface Project {

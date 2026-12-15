@@ -1,3 +1,4 @@
+import { buildHermesMarkSvg } from '../components/HermesLogo';
 import {
   LANGUAGE_OPTIONS,
   SEVERITY_LABELS,
@@ -178,12 +179,18 @@ export function buildMqmHtmlReport(
           })
           .join('');
 
+  const hermesMarkSvg = buildHermesMarkSvg({
+    size: 26,
+    monochrome: true,
+    className: 'brand-mark',
+  });
+
   return `<!doctype html>
 <html lang="tr">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LingoGuard QA Sertifikası — ${escapeHtml(project.name)}</title>
+  <title>Hermes QA Sertifikası — ${escapeHtml(project.name)}</title>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -204,30 +211,52 @@ export function buildMqmHtmlReport(
       overflow: hidden;
     }
     .topbar {
-      background: linear-gradient(135deg, #1e1b4b 0%, #312e81 55%, #4338ca 100%);
-      color: #ffffff;
-      padding: 28px 32px;
+      background: #ffffff;
+      color: #111827;
+      border-bottom: 1px solid #e2e8f0;
+      padding: 26px 32px;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 16px;
     }
-    .brand { font-size: 13px; text-transform: uppercase; letter-spacing: 0.12em; color: #c7d2fe; font-weight: 700; }
-    h1 { margin: 4px 0 6px; font-size: 24px; font-weight: 700; }
-    .meta { font-size: 13px; color: #e0e7ff; }
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+    .brand-mark { display: block; flex-shrink: 0; }
+    .brand-wordmark {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      line-height: 1;
+      color: #111827;
+    }
+    .brand-meta {
+      font-size: 12px;
+      font-weight: 500;
+      color: #475569;
+      padding-left: 10px;
+      border-left: 1px solid #cbd5e1;
+    }
+    h1 { margin: 4px 0 6px; font-size: 24px; font-weight: 700; color: #111827; }
+    .meta { font-size: 13px; color: #475569; }
     .print-btn {
-      background: #ffffff;
-      color: #312e81;
+      background: #1849C6;
+      color: #ffffff;
       border: none;
-      border-radius: 10px;
+      border-radius: 8px;
       padding: 10px 18px;
       font-size: 13px;
-      font-weight: 700;
+      font-weight: 600;
       cursor: pointer;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+      box-shadow: 0 2px 8px rgba(24, 73, 198, 0.22);
     }
-    .print-btn:hover { background: #eef2ff; }
+    .print-btn:hover { background: #143da8; }
     .content { padding: 28px 32px; }
     .hero-grid {
       display: grid;
@@ -308,7 +337,11 @@ export function buildMqmHtmlReport(
   <div class="sheet">
     <div class="topbar">
       <div>
-        <div class="brand">LingoGuard v${__APP_VERSION__} • MQM Kalite Kontrol Sertifikası</div>
+        <div class="brand-row">
+          ${hermesMarkSvg}
+          <span class="brand-wordmark">Hermes</span>
+          <span class="brand-meta">v${__APP_VERSION__} • MQM Kalite Kontrol Sertifikası</span>
+        </div>
         <h1>${escapeHtml(project.name)}</h1>
         <div class="meta">Dil Çifti: <strong>${escapeHtml(srcLangLabel)} → ${escapeHtml(tgtLangLabel)}</strong> &nbsp;|&nbsp; Tarih: <strong>${escapeHtml(now)}</strong></div>
       </div>
@@ -385,7 +418,7 @@ export function buildMqmHtmlReport(
     </div>
 
     <div class="footer">
-      <span>LingoGuard CAT + QA Studio v${__APP_VERSION__} ile oluşturuldu</span>
+      <span>Hermes — CAT &amp; QA Studio v${__APP_VERSION__} ile oluşturuldu</span>
       <span>MQM Ağırlıkları: Kritik = 5, Uyarı = 2, Öneri = 0.5 (≥95 Geçti, 85–94.9 Revizyon, &lt;85 Kaldı)</span>
     </div>
   </div>

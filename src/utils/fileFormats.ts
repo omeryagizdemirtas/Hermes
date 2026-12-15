@@ -5,6 +5,7 @@ import type {
   ImportedFileInfo,
   Project,
   Segment,
+  TxtSegmentationMode,
 } from '../types/qa';
 import {
   arrayBufferToBase64,
@@ -17,6 +18,7 @@ import {
   loadProjectBlob,
   setDocxBinaryBuffer,
 } from './projectStorage';
+import { splitLineIntoSentences } from './segmenter';
 
 export interface ImportedProjectPayload {
   projectName: string;
@@ -55,6 +57,7 @@ function buildTranslatedFileName(originalName: string, ext: string): string {
 export function detectFileFormat(fileName: string): ImportedFileFormat | null {
   const lower = fileName.trim().toLowerCase();
   if (lower.endsWith('.docx')) return 'docx';
+  if (lower.endsWith('.txt')) return 'txt';
   if (lower.endsWith('.srt')) return 'srt';
   if (lower.endsWith('.json')) return 'json';
   if (lower.endsWith('.xliff') || lower.endsWith('.xlf')) return 'xliff';
@@ -1172,11 +1175,189 @@ async function exportXliffProject(
 }
 
 /* ==========================================================================
+   5. TXT (Plain Text) — Paragraph/Sentence Import & Structure-Preserving Export
+   ========================================================================== */
+
+export interface ParsedTxtResult {
+  segments: Segment[];
+  leadingWhitespace: string;
+  trailingNewline: string;
+}
+
+export function parseTxtContent(
+  raw: string,
+  mode: TxtSegmentationMode = 'paragraph'
+): ParsedTxtResult {
+  const withoutBom = raw.replace(/^\uFEFF/, '');
+  assertNonBinaryText(withoutBom, '.txt');
+
+  const normalized = withoutBom.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  if (!normalized.trim()) {
+    throw new Error('Yüklenen .txt dosyası boş.');
+  }
+
+  const lines = normalized.split('\n');
+  const firstIdx = lines.findIndex((l) => l.trim().length > 0);
+  let lastIdx = lines.length - 1;
+  while (lastIdx > firstIdx && lines[lastIdx].trim().length === 0) {
+    lastIdx--;
+  }
+
+  const leadingWhitespace =
+    firstIdx > 0 ? `${lines.slice(0, firstIdx).join('\n')}\n` : '';
+  const trailingNewline =
+    lastIdx < lines.length - 1
+      ? `\n${lines.slice(lastIdx + 1).join('\n')}`
+      : '';
+
+  const segments: Segment[] = [];
+  let blankLineCount = 0;
+  let paragraphIdx = 0;
+  let segIndex = 1;
+
+  for (let i = firstIdx; i <= lastIdx; i++) {
+    const trimmed = lines[i].trim();
+    if (!trimmed) {
+      blankLineCount++;
+      continue;
+    }
+
+    const separatorBefore =
+      paragraphIdx === 0 ? '' : '\n'.repeat(blankLineCount + 1);
+    blankLineCount = 0;
+
+    const groupId = `txt-p-${paragraphIdx}`;
+
+    if (mode === 'sentence') {
+      const sentenceParts = splitLineIntoSentences(trimmed);
+      const parts = sentenceParts.length > 0 ? sentenceParts : [trimmed];
+      parts.forEach((sentence, sIdx) => {
+        segments.push({
+          id: `seg-${segIndex}`,
+          index: segIndex,
+          lineGroup: paragraphIdx,
+          source: sentence,
+          target: '',
+          meta: {
+            exportGroupId: groupId,
+            txtParagraphIndex: paragraphIdx,
+            ...(sIdx === 0
+              ? { txtLeadingNewlines: separatorBefore }
+              : { joinWithPrev: ' ' }),
+          },
+        });
+        segIndex++;
+      });
+    } else {
+      segments.push({
+        id: `seg-${segIndex}`,
+        index: segIndex,
+        lineGroup: paragraphIdx,
+        source: trimmed,
+        target: '',
+        meta: {
+          exportGroupId: groupId,
+          txtParagraphIndex: paragraphIdx,
+          txtLeadingNewlines: separatorBefore,
+        },
+      });
+      segIndex++;
+    }
+
+    paragraphIdx++;
+  }
+
+  if (segments.length === 0) {
+    throw new Error('Yüklenen .txt dosyasında çevrilebilir metin bulunamadı.');
+  }
+
+  return { segments, leadingWhitespace, trailingNewline };
+}
+
+export function buildTxtExportContent(
+  project: Project,
+  segments: Segment[]
+): string {
+  const info = project.importedFile;
+  const groups: Segment[][] = [];
+
+  for (const seg of segments) {
+    const groupId = seg.meta?.exportGroupId;
+    const prevGroup = groups[groups.length - 1];
+    if (
+      groupId &&
+      prevGroup &&
+      prevGroup[0].meta?.exportGroupId === groupId
+    ) {
+      prevGroup.push(seg);
+    } else {
+      groups.push([seg]);
+    }
+  }
+
+  let out = info?.txtLeadingWhitespace ?? '';
+  for (let gIdx = 0; gIdx < groups.length; gIdx++) {
+    const group = groups[gIdx];
+    const text = combineGroupSegmentTexts(group, ' ');
+    if (gIdx > 0) {
+      out += group[0].meta?.txtLeadingNewlines ?? '\n';
+    }
+    out += text;
+  }
+  out += info?.txtTrailingNewline ?? '';
+  return out;
+}
+
+async function importTxtFile(
+  file: File,
+  mode: TxtSegmentationMode = 'paragraph'
+): Promise<ImportedProjectPayload> {
+  const raw = await file.text();
+  const parsed = parseTxtContent(raw, mode);
+
+  return {
+    projectName: file.name,
+    importedFile: {
+      format: 'txt',
+      fileName: file.name,
+      txtSegmentationMode: mode,
+      txtLeadingWhitespace: parsed.leadingWhitespace,
+      txtTrailingNewline: parsed.trailingNewline,
+    },
+    segments: parsed.segments,
+    sourceText: parsed.segments.map((s) => s.source).join('\n'),
+    targetText: parsed.segments.map((s) => s.target).join('\n'),
+  };
+}
+
+async function exportTxtProject(
+  project: Project,
+  segments: Segment[]
+): Promise<SaveFileResult> {
+  const info = project.importedFile;
+  if (!info || info.format !== 'txt') {
+    throw new Error('Bu proje .txt olarak içe aktarılmamış.');
+  }
+
+  const content = buildTxtExportContent(project, segments);
+  return saveExportedFile(
+    buildTranslatedFileName(info.fileName, 'txt'),
+    content,
+    'text/plain;charset=utf-8'
+  );
+}
+
+/* ==========================================================================
    Unified Entrypoints
    ========================================================================== */
 
+export interface ImportTranslationOptions {
+  txtMode?: TxtSegmentationMode;
+}
+
 export async function importTranslationFile(
-  file: File
+  file: File,
+  options?: ImportTranslationOptions
 ): Promise<ImportedProjectPayload> {
   if (!file) {
     throw new Error('İçe aktarılacak dosya seçilmedi.');
@@ -1185,7 +1366,7 @@ export async function importTranslationFile(
   const format = detectFileFormat(file.name);
   if (!format) {
     throw new Error(
-      `Desteklenmeyen dosya biçimi: "${file.name}". Desteklenen formatlar: .docx, .srt, .json, .xliff / .xlf`
+      `Desteklenmeyen dosya biçimi: "${file.name}". Desteklenen formatlar: .docx, .txt, .srt, .json, .xliff / .xlf`
     );
   }
 
@@ -1198,6 +1379,8 @@ export async function importTranslationFile(
   switch (format) {
     case 'docx':
       return importDocxFile(file);
+    case 'txt':
+      return importTxtFile(file, options?.txtMode ?? 'paragraph');
     case 'srt':
       return importSrtFile(file);
     case 'json':
@@ -1219,6 +1402,8 @@ export async function exportOriginalFormat(
   switch (format) {
     case 'docx':
       return exportDocxProject(project, segments);
+    case 'txt':
+      return exportTxtProject(project, segments);
     case 'srt':
       return exportSrtProject(project, segments);
     case 'json':

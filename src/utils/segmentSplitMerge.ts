@@ -100,6 +100,7 @@ function deriveExportGroupId(seg: Segment): string {
   const m = seg.meta;
   if (m?.exportGroupId) return m.exportGroupId;
   if (m?.paragraphIndex !== undefined) return `docx-p-${m.paragraphIndex}`;
+  if (m?.txtParagraphIndex !== undefined) return `txt-p-${m.txtParagraphIndex}`;
   if (m?.startTime !== undefined || m?.srtIndex !== undefined) {
     return `srt-cue-${m.srtIndex ?? seg.id}`;
   }
@@ -201,6 +202,12 @@ export function areSameStructuralOrigin(
   if (
     ma.paragraphIndex !== undefined &&
     ma.paragraphIndex === mb.paragraphIndex
+  ) {
+    return true;
+  }
+  if (
+    ma.txtParagraphIndex !== undefined &&
+    ma.txtParagraphIndex === mb.txtParagraphIndex
   ) {
     return true;
   }
@@ -599,7 +606,11 @@ export function splitSegmentAt(
       ...seg.meta,
       exportGroupId: groupId,
     };
-    const { consumedParagraphIndices: _omitConsumed, ...restMeta } = seg.meta;
+    const {
+      consumedParagraphIndices: _omitConsumed,
+      txtLeadingNewlines: _omitTxtLeading,
+      ...restMeta
+    } = seg.meta;
     part2Meta = {
       ...restMeta,
       exportGroupId: groupId,
@@ -784,6 +795,13 @@ export function mergeSegments(
         toGroupId: string;
       }
     | undefined;
+  let unifyTxtParagraph:
+    | {
+        fromParagraphIndex: number;
+        toParagraphIndex: number;
+        toGroupId: string;
+      }
+    | undefined;
 
   if (segA.meta || segB.meta) {
     const baseMeta: SegmentMeta = {
@@ -795,6 +813,29 @@ export function mergeSegments(
       baseMeta.joinWithPrev = segA.meta.joinWithPrev;
     } else {
       delete baseMeta.joinWithPrev;
+    }
+    // Preserve segA's txtLeadingNewlines (separator before segA's paragraph), never segB's
+    if (segA.meta?.txtLeadingNewlines !== undefined) {
+      baseMeta.txtLeadingNewlines = segA.meta.txtLeadingNewlines;
+    } else {
+      delete baseMeta.txtLeadingNewlines;
+    }
+
+    // TXT cross-paragraph merge handling
+    if (
+      segA.meta?.txtParagraphIndex !== undefined &&
+      segB.meta?.txtParagraphIndex !== undefined &&
+      segA.meta.txtParagraphIndex !== segB.meta.txtParagraphIndex
+    ) {
+      const targetTxtIdx = segA.meta.txtParagraphIndex;
+      const unifiedGroupId = deriveExportGroupId(segA);
+      baseMeta.txtParagraphIndex = targetTxtIdx;
+      baseMeta.exportGroupId = unifiedGroupId;
+      unifyTxtParagraph = {
+        fromParagraphIndex: segB.meta.txtParagraphIndex,
+        toParagraphIndex: targetTxtIdx,
+        toGroupId: unifiedGroupId,
+      };
     }
 
     if (mergedTags && Object.keys(mergedTags).length > 0) {
@@ -939,6 +980,17 @@ export function mergeSegments(
         ...s.meta,
         paragraphIndex: unifyDocxParagraph.toParagraphIndex,
         exportGroupId: unifyDocxParagraph.toGroupId,
+      };
+    } else if (
+      unifyTxtParagraph &&
+      s.meta?.txtParagraphIndex === unifyTxtParagraph.fromParagraphIndex
+    ) {
+      const { txtLeadingNewlines: _dropLeading, ...restTxtMeta } = s.meta;
+      updatedMeta = {
+        ...restTxtMeta,
+        txtParagraphIndex: unifyTxtParagraph.toParagraphIndex,
+        exportGroupId: unifyTxtParagraph.toGroupId,
+        joinWithPrev: s.meta.joinWithPrev ?? ' ',
       };
     }
 

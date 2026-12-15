@@ -59,18 +59,18 @@ const SEVERITY_STYLES: Record<
   }
 > = {
   critical: {
-    badge: 'border-rose-500/40 bg-rose-500/15 text-rose-300',
-    border: 'border-l-rose-500',
+    badge: 'border-danger-border bg-danger-soft text-danger-fg',
+    border: 'border-l-danger-bar',
     icon: AlertCircle,
   },
   warning: {
-    badge: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
-    border: 'border-l-amber-500',
+    badge: 'border-warning-border bg-warning-soft text-warning-fg',
+    border: 'border-l-warning-bar',
     icon: AlertTriangle,
   },
   suggestion: {
-    badge: 'border-sky-500/40 bg-sky-500/15 text-sky-300',
-    border: 'border-l-sky-500',
+    badge: 'border-info-border bg-info-soft text-info-fg',
+    border: 'border-l-info-bar',
     icon: Info,
   },
 };
@@ -162,20 +162,20 @@ export function QaReportPanel({
       className={
         embedded
           ? 'flex min-h-0 flex-1 flex-col'
-          : 'flex flex-col overflow-hidden rounded-xl border border-slate-800/90 bg-[#111827]/90 lg:sticky lg:top-[76px] lg:max-h-[calc(100vh-96px)]'
+          : 'flex flex-col overflow-hidden rounded-card border border-line-subtle bg-surface shadow-card lg:sticky lg:top-[78px] lg:max-h-[calc(100vh-96px)]'
       }
     >
       {/* Panel Header */}
-      <div className="border-b border-slate-800/80 p-4">
+      <div className="border-b border-line-subtle p-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <ShieldAlert className="h-4 w-4 text-indigo-400" />
-            <h2 className="text-sm font-semibold text-slate-100">
+            <ShieldAlert className="h-4 w-4 text-accent-icon" />
+            <h2 className="font-heading text-[15px] font-semibold text-fg">
               Hata Raporu
             </h2>
           </div>
           {hasRunQa && (
-            <span className="rounded-full border border-slate-700 bg-slate-800/90 px-2.5 py-0.5 font-mono text-[11px] font-medium text-slate-200">
+            <span className="rounded-badge border border-line-subtle bg-subtle px-2.5 py-0.5 text-xs font-medium tabular-nums text-fg-secondary">
               {counts.total} açık bulgu
             </span>
           )}
@@ -184,64 +184,64 @@ export function QaReportPanel({
         {/* MQM Quality Score Card */}
         {hasRunQa && (
           <div
-            className={`mt-3 rounded-xl border p-3 ${
+            className={`mt-3 rounded-card border p-3.5 ${
               mqm.verdict === 'pass'
-                ? 'border-emerald-500/35 bg-emerald-500/10'
+                ? 'border-success-border bg-success-soft'
                 : mqm.verdict === 'revision'
-                  ? 'border-amber-500/35 bg-amber-500/10'
-                  : 'border-rose-500/35 bg-rose-500/10'
+                  ? 'border-warning-border bg-warning-soft'
+                  : 'border-danger-border bg-danger-soft'
             }`}
           >
             <div className="flex items-start justify-between gap-2">
               <div>
-                <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-300">
-                  <Award className="h-3.5 w-3.5 text-indigo-300" />
+                <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-fg-secondary">
+                  <Award className="h-3.5 w-3.5 text-accent-icon" />
                   MQM Kalite Puanı
                 </div>
-                <div className="mt-0.5 flex items-baseline gap-1.5">
-                  <span className="font-mono text-2xl font-extrabold text-white">
+                <div className="mt-1 flex items-baseline gap-1.5 tabular-nums">
+                  <span className="font-heading text-2xl font-bold text-fg">
                     {mqm.score.toFixed(1)}
                   </span>
-                  <span className="font-mono text-xs text-slate-400">/ 100</span>
+                  <span className="text-[13px] text-fg-muted">/ 100</span>
                 </div>
               </div>
 
               <span
-                className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                className={`rounded-badge px-2.5 py-1 text-xs font-bold ${
                   mqm.verdict === 'pass'
-                    ? 'bg-emerald-500 text-slate-950'
+                    ? 'bg-success-solid text-success-on-solid'
                     : mqm.verdict === 'revision'
-                      ? 'bg-amber-400 text-slate-950'
-                      : 'bg-rose-500 text-white'
+                      ? 'bg-warning-solid text-warning-on-solid'
+                      : 'bg-danger-solid text-danger-on-solid'
                 }`}
               >
                 {mqm.verdictLabel}
               </span>
             </div>
 
-            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-900/80">
+            <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-xs bg-muted">
               <div
-                className={`h-full rounded-full transition-all duration-300 ${
+                className={`h-full rounded-xs transition-all duration-300 ${
                   mqm.verdict === 'pass'
-                    ? 'bg-emerald-400'
+                    ? 'bg-success-bar'
                     : mqm.verdict === 'revision'
-                      ? 'bg-amber-400'
-                      : 'bg-rose-400'
+                      ? 'bg-warning-bar'
+                      : 'bg-danger-bar'
                 }`}
                 style={{ width: `${mqm.score}%` }}
               />
             </div>
 
-            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-300/85">
-              <span className="font-mono">
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-fg-secondary">
+              <span className="tabular-nums">
                 Ceza: {mqm.totalPenalty}p • Baz: {mqm.wordFloor} kelime
               </span>
               <button
                 type="button"
                 onClick={onExportMqmHtml}
-                className="inline-flex items-center gap-1 rounded-md border border-slate-600/80 bg-[#0B0F19]/80 px-2 py-1 text-[10px] font-semibold text-slate-100 transition hover:border-indigo-400 hover:bg-slate-900"
+                className="inline-flex items-center gap-1 rounded-badge border border-line bg-surface px-2.5 py-1 text-xs font-semibold text-fg transition hover:border-accent-border hover:bg-subtle"
               >
-                <Printer className="h-3 w-3 text-indigo-300" />
+                <Printer className="h-3.5 w-3.5 text-accent-icon" />
                 QA Raporunu Dışa Aktar (HTML / PDF)
               </button>
             </div>
@@ -255,17 +255,17 @@ export function QaReportPanel({
             onClick={() =>
               setSeverityFilter((prev) => (prev === 'critical' ? 'all' : 'critical'))
             }
-            className={`rounded-lg border p-2 text-left transition ${
+            className={`rounded-control border p-2.5 text-left transition ${
               severityFilter === 'critical'
-                ? 'border-rose-500/60 bg-rose-500/15'
-                : 'border-slate-800 bg-[#0B0F19]/80 hover:border-rose-500/30'
+                ? 'border-danger-border bg-danger-soft'
+                : 'border-line-subtle bg-subtle hover:border-danger-border'
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-medium text-rose-300">Kritik</span>
-              <AlertCircle className="h-3.5 w-3.5 text-rose-400" />
+              <span className="text-xs font-medium text-danger-fg">Kritik</span>
+              <AlertCircle className="h-3.5 w-3.5 text-danger-icon" />
             </div>
-            <p className="mt-1 font-mono text-lg font-bold text-slate-100">
+            <p className="mt-1 font-heading text-xl font-bold tabular-nums text-fg">
               {counts.critical}
             </p>
           </button>
@@ -275,17 +275,17 @@ export function QaReportPanel({
             onClick={() =>
               setSeverityFilter((prev) => (prev === 'warning' ? 'all' : 'warning'))
             }
-            className={`rounded-lg border p-2 text-left transition ${
+            className={`rounded-control border p-2.5 text-left transition ${
               severityFilter === 'warning'
-                ? 'border-amber-500/60 bg-amber-500/15'
-                : 'border-slate-800 bg-[#0B0F19]/80 hover:border-amber-500/30'
+                ? 'border-warning-border bg-warning-soft'
+                : 'border-line-subtle bg-subtle hover:border-warning-border'
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-medium text-amber-300">Uyarı</span>
-              <AlertTriangle className="h-3.5 w-3.5 text-amber-400" />
+              <span className="text-xs font-medium text-warning-fg">Uyarı</span>
+              <AlertTriangle className="h-3.5 w-3.5 text-warning-icon" />
             </div>
-            <p className="mt-1 font-mono text-lg font-bold text-slate-100">
+            <p className="mt-1 font-heading text-xl font-bold tabular-nums text-fg">
               {counts.warning}
             </p>
           </button>
@@ -297,17 +297,17 @@ export function QaReportPanel({
                 prev === 'suggestion' ? 'all' : 'suggestion'
               )
             }
-            className={`rounded-lg border p-2 text-left transition ${
+            className={`rounded-control border p-2.5 text-left transition ${
               severityFilter === 'suggestion'
-                ? 'border-sky-500/60 bg-sky-500/15'
-                : 'border-slate-800 bg-[#0B0F19]/80 hover:border-sky-500/30'
+                ? 'border-info-border bg-info-soft'
+                : 'border-line-subtle bg-subtle hover:border-info-border'
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-medium text-sky-300">Öneri</span>
-              <Info className="h-3.5 w-3.5 text-sky-400" />
+              <span className="text-xs font-medium text-info-fg">Öneri</span>
+              <Info className="h-3.5 w-3.5 text-info-icon" />
             </div>
-            <p className="mt-1 font-mono text-lg font-bold text-slate-100">
+            <p className="mt-1 font-heading text-xl font-bold tabular-nums text-fg">
               {counts.suggestion}
             </p>
           </button>
@@ -315,7 +315,7 @@ export function QaReportPanel({
 
         {/* Filter Bar */}
         {hasRunQa && (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex flex-wrap items-center gap-1">
               {(
                 [
@@ -335,12 +335,12 @@ export function QaReportPanel({
                   key={tab.id}
                   type="button"
                   onClick={() => setScopeFilter(tab.id)}
-                  className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium transition ${
+                  className={`inline-flex items-center gap-1 rounded-badge px-2 py-1 font-medium transition ${
                     scopeFilter === tab.id
                       ? tab.id === 'inconsistency'
-                        ? 'bg-amber-500/20 text-amber-300'
-                        : 'bg-indigo-500/20 text-indigo-300'
-                      : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+                        ? 'bg-warning-soft text-warning-fg'
+                        : 'bg-accent-soft text-accent-fg'
+                      : 'text-fg-muted hover:bg-subtle-hover hover:text-fg'
                   }`}
                 >
                   {tab.id === 'inconsistency' && (
@@ -358,7 +358,7 @@ export function QaReportPanel({
                   setSeverityFilter('all');
                   setScopeFilter('all');
                 }}
-                className="text-indigo-400 hover:text-indigo-300"
+                className="font-medium text-accent-fg hover:text-accent"
               >
                 Filtreyi sıfırla
               </button>
@@ -371,28 +371,28 @@ export function QaReportPanel({
       <div className="flex-1 space-y-3 overflow-y-auto p-4">
         {/* AI Loading Banner */}
         {isAiLoading && (
-          <div className="flex items-center gap-2.5 rounded-lg border border-indigo-500/30 bg-indigo-500/10 p-3 text-xs text-indigo-200">
-            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-indigo-400" />
+          <div className="flex items-center gap-2.5 rounded-control border border-accent-border bg-accent-soft p-3 text-[13px] text-accent-fg">
+            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-accent-icon" />
             <span>Gemini semantik kalite denetimi yapılıyor...</span>
           </div>
         )}
 
         {/* AI Error Banner */}
         {aiError && (
-          <div className="rounded-lg border border-rose-500/35 bg-rose-500/10 p-3 text-xs text-rose-200">
+          <div className="rounded-control border border-danger-border bg-danger-soft p-3 text-[13px] text-danger-fg">
             <div className="flex items-start gap-2">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-danger-icon" />
               <div className="space-y-1.5">
-                <p className="font-semibold text-rose-200">
+                <p className="font-semibold text-danger-fg">
                   Yapay Zekâ Denetimi Hatası
                 </p>
-                <p className="leading-relaxed text-rose-200/90">{aiError}</p>
+                <p className="leading-relaxed text-danger-fg/90">{aiError}</p>
                 <button
                   type="button"
                   onClick={onOpenSettings}
-                  className="inline-flex items-center gap-1 font-medium text-rose-300 underline underline-offset-2 hover:text-white"
+                  className="inline-flex items-center gap-1 font-semibold text-danger-fg underline underline-offset-2 hover:opacity-80"
                 >
-                  <Settings className="h-3 w-3" />
+                  <Settings className="h-3.5 w-3.5" />
                   API Ayarlarını Kontrol Et
                 </button>
               </div>
@@ -402,16 +402,16 @@ export function QaReportPanel({
 
         {/* Hint when QA ran with Gemini AI paused */}
         {hasRunQa && hasApiKey && !isAiEnabled && !isAiLoading && (
-          <div className="flex items-start justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
+          <div className="flex items-start justify-between gap-2 rounded-control border border-warning-border bg-warning-soft p-3 text-[13px] text-warning-fg">
             <div className="flex items-start gap-2">
-              <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
-              <p className="leading-relaxed text-amber-200/90">
+              <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-warning-icon" />
+              <p className="leading-relaxed">
                 Gemini AI denetimi geçici olarak kapalı. Semantik analiz için{' '}
                 {onEnableAi ? (
                   <button
                     type="button"
                     onClick={onEnableAi}
-                    className="font-semibold text-amber-100 underline underline-offset-2 hover:text-white"
+                    className="font-semibold underline underline-offset-2 hover:opacity-80"
                   >
                     Gemini AI&apos;ı açın
                   </button>
@@ -426,16 +426,16 @@ export function QaReportPanel({
 
         {/* Hint when QA ran without Gemini API key */}
         {hasRunQa && !hasApiKey && !isAiLoading && (
-          <div className="flex items-start justify-between gap-2 rounded-lg border border-slate-700/80 bg-[#0D1322] p-3 text-xs text-slate-300">
+          <div className="flex items-start justify-between gap-2 rounded-control border border-line-subtle bg-subtle p-3 text-[13px] text-fg-secondary">
             <div className="flex items-start gap-2">
-              <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-violet-400" />
-              <p className="leading-relaxed text-slate-400">
+              <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-ai-icon" />
+              <p className="leading-relaxed text-fg-muted">
                 Kural tabanlı denetim tamamlandı. Anlam kayması, üslup ve çeviri
                 kokusu analizi için{' '}
                 <button
                   type="button"
                   onClick={onOpenSettings}
-                  className="font-medium text-indigo-300 underline underline-offset-2 hover:text-indigo-200"
+                  className="font-medium text-accent-fg underline underline-offset-2 hover:text-accent"
                 >
                   Gemini API anahtarı ekleyin
                 </button>
@@ -447,16 +447,16 @@ export function QaReportPanel({
 
         {/* Empty Initial State */}
         {!hasRunQa && !isAiLoading && (
-          <div className="flex flex-col items-center justify-center gap-2 py-12 text-center">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-800 bg-slate-900 text-indigo-400">
+          <div className="flex flex-col items-center justify-center gap-2.5 py-12 text-center">
+            <div className="flex h-11 w-11 items-center justify-center rounded-card border border-line-subtle bg-subtle text-accent-icon">
               <ShieldAlert className="h-5 w-5" />
             </div>
-            <p className="text-sm font-medium text-slate-200">
+            <p className="font-heading text-[15px] font-semibold text-fg">
               Denetime hazır
             </p>
-            <p className="max-w-xs text-xs leading-relaxed text-slate-500">
+            <p className="max-w-xs text-[13px] leading-relaxed text-fg-muted">
               Kaynak ve hedef metinleri girdikten sonra sağ üstteki{' '}
-              <strong className="text-slate-300">Denetle</strong> butonuna
+              <strong className="font-semibold text-fg">Denetle</strong> butonuna
               basarak kalite kontrol raporunu oluşturun.
             </p>
           </div>
@@ -464,12 +464,12 @@ export function QaReportPanel({
 
         {/* Zero Issues State */}
         {hasRunQa && !isAiLoading && issues.length === 0 && !aiError && (
-          <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/5 px-4 py-10 text-center">
-            <CheckCircle2 className="h-8 w-8 text-emerald-400" />
-            <p className="text-sm font-semibold text-emerald-200">
+          <div className="flex flex-col items-center justify-center gap-2 rounded-card border border-success-border bg-success-soft px-4 py-10 text-center">
+            <CheckCircle2 className="h-8 w-8 text-success-icon" />
+            <p className="font-heading text-[15px] font-semibold text-success-fg">
               Hiçbir hata bulunamadı!
             </p>
-            <p className="text-xs text-emerald-300/75">
+            <p className="text-[13px] text-fg-secondary">
               Tüm segmentler aktif denetim kurallarından başarıyla geçti.
             </p>
           </div>
@@ -477,7 +477,7 @@ export function QaReportPanel({
 
         {/* Filtered Empty State */}
         {hasRunQa && issues.length > 0 && filteredIssues.length === 0 && (
-          <div className="rounded-lg border border-slate-800 bg-[#0B0F19]/60 p-6 text-center text-xs text-slate-400">
+          <div className="rounded-control border border-line-subtle bg-subtle p-6 text-center text-[13px] text-fg-muted">
             Seçili filtre kriterine uyan bulgu yok.
           </div>
         )}
@@ -500,21 +500,21 @@ export function QaReportPanel({
                   onSelectIssue(issue);
                 }
               }}
-              className={`group cursor-pointer rounded-xl border border-l-4 p-3.5 transition ${
+              className={`group cursor-pointer rounded-card border border-l-4 p-4 transition ${
                 issue.applied
-                  ? 'border-emerald-500/30 border-l-emerald-500 bg-emerald-950/15 opacity-80'
+                  ? 'border-success-border border-l-success-bar bg-success-row opacity-85'
                   : isSelected
-                    ? `border-indigo-500/60 ${style.border} bg-indigo-500/10`
-                    : `border-slate-800 ${style.border} bg-[#0D1322] hover:border-slate-700 hover:bg-[#11192B]`
+                    ? `border-accent-border-strong ${style.border} bg-accent-row`
+                    : `border-line-subtle ${style.border} bg-subtle hover:border-line hover:bg-subtle-hover`
               }`}
             >
               {/* Card Top Meta Row */}
               <div className="flex flex-wrap items-center justify-between gap-1.5">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span
-                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
+                    className={`inline-flex items-center gap-1 rounded-badge border px-2 py-0.5 text-xs font-semibold ${
                       issue.applied
-                        ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                        ? 'border-success-border bg-success-soft text-success-fg'
                         : style.badge
                     }`}
                   >
@@ -526,37 +526,37 @@ export function QaReportPanel({
                     {issue.applied ? 'Uygulandı' : SEVERITY_LABELS[issue.severity]}
                   </span>
 
-                  <span className="rounded-md border border-slate-700/80 bg-slate-800/80 px-2 py-0.5 text-[11px] font-medium text-slate-300">
+                  <span className="rounded-badge border border-line-subtle bg-surface px-2 py-0.5 text-xs font-medium text-fg-secondary">
                     {issue.categoryLabel}
                   </span>
                 </div>
 
                 <div className="flex items-center gap-1.5">
                   <span
-                    className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                    className={`inline-flex items-center gap-1 rounded-xs px-1.5 py-0.5 text-xs font-medium ${
                       issue.engine === 'ai'
-                        ? 'bg-violet-500/15 text-violet-300'
-                        : 'bg-slate-800 text-slate-400'
+                        ? 'bg-ai-soft text-ai-fg'
+                        : 'bg-muted text-fg-muted'
                     }`}
                   >
                     {issue.engine === 'ai' ? (
-                      <Sparkles className="h-2.5 w-2.5" />
+                      <Sparkles className="h-3 w-3" />
                     ) : (
-                      <Cpu className="h-2.5 w-2.5" />
+                      <Cpu className="h-3 w-3" />
                     )}
                     {issue.engine === 'ai' ? 'AI' : 'Kural'}
                   </span>
-                  <span className="rounded bg-slate-800/90 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-indigo-300">
+                  <span className="rounded-xs bg-muted px-1.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-accent-fg">
                     #{issue.segmentIndex}
                   </span>
                 </div>
               </div>
 
               {/* Title & Description */}
-              <h3 className="mt-2 text-xs font-semibold text-slate-100">
+              <h3 className="mt-2.5 font-heading text-sm font-semibold text-fg">
                 {issue.title}
               </h3>
-              <p className="mt-1 text-xs leading-relaxed text-slate-400">
+              <p className="mt-1 text-[13px] leading-relaxed text-fg-muted">
                 {issue.description}
               </p>
 
@@ -569,14 +569,14 @@ export function QaReportPanel({
                     return (
                       <div
                         key={peer.segmentId}
-                        className={`rounded-lg border p-2.5 ${
+                        className={`rounded-control border p-2.5 ${
                           isSourceToTarget
-                            ? 'border-amber-500/25 bg-amber-950/20'
-                            : 'border-slate-700/80 bg-[#0B0F19]/80'
+                            ? 'border-warning-border bg-warning-soft'
+                            : 'border-line-subtle bg-surface'
                         }`}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-amber-300">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-warning-fg">
                             <ArrowLeftRight className="h-3 w-3" />
                             Segment #{peer.segmentIndex}{' '}
                             {isSourceToTarget ? 'Çevirisi' : 'Karşılaştırması'}
@@ -587,24 +587,24 @@ export function QaReportPanel({
                               e.stopPropagation();
                               onFocusSegment(peer.segmentId);
                             }}
-                            className="rounded border border-slate-700 bg-slate-800/90 px-2 py-0.5 font-mono text-[10px] font-medium text-indigo-300 transition hover:border-indigo-500/60 hover:text-indigo-200"
+                            className="rounded-xs border border-line bg-surface px-2 py-0.5 text-xs font-medium tabular-nums text-accent-fg transition hover:border-accent-border hover:bg-accent-soft"
                           >
                             #{peer.segmentIndex}&apos;e git
                           </button>
                         </div>
 
                         {!isSourceToTarget && (
-                          <p className="mt-1.5 text-[11px] leading-relaxed text-slate-400">
-                            <span className="font-semibold text-slate-300">
+                          <p className="mt-1.5 text-xs leading-relaxed text-fg-muted">
+                            <span className="font-semibold text-fg-secondary">
                               Kaynak:{' '}
                             </span>
                             {peer.source}
                           </p>
                         )}
 
-                        <p className="mt-1 text-xs leading-relaxed text-slate-100">
+                        <p className="mt-1 text-[13px] leading-relaxed text-fg">
                           {!isSourceToTarget && (
-                            <span className="font-semibold text-amber-300/90">
+                            <span className="font-semibold text-warning-fg">
                               Hedef:{' '}
                             </span>
                           )}
@@ -620,20 +620,20 @@ export function QaReportPanel({
                                 e.stopPropagation();
                                 onApplyFix(issue, peer.target);
                               }}
-                              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[11px] font-semibold transition ${
+                              className={`inline-flex items-center gap-1.5 rounded-badge px-2.5 py-1.5 text-xs font-semibold transition ${
                                 issue.applied
-                                  ? 'cursor-default bg-emerald-500/20 text-emerald-300'
-                                  : 'bg-emerald-500 text-slate-950 shadow-sm shadow-emerald-500/20 hover:bg-emerald-400'
+                                  ? 'cursor-default bg-success-soft text-success-fg'
+                                  : 'bg-success-solid text-success-on-solid shadow-xs hover:bg-success-solid-hover'
                               }`}
                             >
                               {issue.applied ? (
                                 <>
-                                  <Check className="h-3 w-3" />
+                                  <Check className="h-3.5 w-3.5" />
                                   Uygulandı
                                 </>
                               ) : (
                                 <>
-                                  <Wand2 className="h-3 w-3" />
+                                  <Wand2 className="h-3.5 w-3.5" />
                                   Diğer segmentteki çeviriyi buraya uygula
                                 </>
                               )}
@@ -650,9 +650,9 @@ export function QaReportPanel({
               {issue.suggestedFix &&
                 (!issue.conflictingSegments ||
                   issue.conflictingSegments.length === 0) && (
-                  <div className="mt-3 rounded-lg border border-emerald-500/25 bg-emerald-950/25 p-2.5">
+                  <div className="mt-3 rounded-control border border-success-border bg-success-soft p-2.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[10px] font-semibold uppercase tracking-wider text-emerald-400">
+                      <span className="text-xs font-semibold uppercase tracking-wide text-success-fg">
                         Düzeltme Önerisi
                       </span>
                       <button
@@ -662,26 +662,26 @@ export function QaReportPanel({
                           e.stopPropagation();
                           onApplyFix(issue);
                         }}
-                        className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${
+                        className={`inline-flex items-center gap-1 rounded-badge px-2.5 py-1 text-xs font-semibold transition ${
                           issue.applied
-                            ? 'cursor-default bg-emerald-500/20 text-emerald-300'
-                            : 'bg-emerald-500 text-slate-950 shadow-sm shadow-emerald-500/20 hover:bg-emerald-400'
+                            ? 'cursor-default bg-success-soft-hover text-success-fg'
+                            : 'bg-success-solid text-success-on-solid shadow-xs hover:bg-success-solid-hover'
                         }`}
                       >
                         {issue.applied ? (
                           <>
-                            <Check className="h-3 w-3" />
+                            <Check className="h-3.5 w-3.5" />
                             Uygulandı
                           </>
                         ) : (
                           <>
-                            <Wand2 className="h-3 w-3" />
+                            <Wand2 className="h-3.5 w-3.5" />
                             {issue.applyButtonLabel ?? 'Uygula'}
                           </>
                         )}
                       </button>
                     </div>
-                    <p className="mt-1.5 text-xs leading-relaxed text-emerald-100/90">
+                    <p className="mt-1.5 text-[13px] leading-relaxed text-fg">
                       {issue.suggestedFix}
                     </p>
                   </div>

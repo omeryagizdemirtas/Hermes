@@ -20,7 +20,7 @@ fn sanitize_default_filename(raw: &str) -> String {
 
     let trimmed = cleaned.trim_matches(|c: char| c == '.' || c.is_whitespace());
     if trimmed.is_empty() {
-        "lingoguard-cikti.txt".to_string()
+        "hermes-cikti.txt".to_string()
     } else {
         trimmed.to_string()
     }

@@ -225,10 +225,10 @@ export function buildTbxXml(
   <martifHeader>
     <fileDesc>
       <titleStmt>
-        <title>LingoGuard Termbase Export</title>
+        <title>Hermes Termbase Export</title>
       </titleStmt>
       <sourceDesc>
-        <p>Exported from LingoGuard v${__APP_VERSION__}</p>
+        <p>Exported from Hermes v${__APP_VERSION__}</p>
       </sourceDesc>
     </fileDesc>
   </martifHeader>

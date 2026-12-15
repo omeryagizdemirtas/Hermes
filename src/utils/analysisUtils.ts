@@ -158,7 +158,7 @@ export async function exportAnalysisAsMarkdown(
   let totalCost = 0;
 
   const lines: string[] = [
-    `# LingoGuard Proje Analiz & Fiyat Matrisi — ${projectName}`,
+    `# Hermes Proje Analiz & Fiyat Matrisi — ${projectName}`,
     '',
     `- **Tarih:** ${new Date().toLocaleString('tr-TR')}`,
     `- **Dil Çifti:** ${langPairLabel}`,

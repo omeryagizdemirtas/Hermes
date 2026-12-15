@@ -16,11 +16,11 @@ interface AutoSuggestPopoverProps {
 }
 
 const BADGE_CLASSES: Record<AutoSuggestCategory, string> = {
-  context_term: 'border-violet-500/40 bg-violet-500/20 text-violet-200',
-  tag: 'border-cyan-500/40 bg-cyan-500/20 text-cyan-200',
-  number: 'border-amber-500/40 bg-amber-500/20 text-amber-200',
-  link: 'border-emerald-500/40 bg-emerald-500/20 text-emerald-200',
-  glossary: 'border-slate-600/70 bg-slate-800/90 text-slate-300',
+  context_term: 'border-ai-border bg-ai-soft text-ai-fg',
+  tag: 'border-cyan-border bg-cyan-soft text-cyan-fg',
+  number: 'border-warning-border bg-warning-soft text-warning-fg',
+  link: 'border-success-border bg-success-soft text-success-fg',
+  glossary: 'border-line bg-subtle text-fg-secondary',
 };
 
 const POPOVER_GAP = 6;
@@ -113,7 +113,7 @@ export function AutoSuggestPopover({
         left: `${styleLeft}px`,
         top: `${styleTop}px`,
       }}
-      className="z-[70] w-72 max-w-[calc(100vw-24px)] overflow-hidden rounded-xl border border-slate-700/90 bg-[#111827]/95 shadow-2xl shadow-black/60 backdrop-blur-md"
+      className="z-[70] w-72 max-w-[calc(100vw-24px)] overflow-hidden rounded-card border border-line bg-elevated shadow-popover backdrop-blur-md"
     >
       <div className="max-h-60 overflow-y-auto p-1">
         {items.map((item, idx) => {
@@ -142,34 +142,34 @@ export function AutoSuggestPopover({
                 onSelect(item);
               }}
               onMouseEnter={() => onHoverIndex(idx)}
-              className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left transition ${
+              className={`flex w-full items-center justify-between gap-2 rounded-control px-2.5 py-1.5 text-left transition ${
                 isActive
-                  ? 'bg-indigo-500/20 text-white ring-1 ring-inset ring-indigo-500/45'
-                  : 'text-slate-200 hover:bg-slate-800/80'
+                  ? 'bg-accent-soft text-fg ring-1 ring-inset ring-accent-border'
+                  : 'text-fg-secondary hover:bg-subtle-hover'
               }`}
             >
               <div className="min-w-0 flex-1">
                 <div
-                  className={`truncate text-xs leading-snug ${
+                  className={`truncate text-[13px] leading-snug ${
                     isMono ? 'font-mono' : 'font-medium'
                   }`}
                 >
                   {matchedPart && (
-                    <span className="font-semibold text-indigo-300">
+                    <span className="font-semibold text-accent-fg">
                       {matchedPart}
                     </span>
                   )}
                   <span>{restPart}</span>
                 </div>
                 {item.sourceHint && (
-                  <div className="truncate text-[10px] leading-tight text-slate-400">
+                  <div className="truncate text-xs leading-tight text-fg-muted">
                     {item.sourceHint}
                   </div>
                 )}
               </div>
 
               <span
-                className={`shrink-0 rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none ${
+                className={`shrink-0 rounded-xs border px-1.5 py-0.5 text-xs font-semibold leading-none ${
                   BADGE_CLASSES[item.category]
                 }`}
               >
@@ -180,7 +180,7 @@ export function AutoSuggestPopover({
         })}
       </div>
 
-      <div className="border-t border-slate-800 bg-[#0D1322]/90 px-2.5 py-1 font-mono text-[10px] text-slate-500">
+      <div className="border-t border-line-subtle bg-subtle px-2.5 py-1.5 text-xs text-fg-subtle">
         ↑↓ Gezin • Tab/Enter Ekle • Esc Kapat
       </div>
     </div>,

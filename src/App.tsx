@@ -4,15 +4,16 @@ import {
   CheckCircle2,
   Database,
   Info,
+  PanelRightClose,
   ShieldAlert,
   Undo2,
   Upload,
 } from 'lucide-react';
 import { AnalysisView } from './components/AnalysisView';
 import { GlossaryPanel } from './components/GlossaryPanel';
+import { GuideView } from './components/GuideView';
 import { Header } from './components/Header';
 import { ImportExportView } from './components/ImportExportView';
-import { ProgressBar } from './components/ProgressBar';
 import { ProjectTabs } from './components/ProjectTabs';
 import { QaReportPanel } from './components/QaReportPanel';
 import { SettingsView } from './components/SettingsView';
@@ -20,6 +21,7 @@ import { Sidebar, type NavSection } from './components/Sidebar';
 import { SideBySideEditor } from './components/SideBySideEditor';
 import { TmManagerView } from './components/TmManagerView';
 import { TmPanel } from './components/TmPanel';
+import { TxtImportModal } from './components/TxtImportModal';
 import { useEventCallback } from './hooks/useEventCallback';
 import {
   SAMPLE_GLOSSARY,
@@ -54,6 +56,7 @@ import {
   type SettingsTab,
   type TmEntry,
   type TmMatch,
+  type TxtSegmentationMode,
 } from './types/qa';
 import {
   copyTargetToClipboard,
@@ -62,8 +65,11 @@ import {
   downloadTargetAsTxt,
 } from './utils/exportUtils';
 import {
+  buildTxtExportContent,
+  detectFileFormat,
   exportOriginalFormat,
   importTranslationFile,
+  parseTxtContent,
 } from './utils/fileFormats';
 import {
   resolveProjectGlossary,
@@ -233,9 +239,17 @@ export default function App() {
   const dirtyProjectIdsRef = useRef<Set<string>>(new Set());
   const orderDirtyRef = useRef<boolean>(false);
 
-  // Navigation & Collapsible Left Sidebar state
+  // Navigation & Collapsible Left/Right Panel state
   const [activeSection, setActiveSection] = useState<NavSection>('editor');
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(false);
+  const [isRightPanelCollapsed, setIsRightPanelCollapsed] = useState(false);
+  const [txtImportMode, setTxtImportMode] =
+    useState<TxtSegmentationMode>('paragraph');
+  const [pendingTxtImport, setPendingTxtImport] = useState<{
+    file: File;
+    paragraphCount: number;
+    sentenceCount: number;
+  } | null>(null);
 
   const [geminiSettings, setGeminiSettings] =
     useState<GeminiSettings>(loadInitialSettings);
@@ -815,11 +829,13 @@ export default function App() {
     }
   }, [activeProject.name, glossaryTerms, sourceLang, targetLang, showToast]);
 
-  // Import .docx / .srt / .json / .xliff / .xlf -> auto-switches to Editor
-  const handleImportTranslationFile = useCallback(
-    async (file: File) => {
+  // Core import helper for .docx / .txt / .srt / .json / .xliff / .xlf -> auto-switches to Editor
+  const performTranslationFileImport = useCallback(
+    async (file: File, chosenTxtMode?: TxtSegmentationMode) => {
       try {
-        const payload = await importTranslationFile(file);
+        const payload = await importTranslationFile(file, {
+          txtMode: chosenTxtMode ?? txtImportMode,
+        });
         const currentIsEmpty =
           !activeProject.importedFile &&
           activeProject.sourceText.trim().length === 0 &&
@@ -872,6 +888,7 @@ export default function App() {
       }
     },
     [
+      txtImportMode,
       activeProject.importedFile,
       activeProject.sourceText,
       activeProject.targetText,
@@ -883,6 +900,51 @@ export default function App() {
       updateActiveQa,
       showToast,
     ]
+  );
+
+  // Entrypoint for file picker & drag-drop: .txt files prompt for Paragraph vs Sentence mode
+  const handleImportTranslationFile = useCallback(
+    async (file: File) => {
+      if (detectFileFormat(file.name) === 'txt') {
+        try {
+          if (file.size === 0) {
+            showToast(
+              `Yüklenen "${file.name}" dosyası boş (0 bayt). Lütfen geçerli içerik barındıran bir dosya seçin.`,
+              'error'
+            );
+            return;
+          }
+          const raw = await file.text();
+          const paragraphRes = parseTxtContent(raw, 'paragraph');
+          const sentenceRes = parseTxtContent(raw, 'sentence');
+          setPendingTxtImport({
+            file,
+            paragraphCount: paragraphRes.segments.length,
+            sentenceCount: sentenceRes.segments.length,
+          });
+        } catch (err) {
+          showToast(
+            err instanceof Error ? err.message : 'Düz metin (.txt) dosyası okunamadı.',
+            'error'
+          );
+        }
+        return;
+      }
+      await performTranslationFileImport(file);
+    },
+    [performTranslationFileImport, showToast]
+  );
+
+  const handleConfirmTxtImport = useCallback(
+    (mode: TxtSegmentationMode) => {
+      const pending = pendingTxtImport;
+      setPendingTxtImport(null);
+      setTxtImportMode(mode);
+      if (pending) {
+        void performTranslationFileImport(pending.file, mode);
+      }
+    },
+    [pendingTxtImport, performTranslationFileImport]
   );
 
   const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1054,6 +1116,7 @@ export default function App() {
 
     setActiveSection('editor');
     setRightTab('qa');
+    setIsRightPanelCollapsed(false);
     const projectIdAtStart = activeProject.id;
     const deterministicIssues = runDeterministicQa(
       segments,
@@ -1382,12 +1445,25 @@ export default function App() {
   );
 
   // Global keyboard shortcuts:
+  // - F1: Toggle Rehber & İpuçları
   // - Ctrl+B: Toggle Collapsible Left Sidebar
   // - Ctrl+Shift+Enter: Run QA
   // - F3: Concordance Search in TM
   // - Ctrl+1/2/3: Apply top 3 Fuzzy TM matches
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.key === 'F1' &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !e.shiftKey
+      ) {
+        e.preventDefault();
+        setActiveSection((prev) => (prev === 'guide' ? 'editor' : 'guide'));
+        return;
+      }
+
       if (
         (e.ctrlKey || e.metaKey) &&
         !e.shiftKey &&
@@ -1415,6 +1491,7 @@ export default function App() {
         const selected = getSelectedTextAnywhere();
         setActiveSection('editor');
         setRightTab('tm');
+        setIsRightPanelCollapsed(false);
         if (selected) {
           setConcordanceQuery(selected);
         }
@@ -2046,12 +2123,16 @@ export default function App() {
   // Export handlers
   const handleCopyTarget = useCallback(async () => {
     try {
-      await copyTargetToClipboard(activeProject.targetText);
+      const textToCopy =
+        activeProject.importedFile?.format === 'txt'
+          ? buildTxtExportContent(activeProject, segments)
+          : activeProject.targetText;
+      await copyTargetToClipboard(textToCopy);
       showToast('Hedef çeviri panoya kopyalandı.');
     } catch {
       showToast('Panoya kopyalama başarısız oldu.', 'error');
     }
-  }, [activeProject.targetText, showToast]);
+  }, [activeProject, segments, showToast]);
 
   const handleDownloadOriginalFormat = useCallback(async () => {
     try {
@@ -2073,10 +2154,13 @@ export default function App() {
 
   const handleDownloadTxt = useCallback(async () => {
     try {
-      const res = await downloadTargetAsTxt(
-        activeProject.name,
-        activeProject.targetText
-      );
+      const res =
+        activeProject.importedFile?.format === 'txt'
+          ? await exportOriginalFormat(activeProject, segments)
+          : await downloadTargetAsTxt(
+              activeProject.name,
+              activeProject.targetText
+            );
       if (res.saved) {
         showToast('Hedef çeviri (.txt) kaydedildi.');
       }
@@ -2088,7 +2172,7 @@ export default function App() {
         'error'
       );
     }
-  }, [activeProject.name, activeProject.targetText, showToast]);
+  }, [activeProject, segments, showToast]);
 
   const handleDownloadMarkdown = useCallback(async () => {
     try {
@@ -2170,17 +2254,17 @@ export default function App() {
 
   return (
     <div
-      className="relative min-h-screen bg-[#0B0F19] text-slate-100"
+      className="relative min-h-screen bg-canvas text-fg"
       onDragEnter={handleDragEnter}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
-      {/* Hidden File Input for .docx, .srt, .json, .xliff, .xlf */}
+      {/* Hidden File Input for .docx, .txt, .srt, .json, .xliff, .xlf */}
       <input
         ref={fileImportInputRef}
         type="file"
-        accept=".docx,.srt,.json,.xliff,.xlf"
+        accept=".docx,.txt,.srt,.json,.xliff,.xlf"
         onChange={handleFileInputChange}
         className="hidden"
         aria-label="Çeviri dosyası içe aktar"
@@ -2188,18 +2272,18 @@ export default function App() {
 
       {/* Full-Window Drag & Drop Overlay */}
       {isDraggingFile && (
-        <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-indigo-950/70 p-6 backdrop-blur-sm">
-          <div className="flex max-w-md flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-cyan-400 bg-[#0B0F19]/95 px-8 py-10 text-center shadow-2xl">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-cyan-500/20 text-cyan-300">
+        <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-drag-overlay p-6 backdrop-blur-sm">
+          <div className="flex max-w-md flex-col items-center gap-3 rounded-modal border-2 border-dashed border-cyan-border bg-elevated px-8 py-10 text-center shadow-modal">
+            <div className="flex h-14 w-14 items-center justify-center rounded-card bg-cyan-soft text-cyan-icon">
               <Upload className="h-7 w-7" />
             </div>
-            <p className="text-base font-semibold text-white">
+            <p className="font-heading text-lg font-bold text-fg">
               Dosyayı buraya bırakın
             </p>
-            <p className="text-xs leading-relaxed text-slate-300">
+            <p className="text-[13px] leading-relaxed text-fg-secondary">
               Desteklenen formatlar:{' '}
-              <span className="font-mono text-cyan-300">
-                .docx, .srt, .json, .xliff, .xlf
+              <span className="font-mono text-xs text-cyan-fg">
+                .docx, .txt, .srt, .json, .xliff, .xlf
               </span>
             </p>
           </div>
@@ -2231,7 +2315,7 @@ export default function App() {
       />
 
       {/* App Shell: Collapsible Left Sidebar + Workspace Column */}
-      <div className="flex min-h-[calc(100vh-61px)]">
+      <div className="flex min-h-[calc(100vh-62px)]">
         <Sidebar
           activeSection={activeSection}
           onSelectSection={handleSelectNavSection}
@@ -2243,31 +2327,35 @@ export default function App() {
         />
 
         <div className="flex min-w-0 flex-1 flex-col">
-          {/* Multi-Project Tabs stay accessible across project views */}
+          {/* Multi-Project Tabs + Inline Compact Progress Summary */}
           <ProjectTabs
             projects={projects}
             activeProjectId={activeProject.id}
+            segments={segments}
+            confirmedSegmentIds={activeProject.confirmedSegmentIds}
             onSelectProject={handleSelectProject}
             onCreateProject={handleCreateProject}
             onRenameProject={handleRenameProject}
             onDeleteProject={handleDeleteProject}
           />
 
-          {/* Main Active View Container */}
-          <main className="mx-auto w-full max-w-[1600px] flex-1 space-y-3.5 px-4 py-4 sm:px-6">
+          {/* Main Active View Container — fluid full-width with compact breathing gutters */}
+          <main className="w-full flex-1 space-y-4 px-4 py-3.5 sm:px-5">
             {activeSection === 'editor' && (
               <>
-                <ProgressBar
-                  segments={segments}
-                  confirmedSegmentIds={activeProject.confirmedSegmentIds}
-                />
-
-                <div className="grid items-start gap-5 lg:grid-cols-12">
-                  <div className="lg:col-span-8">
+                <div
+                  className={`grid items-start gap-4 ${
+                    isRightPanelCollapsed
+                      ? 'grid-cols-1'
+                      : 'lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_400px]'
+                  }`}
+                >
+                  <div className="min-w-0">
                     <SideBySideEditor
                       segmentationMode={activeProject.segmentationMode}
                       importedFile={activeProject.importedFile}
                       qaEditorSettings={qaEditorSettings}
+                      targetLangIso={getLangIso(targetLang)}
                       segments={segments}
                       glossaryTerms={glossaryTerms}
                       confirmedSegmentIds={activeProject.confirmedSegmentIds}
@@ -2292,8 +2380,24 @@ export default function App() {
                       onClearTargets={handleClearTargets}
                       onResetProject={handleClearAll}
                       issues={activeQa.issues}
+                      hasRunQa={activeQa.hasRunQa}
                       highlightedSegmentId={highlightedSegmentId}
                       highlightToken={highlightToken}
+                      isRightPanelCollapsed={isRightPanelCollapsed}
+                      onToggleRightPanel={() =>
+                        setIsRightPanelCollapsed((prev) => !prev)
+                      }
+                      rightPanelBadgeCount={
+                        activeQa.hasRunQa
+                          ? openQaCount
+                          : fuzzyMatches.length > 0
+                            ? fuzzyMatches.length
+                            : tmCount
+                      }
+                      layoutEpoch={
+                        (isRightPanelCollapsed ? 1 : 0) +
+                        (isSidebarExpanded ? 2 : 0)
+                      }
                       onSelectSegment={setHighlightedSegmentId}
                       onLoadSample={handleLoadSample}
                       onTriggerFileImport={() =>
@@ -2305,103 +2409,117 @@ export default function App() {
                   </div>
 
                   {/* Sticky Right Tabbed Sidebar: Hata Raporu | Çeviri Belleği (TM) */}
-                  <div className="lg:col-span-4">
-                    <aside className="flex flex-col overflow-hidden rounded-xl border border-slate-800/90 bg-[#111827]/90 lg:sticky lg:top-[76px] lg:max-h-[calc(100vh-92px)]">
-                      <div
-                        className="grid grid-cols-2 border-b border-slate-800/90 bg-[#0D1322] p-1"
-                        role="tablist"
-                        aria-label="Sağ panel sekmeleri"
-                      >
-                        <button
-                          type="button"
-                          role="tab"
-                          aria-selected={rightTab === 'qa'}
-                          onClick={() => setRightTab('qa')}
-                          className={`flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-semibold transition ${
-                            rightTab === 'qa'
-                              ? 'bg-[#111827] text-slate-100 shadow-sm ring-1 ring-slate-700/80'
-                              : 'text-slate-400 hover:text-slate-200'
-                          }`}
-                        >
-                          <ShieldAlert className="h-3.5 w-3.5 text-indigo-400" />
-                          <span>Hata Raporu</span>
-                          {activeQa.hasRunQa && (
-                            <span className="rounded-full bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
-                              {openQaCount}
-                            </span>
-                          )}
-                        </button>
+                  {!isRightPanelCollapsed && (
+                    <div className="min-w-0">
+                      <aside className="flex flex-col overflow-hidden rounded-card border border-line-subtle bg-surface shadow-card lg:sticky lg:top-[78px] lg:max-h-[calc(100vh-96px)]">
+                        <div className="flex items-center gap-1 border-b border-line-subtle bg-subtle p-1.5">
+                          <div
+                            className="grid flex-1 grid-cols-2 gap-1"
+                            role="tablist"
+                            aria-label="Sağ panel sekmeleri"
+                          >
+                            <button
+                              type="button"
+                              role="tab"
+                              aria-selected={rightTab === 'qa'}
+                              onClick={() => setRightTab('qa')}
+                              className={`flex items-center justify-center gap-1.5 rounded-control px-2 py-2 text-[13px] font-semibold transition ${
+                                rightTab === 'qa'
+                                  ? 'bg-surface text-fg shadow-xs ring-1 ring-line'
+                                  : 'text-fg-muted hover:text-fg'
+                              }`}
+                            >
+                              <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-accent-icon" />
+                              <span className="truncate">Hata Raporu</span>
+                              {activeQa.hasRunQa && (
+                                <span className="rounded-badge bg-muted px-1.5 py-0.5 text-xs font-medium tabular-nums text-fg-secondary">
+                                  {openQaCount}
+                                </span>
+                              )}
+                            </button>
 
-                        <button
-                          type="button"
-                          role="tab"
-                          aria-selected={rightTab === 'tm'}
-                          onClick={() => setRightTab('tm')}
-                          className={`flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-semibold transition ${
-                            rightTab === 'tm'
-                              ? 'bg-[#111827] text-slate-100 shadow-sm ring-1 ring-slate-700/80'
-                              : 'text-slate-400 hover:text-slate-200'
-                          }`}
-                        >
-                          <Database className="h-3.5 w-3.5 text-emerald-400" />
-                          <span>Çeviri Belleği (TM)</span>
-                          {fuzzyMatches.length > 0 ? (
-                            <span className="rounded-full bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-300">
-                              {fuzzyMatches.length}
-                            </span>
-                          ) : (
-                            <span className="rounded-full bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
-                              {tmCount}
-                            </span>
-                          )}
-                        </button>
-                      </div>
+                            <button
+                              type="button"
+                              role="tab"
+                              aria-selected={rightTab === 'tm'}
+                              onClick={() => setRightTab('tm')}
+                              className={`flex items-center justify-center gap-1.5 rounded-control px-2 py-2 text-[13px] font-semibold transition ${
+                                rightTab === 'tm'
+                                  ? 'bg-surface text-fg shadow-xs ring-1 ring-line'
+                                  : 'text-fg-muted hover:text-fg'
+                              }`}
+                            >
+                              <Database className="h-3.5 w-3.5 shrink-0 text-success-icon" />
+                              <span className="truncate">TM</span>
+                              {fuzzyMatches.length > 0 ? (
+                                <span className="rounded-badge bg-success-soft px-1.5 py-0.5 text-xs font-semibold tabular-nums text-success-fg">
+                                  {fuzzyMatches.length}
+                                </span>
+                              ) : (
+                                <span className="rounded-badge bg-muted px-1.5 py-0.5 text-xs font-medium tabular-nums text-fg-muted">
+                                  {tmCount}
+                                </span>
+                              )}
+                            </button>
+                          </div>
 
-                      {rightTab === 'qa' ? (
-                        <QaReportPanel
-                          embedded
-                          segments={segments}
-                          issues={activeQa.issues}
-                          hasRunQa={activeQa.hasRunQa}
-                          isAiLoading={isAiLoading}
-                          aiError={activeQa.aiError}
-                          hasApiKey={Boolean(geminiSettings.apiKey.trim())}
-                          isAiEnabled={geminiSettings.enabled}
-                          highlightedSegmentId={highlightedSegmentId}
-                          onSelectIssue={handleSelectIssue}
-                          onFocusSegment={handleFocusSegment}
-                          onApplyFix={handleApplyFix}
-                          onExportMqmHtml={() => void handleExportMqmHtml()}
-                          onOpenSettings={() => openSettingsAtTab('ai-api')}
-                          onEnableAi={() => {
-                            handleSaveSettings({
-                              ...geminiSettings,
-                              enabled: true,
-                            });
-                            showToast('Gemini AI denetimi açıldı.');
-                          }}
-                        />
-                      ) : (
-                        <TmPanel
-                          tmCount={tmCount}
-                          activeSegment={activeSegment}
-                          fuzzyMatches={fuzzyMatches}
-                          isSearchingFuzzy={isSearchingFuzzy}
-                          concordanceQuery={concordanceQuery}
-                          onConcordanceQueryChange={setConcordanceQuery}
-                          concordanceResults={concordanceResults}
-                          isSearchingConcordance={isSearchingConcordance}
-                          onApplyTmTarget={handleApplyTmTarget}
-                          onDeleteTmEntry={(id) => void handleDeleteTmEntry(id)}
-                          onImportTmxFile={(file) =>
-                            void handleImportTmxFile(file)
-                          }
-                          onExportTmx={() => void handleExportTmx()}
-                          searchInputRef={tmSearchInputRef}
-                        />
-                      )}
-                    </aside>
-                  </div>
+                          <button
+                            type="button"
+                            onClick={() => setIsRightPanelCollapsed(true)}
+                            title="Yan paneli daralt — editörü tam genişliğe yay"
+                            aria-label="Hata Raporu / TM panelini daralt"
+                            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-transparent text-fg-muted transition hover:border-line hover:bg-surface hover:text-fg"
+                          >
+                            <PanelRightClose className="h-4 w-4" />
+                          </button>
+                        </div>
+
+                        {rightTab === 'qa' ? (
+                          <QaReportPanel
+                            embedded
+                            segments={segments}
+                            issues={activeQa.issues}
+                            hasRunQa={activeQa.hasRunQa}
+                            isAiLoading={isAiLoading}
+                            aiError={activeQa.aiError}
+                            hasApiKey={Boolean(geminiSettings.apiKey.trim())}
+                            isAiEnabled={geminiSettings.enabled}
+                            highlightedSegmentId={highlightedSegmentId}
+                            onSelectIssue={handleSelectIssue}
+                            onFocusSegment={handleFocusSegment}
+                            onApplyFix={handleApplyFix}
+                            onExportMqmHtml={() => void handleExportMqmHtml()}
+                            onOpenSettings={() => openSettingsAtTab('ai-api')}
+                            onEnableAi={() => {
+                              handleSaveSettings({
+                                ...geminiSettings,
+                                enabled: true,
+                              });
+                              showToast('Gemini AI denetimi açıldı.');
+                            }}
+                          />
+                        ) : (
+                          <TmPanel
+                            tmCount={tmCount}
+                            activeSegment={activeSegment}
+                            fuzzyMatches={fuzzyMatches}
+                            isSearchingFuzzy={isSearchingFuzzy}
+                            concordanceQuery={concordanceQuery}
+                            onConcordanceQueryChange={setConcordanceQuery}
+                            concordanceResults={concordanceResults}
+                            isSearchingConcordance={isSearchingConcordance}
+                            onApplyTmTarget={handleApplyTmTarget}
+                            onDeleteTmEntry={(id) => void handleDeleteTmEntry(id)}
+                            onImportTmxFile={(file) =>
+                              void handleImportTmxFile(file)
+                            }
+                            onExportTmx={() => void handleExportTmx()}
+                            searchInputRef={tmSearchInputRef}
+                          />
+                        )}
+                      </aside>
+                    </div>
+                  )}
                 </div>
               </>
             )}
@@ -2432,6 +2550,8 @@ export default function App() {
                     ...(!p.importedFile ? { structuredSegments: undefined } : {}),
                   }))
                 }
+                txtImportMode={txtImportMode}
+                onTxtImportModeChange={setTxtImportMode}
                 importedFile={activeProject.importedFile}
                 segmentCount={segments.length}
                 hasTargetText={hasTargetText}
@@ -2487,6 +2607,13 @@ export default function App() {
               />
             )}
 
+            {activeSection === 'guide' && (
+              <GuideView
+                hasActiveSegments={segments.length > 0}
+                onBackToEditor={() => setActiveSection('editor')}
+              />
+            )}
+
             {activeSection === 'settings' && (
               <SettingsView
                 activeTab={settingsTab}
@@ -2502,23 +2629,34 @@ export default function App() {
         </div>
       </div>
 
+      {pendingTxtImport && (
+        <TxtImportModal
+          fileName={pendingTxtImport.file.name}
+          paragraphCount={pendingTxtImport.paragraphCount}
+          sentenceCount={pendingTxtImport.sentenceCount}
+          initialMode={txtImportMode}
+          onConfirm={handleConfirmTxtImport}
+          onCancel={() => setPendingTxtImport(null)}
+        />
+      )}
+
       {toastState && (
         <div
           role={toastState.variant === 'error' ? 'alert' : 'status'}
-          className={`fixed bottom-5 right-5 z-50 flex max-w-md items-center gap-2.5 rounded-xl border bg-[#111827]/95 px-4 py-2.5 text-xs font-medium shadow-2xl backdrop-blur-md ${
+          className={`fixed bottom-5 right-5 z-50 flex max-w-md items-center gap-2.5 rounded-card border bg-elevated px-4 py-3 text-[13px] font-medium shadow-popover backdrop-blur-md ${
             toastState.variant === 'error'
-              ? 'border-rose-500/50 text-rose-200'
+              ? 'border-danger-border text-danger-fg'
               : toastState.variant === 'info'
-                ? 'border-indigo-500/50 text-indigo-200'
-                : 'border-emerald-500/40 text-emerald-200'
+                ? 'border-accent-border text-accent-fg'
+                : 'border-success-border text-success-fg'
           }`}
         >
           {toastState.variant === 'error' ? (
-            <AlertCircle className="h-4 w-4 shrink-0 text-rose-400" />
+            <AlertCircle className="h-4 w-4 shrink-0 text-danger-icon" />
           ) : toastState.variant === 'info' ? (
-            <Info className="h-4 w-4 shrink-0 text-indigo-400" />
+            <Info className="h-4 w-4 shrink-0 text-accent-icon" />
           ) : (
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-success-icon" />
           )}
           <span className="leading-relaxed">{toastState.message}</span>
           {toastState.action && (
@@ -2529,7 +2667,7 @@ export default function App() {
                 setToastState(null);
                 fn?.();
               }}
-              className="ml-1 inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-700 bg-slate-800/90 px-2.5 py-1 text-[11px] font-semibold text-slate-100 transition hover:border-indigo-400/60 hover:bg-indigo-500/25 hover:text-white"
+              className="ml-1 inline-flex shrink-0 items-center gap-1 rounded-control border border-line bg-subtle px-2.5 py-1 text-xs font-semibold text-fg transition hover:border-accent-border hover:bg-accent-soft hover:text-accent-fg"
             >
               <Undo2 className="h-3 w-3" />
               <span>{toastState.action.label}</span>

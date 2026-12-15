@@ -67,13 +67,13 @@ export function buildTmxXml(
   return `<?xml version="1.0" encoding="UTF-8"?>
 <tmx version="1.4">
   <header
-    creationtool="LingoGuard"
+    creationtool="Hermes"
     creationtoolversion="${__APP_VERSION__}"
     datatype="PlainText"
     segtype="sentence"
     adminlang="en-US"
     srclang="${escapeXml(sourceLang)}"
-    o-tmf="LingoGuard"
+    o-tmf="Hermes"
     creationdate="${creationDate}"
   />
   <body>
@@ -90,7 +90,7 @@ export async function downloadTmxFile(
 ): Promise<SaveFileResult> {
   const xml = buildTmxXml(entries, sourceLang, targetLang);
   return saveExportedFile(
-    'lingoguard-tm.tmx',
+    'hermes-tm.tmx',
     xml,
     'application/xml;charset=utf-8'
   );

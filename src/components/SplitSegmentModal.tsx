@@ -156,7 +156,7 @@ export function SplitSegmentModal({
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-overlay p-4 backdrop-blur-sm"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onCancel();
       }}
@@ -165,29 +165,29 @@ export function SplitSegmentModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="split-segment-modal-title"
-        className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-800 bg-[#111827] shadow-2xl"
+        className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-modal border border-line bg-elevated shadow-modal"
       >
         {/* Modal Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-slate-800/90 px-5 py-4">
+        <div className="flex items-start justify-between gap-3 border-b border-line-subtle px-5 py-4">
           <div className="flex items-start gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-300">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-card bg-accent-soft text-accent-icon">
               <Scissors className="h-4.5 w-4.5" />
             </div>
             <div>
               <h3
                 id="split-segment-modal-title"
-                className="text-sm font-semibold text-slate-100"
+                className="font-heading text-[15px] font-semibold text-fg"
               >
                 Segment #{segment.index} Böl (Split)
               </h3>
-              <p className="mt-0.5 text-xs text-slate-400">
+              <p className="mt-0.5 text-[13px] text-fg-muted">
                 Kaynak metin kutusuna tıklayarak veya yön tuşlarıyla bölme
                 noktasını seçin. Onaylamak için{' '}
-                <kbd className="rounded border border-slate-700 bg-slate-900 px-1 py-0.5 font-mono text-[10px] text-slate-300">
+                <kbd className="rounded-xs border border-line bg-subtle px-1.5 py-0.5 font-mono text-xs text-fg-secondary">
                   Enter
                 </kbd>
                 , iptal için{' '}
-                <kbd className="rounded border border-slate-700 bg-slate-900 px-1 py-0.5 font-mono text-[10px] text-slate-300">
+                <kbd className="rounded-xs border border-line bg-subtle px-1.5 py-0.5 font-mono text-xs text-fg-secondary">
                   Esc
                 </kbd>
                 .
@@ -198,7 +198,7 @@ export function SplitSegmentModal({
             type="button"
             onClick={onCancel}
             aria-label="Kapat"
-            className="rounded-md p-1 text-slate-500 transition hover:bg-slate-800 hover:text-slate-200"
+            className="rounded-badge p-1 text-fg-subtle transition hover:bg-subtle-hover hover:text-fg"
           >
             <X className="h-4 w-4" />
           </button>
@@ -211,19 +211,19 @@ export function SplitSegmentModal({
             <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
               <label
                 htmlFor="split-source-textarea"
-                className="text-xs font-semibold text-slate-200"
+                className="text-[13px] font-semibold text-fg"
               >
                 Kaynak Metin (Bölme Noktası Seçimi)
               </label>
               <div className="flex items-center gap-2">
-                <span className="font-mono text-[11px] text-slate-400">
+                <span className="text-xs tabular-nums text-fg-muted">
                   İmleç: {sourceSplitPos} / {segment.source.length}
                 </span>
                 {sourceSplitPos !== smartSourcePos && (
                   <button
                     type="button"
                     onClick={handleResetSmartPos}
-                    className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5 text-[11px] font-medium text-indigo-300 transition hover:bg-slate-800"
+                    className="inline-flex items-center gap-1 rounded-badge border border-line bg-surface px-2 py-0.5 text-xs font-medium text-accent-fg transition hover:bg-subtle"
                   >
                     <RotateCcw className="h-3 w-3" />
                     Akıllı Nokta
@@ -247,19 +247,19 @@ export function SplitSegmentModal({
                   Math.ceil(segment.source.length / 72)
                 )
               )}
-              className="w-full cursor-text resize-y rounded-lg border border-indigo-500/45 bg-[#0B0F19] px-3 py-2 text-sm leading-relaxed text-slate-100 caret-indigo-400 selection:bg-indigo-500/30 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
+              className="w-full cursor-text resize-y rounded-control border border-accent-border bg-input px-3.5 py-2.5 text-[15px] font-normal leading-[1.6] text-fg caret-accent selection:bg-selection-bg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
             />
           </div>
 
           {/* Optional Target Handling when target text is non-empty */}
           {hasNonEmptyTarget && (
-            <div className="rounded-xl border border-slate-800 bg-[#0D1322]/75 p-3">
+            <div className="rounded-card border border-line-subtle bg-subtle p-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-slate-200">
+                <span className="text-[13px] font-semibold text-fg">
                   Mevcut Hedef Çeviri Seçeneği
                 </span>
                 <div
-                  className="inline-flex rounded-lg border border-slate-800 bg-[#0B0F19] p-0.5 text-[11px]"
+                  className="inline-flex rounded-control border border-line-subtle bg-surface p-0.5 text-xs"
                   role="group"
                   aria-label="Hedef metin bölme seçeneği"
                 >
@@ -267,10 +267,10 @@ export function SplitSegmentModal({
                     type="button"
                     aria-pressed={!splitTargetToo}
                     onClick={() => handleEnableTargetSplit(false)}
-                    className={`rounded-md px-2.5 py-1 font-medium transition ${
+                    className={`rounded-badge px-2.5 py-1 font-medium transition ${
                       !splitTargetToo
-                        ? 'bg-indigo-500/20 text-indigo-200 ring-1 ring-indigo-500/40'
-                        : 'text-slate-400 hover:text-slate-200'
+                        ? 'bg-accent-soft text-accent-fg ring-1 ring-accent-border'
+                        : 'text-fg-muted hover:text-fg'
                     }`}
                   >
                     Hedefi 1. parçada tut
@@ -280,10 +280,10 @@ export function SplitSegmentModal({
                     disabled={!canSplitTargetText}
                     aria-pressed={splitTargetToo}
                     onClick={() => handleEnableTargetSplit(true)}
-                    className={`rounded-md px-2.5 py-1 font-medium transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                    className={`rounded-badge px-2.5 py-1 font-medium transition disabled:cursor-not-allowed disabled:opacity-40 ${
                       splitTargetToo
-                        ? 'bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-500/40'
-                        : 'text-slate-400 hover:text-slate-200'
+                        ? 'bg-success-soft text-success-fg ring-1 ring-success-border'
+                        : 'text-fg-muted hover:text-fg'
                     }`}
                   >
                     Hedef metni de böl
@@ -293,11 +293,11 @@ export function SplitSegmentModal({
 
               {splitTargetToo && (
                 <div className="mt-2.5">
-                  <div className="mb-1 flex items-center justify-between text-[11px] text-slate-400">
+                  <div className="mb-1 flex items-center justify-between text-xs text-fg-muted">
                     <label htmlFor="split-target-textarea">
                       Hedef metin içinde bölme imlecini konumlandırın:
                     </label>
-                    <span className="font-mono">
+                    <span className="tabular-nums">
                       İmleç: {targetSplitPos} / {segment.target.length}
                     </span>
                   </div>
@@ -317,7 +317,7 @@ export function SplitSegmentModal({
                         Math.ceil(segment.target.length / 72)
                       )
                     )}
-                    className="w-full cursor-text resize-y rounded-lg border border-emerald-500/40 bg-[#0B0F19] px-3 py-2 text-sm leading-relaxed text-slate-100 caret-emerald-400 selection:bg-emerald-500/30 focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/25"
+                    className="w-full cursor-text resize-y rounded-control border border-success-border bg-input px-3.5 py-2.5 text-[15px] font-normal leading-[1.6] text-fg caret-success-solid selection:bg-success-soft focus:border-success-solid focus:outline-none focus:ring-2 focus:ring-success-ring"
                   />
                 </div>
               )}
@@ -328,9 +328,9 @@ export function SplitSegmentModal({
           {!preview.valid && preview.reason && (
             <div
               role="alert"
-              className="flex items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
+              className="flex items-center gap-2 rounded-control border border-warning-border bg-warning-soft px-3 py-2 text-[13px] text-warning-fg"
             >
-              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
+              <AlertTriangle className="h-4 w-4 shrink-0 text-warning-icon" />
               <span>{preview.reason}</span>
             </div>
           )}
@@ -338,40 +338,40 @@ export function SplitSegmentModal({
           {/* Live Part 1 / Part 2 Preview */}
           <div>
             <div className="mb-2 flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <span className="text-xs font-semibold uppercase tracking-wide text-fg-muted">
                 Canlı Bölme Önizlemesi
               </span>
-              <span className="font-mono text-[11px] text-slate-500">
+              <span className="text-xs text-fg-subtle">
                 Her iki parça da Taslak durumuna alınır
               </span>
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
               {/* Part 1 */}
-              <div className="flex flex-col gap-2 rounded-xl border border-slate-800 bg-[#0B0F19]/90 p-3">
+              <div className="flex flex-col gap-2 rounded-card border border-line-subtle bg-subtle p-3.5">
                 <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 rounded-md border border-indigo-500/35 bg-indigo-500/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-indigo-200">
+                  <span className="inline-flex items-center gap-1.5 rounded-badge border border-accent-border bg-accent-soft px-2 py-0.5 text-xs font-semibold tabular-nums text-accent-fg">
                     Parça 1 • #{segment.index}
                   </span>
-                  <span className="font-mono text-[10px] text-slate-500">
+                  <span className="text-xs tabular-nums text-fg-subtle">
                     {preview.sourcePart1.length} krk
                   </span>
                 </div>
-                <p className="min-h-[2.25rem] whitespace-pre-wrap break-words text-xs leading-relaxed text-slate-200">
+                <p className="min-h-[2.25rem] whitespace-pre-wrap break-words text-sm leading-relaxed text-fg">
                   {preview.sourcePart1 || (
-                    <span className="italic text-rose-400">
+                    <span className="italic text-danger-fg">
                       (Boş parça — geçersiz)
                     </span>
                   )}
                 </p>
                 {hasNonEmptyTarget && (
-                  <div className="border-t border-slate-800/80 pt-2">
-                    <span className="block font-mono text-[10px] uppercase text-emerald-400/80">
+                  <div className="border-t border-line-subtle pt-2">
+                    <span className="block text-xs font-semibold uppercase tracking-wide text-success-fg">
                       Hedef 1
                     </span>
-                    <p className="mt-0.5 whitespace-pre-wrap break-words text-xs leading-relaxed text-emerald-200/90">
+                    <p className="mt-0.5 whitespace-pre-wrap break-words text-sm leading-relaxed text-fg-secondary">
                       {preview.targetPart1 || (
-                        <span className="italic text-slate-500">(Boş)</span>
+                        <span className="italic text-fg-subtle">(Boş)</span>
                       )}
                     </p>
                   </div>
@@ -379,30 +379,30 @@ export function SplitSegmentModal({
               </div>
 
               {/* Part 2 */}
-              <div className="flex flex-col gap-2 rounded-xl border border-slate-800 bg-[#0B0F19]/90 p-3">
+              <div className="flex flex-col gap-2 rounded-card border border-line-subtle bg-subtle p-3.5">
                 <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 rounded-md border border-cyan-500/35 bg-cyan-500/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-cyan-200">
+                  <span className="inline-flex items-center gap-1.5 rounded-badge border border-cyan-border bg-cyan-soft px-2 py-0.5 text-xs font-semibold tabular-nums text-cyan-fg">
                     Parça 2 • #{segment.index + 1} (Yeni)
                   </span>
-                  <span className="font-mono text-[10px] text-slate-500">
+                  <span className="text-xs tabular-nums text-fg-subtle">
                     {preview.sourcePart2.length} krk
                   </span>
                 </div>
-                <p className="min-h-[2.25rem] whitespace-pre-wrap break-words text-xs leading-relaxed text-slate-200">
+                <p className="min-h-[2.25rem] whitespace-pre-wrap break-words text-sm leading-relaxed text-fg">
                   {preview.sourcePart2 || (
-                    <span className="italic text-rose-400">
+                    <span className="italic text-danger-fg">
                       (Boş parça — geçersiz)
                     </span>
                   )}
                 </p>
                 {hasNonEmptyTarget && (
-                  <div className="border-t border-slate-800/80 pt-2">
-                    <span className="block font-mono text-[10px] uppercase text-emerald-400/80">
+                  <div className="border-t border-line-subtle pt-2">
+                    <span className="block text-xs font-semibold uppercase tracking-wide text-success-fg">
                       Hedef 2
                     </span>
-                    <p className="mt-0.5 whitespace-pre-wrap break-words text-xs leading-relaxed text-emerald-200/90">
+                    <p className="mt-0.5 whitespace-pre-wrap break-words text-sm leading-relaxed text-fg-secondary">
                       {preview.targetPart2 || (
-                        <span className="italic text-slate-500">(Boş)</span>
+                        <span className="italic text-fg-subtle">(Boş)</span>
                       )}
                     </p>
                   </div>
@@ -413,12 +413,12 @@ export function SplitSegmentModal({
         </div>
 
         {/* Modal Footer */}
-        <div className="flex items-center justify-end gap-2 border-t border-slate-800 bg-[#0D1322]/70 px-5 py-3">
+        <div className="flex items-center justify-end gap-2 border-t border-line-subtle bg-subtle px-5 py-3.5">
           <button
             type="button"
             data-modal-role="cancel"
             onClick={onCancel}
-            className="rounded-lg border border-slate-700 bg-slate-900 px-3.5 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+            className="rounded-control border border-line bg-surface px-3.5 py-1.5 text-[13px] font-medium text-fg-secondary transition hover:bg-subtle-hover focus:outline-none focus:ring-2 focus:ring-accent-ring"
           >
             Vazgeç (Esc)
           </button>
@@ -432,7 +432,7 @@ export function SplitSegmentModal({
                 hasNonEmptyTarget && splitTargetToo ? targetSplitPos : undefined
               )
             }
-            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-md shadow-indigo-600/20 transition hover:bg-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex items-center gap-1.5 rounded-control bg-accent px-3.5 py-1.5 text-[13px] font-semibold text-on-accent shadow-xs transition hover:bg-accent-hover focus:outline-none focus:ring-2 focus:ring-accent-ring disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Scissors className="h-3.5 w-3.5" />
             <span>Segmenti Böl (Enter)</span>

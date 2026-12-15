@@ -1,4 +1,12 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -10,7 +18,6 @@ import {
   Eraser,
   FileCode2,
   FileText,
-  Film,
   Info,
   KeyRound,
   Layers,
@@ -18,11 +25,11 @@ import {
   Lock,
   Merge,
   MessageSquare,
+  PanelRightOpen,
   RotateCcw,
   Scissors,
   Search,
   Sparkles,
-  SplitSquareVertical,
   StopCircle,
   Trash2,
   Unlock,
@@ -93,6 +100,7 @@ interface SideBySideEditorProps {
   segmentationMode: SegmentationMode;
   importedFile?: ImportedFileInfo;
   qaEditorSettings?: QaEditorSettings;
+  targetLangIso?: string;
   segments: Segment[];
   glossaryTerms: GlossaryTerm[];
   confirmedSegmentIds: Record<string, boolean>;
@@ -117,36 +125,19 @@ interface SideBySideEditorProps {
   onClearTargets: () => void;
   onResetProject: () => void;
   issues: QaIssue[];
+  hasRunQa?: boolean;
   highlightedSegmentId: string | null;
   highlightToken: number;
+  isRightPanelCollapsed?: boolean;
+  onToggleRightPanel?: () => void;
+  rightPanelBadgeCount?: number;
+  layoutEpoch?: number;
   onSelectSegment: (segmentId: string) => void;
   onLoadSample: () => void;
   onTriggerFileImport: () => void;
   onOpenImportView: () => void;
   onNotify: (msg: string) => void;
 }
-
-const FORMAT_BADGE_LABELS: Record<
-  ImportedFileInfo['format'],
-  { label: string; classes: string }
-> = {
-  docx: {
-    label: 'Word (.docx)',
-    classes: 'border-sky-500/40 bg-sky-500/15 text-sky-300',
-  },
-  srt: {
-    label: 'Altyazı Modu (.srt)',
-    classes: 'border-fuchsia-500/40 bg-fuchsia-500/15 text-fuchsia-300',
-  },
-  json: {
-    label: 'JSON (.json)',
-    classes: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
-  },
-  xliff: {
-    label: 'XLIFF (.xliff)',
-    classes: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300',
-  },
-};
 
 interface FlatMatch {
   segmentId: string;
@@ -161,7 +152,11 @@ interface SegmentRowProps {
   compiledGlossary: CompiledGlossaryHighlighter | null;
   autoSuggestGlossary: CompiledAutoSuggestGlossary | null;
   autoSuggestEnabled: boolean;
+  spellCheckEnabled: boolean;
+  targetLangIso: string;
   issueCounts?: SegmentIssueCounts;
+  hasRunQa: boolean;
+  layoutEpoch: number;
   isHighlighted: boolean;
   isConfirmed: boolean;
   isAiDraft: boolean;
@@ -204,7 +199,11 @@ const SegmentRow = memo(function SegmentRow({
   compiledGlossary,
   autoSuggestGlossary,
   autoSuggestEnabled,
+  spellCheckEnabled,
+  targetLangIso,
   issueCounts,
+  hasRunQa,
+  layoutEpoch,
   isHighlighted,
   isConfirmed,
   isAiDraft,
@@ -233,9 +232,10 @@ const SegmentRow = memo(function SegmentRow({
   registerRowRef,
   registerTextareaRef,
 }: SegmentRowProps) {
-  // Row-local comment editor state (never touches sibling rows)
+  // Row-local comment editor & focus state (never touches sibling rows)
   const [commentOpen, setCommentOpen] = useState(false);
   const [commentDraft, setCommentDraft] = useState('');
+  const [isTextareaFocused, setIsTextareaFocused] = useState(false);
 
   // Row-local AutoSuggest state (keeps typing & popover navigation isolated to this row)
   const localTextareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -250,6 +250,17 @@ const SegmentRow = memo(function SegmentRow({
   const isLocked = Boolean(segment.locked);
   const comment = segment.comment ?? '';
   const hasComment = comment.trim().length > 0;
+
+  const adjustTextareaHeight = useCallback(() => {
+    const el = localTextareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.max(56, el.scrollHeight)}px`;
+  }, []);
+
+  useLayoutEffect(() => {
+    adjustTextareaHeight();
+  }, [segment.target, layoutEpoch, adjustTextareaHeight]);
 
   const closeSuggest = useCallback(() => {
     setSuggestState(null);
@@ -422,6 +433,7 @@ const SegmentRow = memo(function SegmentRow({
   const hasSuggestion = (issueCounts?.suggestion ?? 0) > 0;
   const isEmptyTarget =
     segment.source.trim().length > 0 && segment.target.trim().length === 0;
+  const isQaFlagged = hasCritical || (hasRunQa && isEmptyTarget);
 
   const subMetrics =
     isSubtitleMode && segment.meta?.durationSec !== undefined
@@ -437,61 +449,68 @@ const SegmentRow = memo(function SegmentRow({
     subMetrics && (subMetrics.cpsExceeded || subMetrics.lineLengthExceeded)
   );
 
+  const showRowActions =
+    isHighlighted || isTextareaFocused || commentOpen || isTranslatingThis;
+
   return (
     <div
       id={segment.id}
       ref={(el) => registerRowRef(segment.id, el)}
       onClick={() => onSelectSegment(segment.id)}
-      className={`flex flex-col gap-2.5 px-4 py-3.5 transition ${
+      className={`group/row relative flex flex-col gap-2.5 px-4 py-3 transition-colors ${
         isHighlighted
-          ? 'segment-highlight-pulse bg-indigo-500/12 ring-2 ring-inset ring-indigo-500/80'
+          ? 'segment-highlight-pulse bg-accent-row'
           : hasSearchMatch
-            ? 'bg-amber-500/[0.06] ring-1 ring-inset ring-amber-500/40'
+            ? 'bg-warning-row'
             : isLocked
-              ? 'bg-slate-900/40 hover:bg-slate-800/30'
-              : isConfirmed
-              ? 'bg-emerald-500/[0.03] hover:bg-emerald-500/[0.06]'
+              ? 'bg-row-locked hover:bg-subtle/70'
               : hasCritical || hasSubtitleAlert
-                ? 'bg-rose-500/[0.03] hover:bg-slate-800/35'
-                : 'hover:bg-slate-800/30'
+                ? 'bg-danger-row hover:bg-subtle/70'
+                : 'hover:bg-subtle/50'
       }`}
     >
+      {isHighlighted && (
+        <span
+          className="pointer-events-none absolute bottom-0 left-0 top-0 w-[3px] bg-active-row-bar"
+          aria-hidden="true"
+        />
+      )}
       {/* Subtitle Metadata Strip */}
       {isSubtitleMode && segment.meta && subMetrics && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800/90 bg-[#0D1322]/90 px-3 py-1.5 text-[11px]">
-          <div className="flex flex-wrap items-center gap-3 font-mono">
-            <span className="inline-flex items-center gap-1.5 text-fuchsia-300">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-line-subtle bg-subtle px-3 py-1.5 text-xs">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="inline-flex items-center gap-1.5 font-mono text-fuchsia-fg">
               <Clock className="h-3.5 w-3.5" />
               {segment.meta.startTime} → {segment.meta.endTime}
             </span>
-            <span className="rounded bg-slate-800/90 px-1.5 py-0.5 text-slate-300">
+            <span className="rounded-xs bg-muted px-1.5 py-0.5 tabular-nums text-fg-secondary">
               {subMetrics.durationSec} sn
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 font-mono">
+          <div className="flex flex-wrap items-center gap-2 tabular-nums">
             <span
-              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-semibold ${
+              className={`inline-flex items-center gap-1 rounded-badge border px-2 py-0.5 font-semibold ${
                 subMetrics.cpsExceeded
-                  ? 'border-rose-500/50 bg-rose-500/20 text-rose-200'
-                  : 'border-slate-700/80 bg-slate-900 text-slate-300'
+                  ? 'border-danger-border bg-danger-soft text-danger-fg'
+                  : 'border-line bg-surface text-fg-secondary'
               }`}
             >
               {subMetrics.cpsExceeded && (
-                <AlertTriangle className="h-3 w-3 text-rose-400" />
+                <AlertTriangle className="h-3 w-3 text-danger-icon" />
               )}
               {subMetrics.cps} CPS
             </span>
 
             <span
-              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-semibold ${
+              className={`inline-flex items-center gap-1 rounded-badge border px-2 py-0.5 font-semibold ${
                 subMetrics.lineLengthExceeded
-                  ? 'border-amber-500/50 bg-amber-500/20 text-amber-200'
-                  : 'border-slate-700/80 bg-slate-900 text-slate-300'
+                  ? 'border-warning-border bg-warning-soft text-warning-fg'
+                  : 'border-line bg-surface text-fg-secondary'
               }`}
             >
               {subMetrics.lineLengthExceeded && (
-                <AlertTriangle className="h-3 w-3 text-amber-400" />
+                <AlertTriangle className="h-3 w-3 text-warning-icon" />
               )}
               {subMetrics.lineLengths.length > 0
                 ? `Satır: ${subMetrics.lineLengths.join(' / ')} krk`
@@ -501,35 +520,26 @@ const SegmentRow = memo(function SegmentRow({
         </div>
       )}
 
-      {/* Main 4-Column Row */}
-      <div className="grid gap-3 md:grid-cols-[54px_1fr_1fr_98px]">
+      {/* Main 4-Column Row (Document Surface — no nested boxes) */}
+      <div className="grid gap-4 md:grid-cols-[44px_minmax(0,1fr)_minmax(0,1fr)_112px]">
         {/* Index + Issue + AI Draft Badge */}
-        <div className="flex flex-row items-center justify-between gap-1.5 md:flex-col md:items-start md:justify-start">
+        <div className="flex flex-row items-center justify-between gap-1.5 pt-1 md:flex-col md:items-center md:justify-start">
           <span
-            className={`inline-flex h-6 min-w-[34px] items-center justify-center rounded-md border px-1.5 font-mono text-xs font-semibold ${
+            className={`inline-flex h-6 min-w-[34px] items-center justify-center rounded-badge px-1 font-mono text-xs font-semibold tabular-nums transition-colors ${
               isHighlighted
-                ? 'border-indigo-400 bg-indigo-500 text-white'
+                ? 'bg-accent text-on-accent'
                 : isConfirmed
-                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                  : 'border-slate-700/80 bg-slate-900 text-slate-300'
+                  ? 'bg-success-soft text-success-fg'
+                  : 'text-fg-muted'
             }`}
           >
             #{segment.index}
           </span>
 
-          <div className="flex flex-wrap items-center gap-1">
-            {isLocked && (
-              <span
-                className="inline-flex items-center gap-0.5 rounded border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-200"
-                title="Kilitli segment — toplu işlemler ve yayılım bu segmente dokunmaz"
-              >
-                <Lock className="h-2.5 w-2.5" />
-                Kilit
-              </span>
-            )}
+          <div className="flex flex-wrap items-center justify-center gap-1">
             {isAiDraft && !isConfirmed && (
               <span
-                className="inline-flex items-center gap-0.5 rounded border border-violet-500/40 bg-violet-500/20 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-violet-200"
+                className="inline-flex items-center gap-0.5 rounded-xs border border-ai-border bg-ai-soft px-1 py-0.5 text-[11px] font-semibold text-ai-fg"
                 title="AI Ön Çeviri taslağı — insan incelemesi bekliyor"
               >
                 <Sparkles className="h-2.5 w-2.5" />
@@ -538,45 +548,45 @@ const SegmentRow = memo(function SegmentRow({
             )}
             {hasCritical && (
               <span
-                className="inline-flex items-center gap-0.5 rounded bg-rose-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-rose-300"
+                className="inline-flex items-center gap-0.5 rounded-xs bg-danger-soft px-1 py-0.5 text-xs font-semibold tabular-nums text-danger-fg"
                 title={`${issueCounts?.critical} kritik hata`}
               >
-                <AlertCircle className="h-2.5 w-2.5" />
+                <AlertCircle className="h-3 w-3" />
                 {issueCounts?.critical}
               </span>
             )}
             {hasWarning && (
               <span
-                className="inline-flex items-center gap-0.5 rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-300"
+                className="inline-flex items-center gap-0.5 rounded-xs bg-warning-soft px-1 py-0.5 text-xs font-semibold tabular-nums text-warning-fg"
                 title={`${issueCounts?.warning} uyarı`}
               >
-                <AlertTriangle className="h-2.5 w-2.5" />
+                <AlertTriangle className="h-3 w-3" />
                 {issueCounts?.warning}
               </span>
             )}
             {hasSuggestion && (
               <span
-                className="inline-flex items-center gap-0.5 rounded bg-sky-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-sky-300"
+                className="inline-flex items-center gap-0.5 rounded-xs bg-info-soft px-1 py-0.5 text-xs font-semibold tabular-nums text-info-fg"
                 title={`${issueCounts?.suggestion} öneri`}
               >
-                <Info className="h-2.5 w-2.5" />
+                <Info className="h-3 w-3" />
                 {issueCounts?.suggestion}
               </span>
             )}
           </div>
         </div>
 
-        {/* Source Segment */}
-        <div className="rounded-lg border border-slate-800/80 bg-[#0B0F19]/75 px-3 py-2 text-sm leading-relaxed text-slate-200">
+        {/* Source Segment — Clean borderless document typography */}
+        <div className="min-w-0 break-words px-1 py-1.5 text-[14.5px] font-normal leading-relaxed text-fg">
           {segment.meta?.keyPath && (
-            <div className="mb-1.5 inline-flex items-center gap-1 rounded border border-amber-500/25 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[10px] text-amber-300">
-              <KeyRound className="h-2.5 w-2.5" />
+            <div className="mb-1.5 inline-flex items-center gap-1 rounded-xs border border-warning-border bg-warning-soft px-1.5 py-0.5 font-mono text-xs text-warning-fg">
+              <KeyRound className="h-3 w-3" />
               {segment.meta.keyPath}
             </div>
           )}
           {segment.meta?.unitId && (
-            <div className="mb-1.5 inline-flex items-center gap-1 rounded border border-emerald-500/25 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">
-              <FileCode2 className="h-2.5 w-2.5" />
+            <div className="mb-1.5 inline-flex items-center gap-1 rounded-xs border border-success-border bg-success-soft px-1.5 py-0.5 font-mono text-xs text-success-fg">
+              <FileCode2 className="h-3 w-3" />
               {segment.meta.unitId}
             </div>
           )}
@@ -590,21 +600,21 @@ const SegmentRow = memo(function SegmentRow({
                 onInsertTag={onInsertTag}
               />
             ) : (
-              <span className="italic text-slate-500">
+              <span className="italic text-fg-subtle">
                 (Boş kaynak segment)
               </span>
             )}
           </div>
         </div>
 
-        {/* Target Segment */}
-        <div className="relative">
+        {/* Target Segment — Quiet passive surface, crisp cobalt border on focus */}
+        <div className="relative min-w-0">
           {isLocked && (
             <span
-              className="pointer-events-none absolute right-2 top-2 z-[1] inline-flex items-center gap-1 rounded-md border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-amber-200/90"
+              className="pointer-events-none absolute right-2 top-2 z-[1] inline-flex items-center gap-1 rounded-badge border border-warning-border bg-warning-soft px-1.5 py-0.5 text-xs font-semibold text-warning-fg"
               aria-hidden="true"
             >
-              <Lock className="h-2.5 w-2.5" />
+              <Lock className="h-3 w-3" />
               Salt-okunur
             </span>
           )}
@@ -617,6 +627,8 @@ const SegmentRow = memo(function SegmentRow({
             aria-readonly={isLocked}
             aria-autocomplete={autoSuggestEnabled && !isLocked ? 'list' : 'none'}
             readOnly={isLocked}
+            spellCheck={spellCheckEnabled}
+            lang={spellCheckEnabled ? targetLangIso : undefined}
             value={segment.target}
             onChange={(e) => {
               if (isLocked) return;
@@ -628,6 +640,7 @@ const SegmentRow = memo(function SegmentRow({
               runAutoSuggest(e.target, nextVal, caretPos, false);
             }}
             onFocus={(e) => {
+              setIsTextareaFocused(true);
               onSelectSegment(segment.id);
               onRecordCursor(segment.id, e.currentTarget);
             }}
@@ -651,34 +664,39 @@ const SegmentRow = memo(function SegmentRow({
               }
             }}
             onBlur={(e) => {
+              setIsTextareaFocused(false);
               onRecordCursor(segment.id, e.currentTarget);
               setSuggestState(null);
             }}
             onKeyDown={handleTextareaKeyDown}
-            rows={Math.max(
-              2,
-              segment.target.split('\n').length,
-              Math.ceil((segment.target.length || 40) / 50)
-            )}
+            rows={2}
             placeholder={
               isLocked
-                ? 'Kilitli segment — düzenlemek için kilidi açın (Ctrl+L)'
-                : isSubtitleMode
-                  ? 'Altyazı çevirisini buraya yazın (satır kırmak için Enter)...'
-                  : 'Çeviri eksik — yazın veya Alt+T ile AI Çevir kullanın...'
+                ? isTextareaFocused
+                  ? 'Kilitli segment — düzenlemek için kilidi açın (Ctrl+L)'
+                  : ''
+                : isTextareaFocused
+                  ? isSubtitleMode
+                    ? 'Altyazı çevirisini buraya yazın (satır kırmak için Enter)...'
+                    : isQaFlagged && isEmptyTarget
+                      ? 'Çeviri eksik — yazın veya Alt+T ile AI Çevir kullanın...'
+                      : 'Çevirinizi buraya yazın veya Alt+T ile AI Çevir kullanın...'
+                  : isEmptyTarget
+                    ? isQaFlagged
+                      ? 'Çeviri eksik...'
+                      : 'Çeviri...'
+                    : ''
             }
-            className={`w-full resize-y rounded-lg border px-3 py-2 text-sm leading-relaxed transition focus:outline-none focus:ring-2 ${
+            className={`w-full overflow-hidden resize-none rounded-control border px-3 py-1.5 text-[14.5px] font-normal leading-relaxed transition focus:outline-none focus:ring-2 ${
               isLocked
-                ? 'cursor-default border-slate-700/50 bg-slate-900/50 pr-24 text-slate-400 opacity-80 placeholder-slate-600 focus:border-amber-500/40 focus:ring-amber-500/15'
-                : isEmptyTarget
-                ? 'border-rose-500/50 bg-rose-950/20 text-slate-100 placeholder-rose-300/60 focus:border-rose-400 focus:ring-rose-500/20'
-                : hasSubtitleAlert
-                  ? 'border-amber-500/50 bg-[#0B0F19] text-slate-100 focus:border-amber-400 focus:ring-amber-500/20'
-                  : isConfirmed
-                    ? 'border-emerald-500/35 bg-[#0B0F19] text-slate-100 placeholder-slate-600 focus:border-emerald-400 focus:ring-emerald-500/20'
-                    : isAiDraft
-                      ? 'border-violet-500/45 bg-[#0B0F19] text-slate-100 placeholder-slate-600 focus:border-violet-400 focus:ring-violet-500/20'
-                      : 'border-slate-700/70 bg-[#0B0F19] text-slate-100 placeholder-slate-600 focus:border-indigo-500 focus:ring-indigo-500/20'
+                ? 'cursor-default border-transparent bg-input-readonly/60 pr-24 text-fg-muted opacity-85 placeholder:text-fg-subtle focus:border-warning-border focus:ring-warning-ring'
+                : isQaFlagged
+                  ? 'border-qa-flagged-border bg-qa-flagged-bg text-fg placeholder:text-qa-flagged-placeholder focus:border-danger-solid focus:ring-danger-ring'
+                  : hasSubtitleAlert
+                    ? 'border-warning-border bg-warning-soft/30 text-fg focus:border-warning-solid focus:ring-warning-ring'
+                    : isHighlighted
+                      ? 'border-line-subtle bg-input text-fg placeholder:text-fg-subtle focus:border-accent focus:ring-accent-ring'
+                      : 'border-transparent bg-transparent text-fg placeholder:text-fg-subtle/75 hover:border-line-subtle hover:bg-input/70 focus:border-accent focus:bg-input focus:ring-accent-ring'
             }`}
           />
           {suggestState && (
@@ -697,8 +715,9 @@ const SegmentRow = memo(function SegmentRow({
           )}
         </div>
 
-        {/* Status Toggle + Per-Segment AI Pre-Translate Button */}
-        <div className="flex flex-row items-center justify-end gap-1.5 md:flex-col md:items-stretch md:justify-start">
+        {/* Action Column — Progressive Disclosure (minimal status when passive; borderless ghost controls on active/hover) */}
+        <div className="flex flex-row items-center justify-end gap-1 pt-0.5 md:flex-col md:items-stretch md:justify-start">
+          {/* Minimal Status Toggle (always visible) */}
           <button
             type="button"
             onClick={(e) => {
@@ -711,167 +730,193 @@ const SegmentRow = memo(function SegmentRow({
                 ? 'Onaylandı — Taslak durumuna almak için tıklayın'
                 : 'Taslak — Onaylamak için tıklayın (veya Ctrl+Enter)'
             }
-            className={`inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-medium transition ${
+            className={`inline-flex items-center justify-center gap-1 rounded-badge px-2 py-1 text-xs font-medium transition ${
               isConfirmed
-                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
-                : 'border-slate-800 bg-slate-900/70 text-slate-400 hover:border-slate-700 hover:bg-slate-800 hover:text-slate-200'
+                ? 'text-success-fg hover:bg-success-soft'
+                : 'text-fg-muted hover:bg-subtle-hover hover:text-fg'
             }`}
           >
             {isConfirmed ? (
               <>
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-success-icon" />
                 <span>Onaylandı</span>
               </>
             ) : (
               <>
-                <Circle className="h-3.5 w-3.5 text-slate-500" />
+                <Circle className="h-3.5 w-3.5 shrink-0 text-fg-subtle/65" />
                 <span>Taslak</span>
               </>
             )}
           </button>
 
-          <button
-            type="button"
-            disabled={
-              isLocked ||
-              isTranslatingThis ||
-              isBatchRunning ||
-              !segment.source.trim()
-            }
-            onClick={(e) => {
-              e.stopPropagation();
-              onPreTranslateSegment(segment.id);
-            }}
-            aria-label={`Segment ${segment.index} için AI Çevir`}
-            title={
-              isLocked
-                ? 'Kilitli segment — AI Çevir devre dışı'
-                : 'Bağlamlı AI Ön Çevir (Alt+T)'
-            }
-            className="inline-flex items-center justify-center gap-1 rounded-lg border border-violet-500/35 bg-violet-500/10 px-2 py-1.5 text-[11px] font-medium text-violet-200 transition hover:bg-violet-500/20 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            {isTranslatingThis ? (
-              <>
-                <Loader2 className="h-3 w-3 animate-spin text-violet-300" />
-                <span>Çevir...</span>
-              </>
-            ) : (
-              <>
-                <Sparkles className="h-3 w-3 text-violet-300" />
-                <span>AI Çevir</span>
-              </>
+          {/* Progressive Disclosure Stack (zero layout shift between passive indicators and full ghost actions) */}
+          <div className="relative">
+            {!showRowActions && (isLocked || hasComment) && (
+              <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-center gap-1.5 transition-opacity duration-150 group-hover/row:opacity-0 group-focus-within/row:opacity-0">
+                {isLocked && (
+                  <span
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-xs text-warning-icon"
+                    title="Kilitli segment (Ctrl+L)"
+                  >
+                    <Lock className="h-3.5 w-3.5" />
+                  </span>
+                )}
+                {hasComment && (
+                  <span
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-xs text-accent-icon"
+                    title={`Not: ${comment}`}
+                  >
+                    <MessageSquare className="h-3.5 w-3.5" />
+                  </span>
+                )}
+              </div>
             )}
-          </button>
 
-          {/* Compact Lock + Comment icon buttons */}
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggleLockSegment(segment.id);
-              }}
-              aria-pressed={isLocked}
-              aria-label={
-                isLocked
-                  ? `Segment ${segment.index} kilidini aç`
-                  : `Segment ${segment.index} kilitle`
-              }
-              title={
-                isLocked
-                  ? 'Kilitli — Kilidi açmak için tıklayın (Ctrl+L)'
-                  : 'Segmenti kilitle (Ctrl+L)'
-              }
-              className={`inline-flex flex-1 items-center justify-center rounded-lg border px-2 py-1.5 transition ${
-                isLocked
-                  ? 'border-amber-500/45 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25'
-                  : 'border-slate-800 bg-slate-900/70 text-slate-500 hover:border-slate-700 hover:bg-slate-800 hover:text-slate-200'
+            <div
+              className={`flex flex-col gap-1 transition-opacity duration-150 ${
+                showRowActions
+                  ? 'opacity-100'
+                  : 'pointer-events-none opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 group-focus-within/row:pointer-events-auto group-focus-within/row:opacity-100'
               }`}
             >
-              {isLocked ? (
-                <Lock className="h-3.5 w-3.5" />
-              ) : (
-                <Unlock className="h-3.5 w-3.5" />
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                if (commentOpen) {
-                  setCommentOpen(false);
-                } else {
-                  openCommentEditor();
+              <button
+                type="button"
+                disabled={
+                  isLocked ||
+                  isTranslatingThis ||
+                  isBatchRunning ||
+                  !segment.source.trim()
                 }
-              }}
-              aria-expanded={commentOpen}
-              aria-label={`Segment ${segment.index} notu`}
-              title={hasComment ? `Not: ${comment}` : 'Not / yorum ekle'}
-              className={`relative inline-flex flex-1 items-center justify-center rounded-lg border px-2 py-1.5 transition ${
-                commentOpen
-                  ? 'border-violet-500/50 bg-violet-500/20 text-violet-200'
-                  : hasComment
-                    ? 'border-violet-500/35 bg-violet-500/10 text-violet-300 hover:bg-violet-500/20'
-                    : 'border-slate-800 bg-slate-900/70 text-slate-500 hover:border-slate-700 hover:bg-slate-800 hover:text-slate-200'
-              }`}
-            >
-              <MessageSquare className="h-3.5 w-3.5" />
-              {hasComment && (
-                <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-violet-400 ring-2 ring-[#111827]" />
-              )}
-            </button>
-          </div>
-
-          {/* Compact Split + Merge icon buttons */}
-          <div className="flex items-center gap-1.5">
-            <span
-              className="flex flex-1"
-              title={
-                isBatchRunning
-                  ? 'Toplu ön çeviri çalışırken bölme yapılamaz'
-                  : canSplit
-                    ? 'Segmenti böl (Alt+Shift+S)'
-                    : (splitDisabledReason ?? 'Bu segment bölünemez')
-              }
-            >
-              <button
-                type="button"
-                disabled={!canSplit || isBatchRunning}
                 onClick={(e) => {
                   e.stopPropagation();
-                  onOpenSplitModal(segment.id);
+                  onPreTranslateSegment(segment.id);
                 }}
-                aria-label={`Segment ${segment.index} böl`}
-                className="inline-flex flex-1 items-center justify-center rounded-lg border border-slate-800 bg-slate-900/70 px-2 py-1.5 text-slate-400 transition hover:border-indigo-500/40 hover:bg-indigo-500/15 hover:text-indigo-200 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:border-slate-800 disabled:hover:bg-slate-900/70 disabled:hover:text-slate-400"
+                aria-label={`Segment ${segment.index} için AI Çevir`}
+                title={
+                  isLocked
+                    ? 'Kilitli segment — AI Çevir devre dışı'
+                    : 'Bağlamlı AI Ön Çevir (Alt+T)'
+                }
+                className="inline-flex items-center justify-center gap-1 rounded-badge px-2 py-1 text-xs font-medium text-ai-btn-fg transition hover:bg-ai-btn-bg-hover disabled:cursor-not-allowed disabled:opacity-35"
               >
-                <Scissors className="h-3.5 w-3.5" />
+                {isTranslatingThis ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-ai-btn-icon" />
+                    <span>Çevir...</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-3.5 w-3.5 text-ai-btn-icon" />
+                    <span>AI Çevir</span>
+                  </>
+                )}
               </button>
-            </span>
 
-            <span
-              className="flex flex-1"
-              title={
-                isBatchRunning
-                  ? 'Toplu ön çeviri çalışırken birleştirme yapılamaz'
-                  : canMergeNext
-                    ? 'Sonraki segment ile birleştir (Alt+Shift+M)'
-                    : (mergeDisabledReason ?? 'Sonraki segment ile birleştirilemez')
-              }
-            >
-              <button
-                type="button"
-                disabled={!canMergeNext || isBatchRunning}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onMergeWithNext(segment.id);
-                }}
-                aria-label={`Segment ${segment.index} sonrakiyle birleştir`}
-                className="inline-flex flex-1 items-center justify-center rounded-lg border border-slate-800 bg-slate-900/70 px-2 py-1.5 text-slate-400 transition hover:border-cyan-500/40 hover:bg-cyan-500/15 hover:text-cyan-200 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:border-slate-800 disabled:hover:bg-slate-900/70 disabled:hover:text-slate-400"
-              >
-                <Merge className="h-3.5 w-3.5" />
-              </button>
-            </span>
+              {/* Single Clean Row of 4 Borderless Ghost Icons */}
+              <div className="flex items-center justify-center gap-0.5">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onToggleLockSegment(segment.id);
+                  }}
+                  aria-pressed={isLocked}
+                  aria-label={
+                    isLocked
+                      ? `Segment ${segment.index} kilidini aç`
+                      : `Segment ${segment.index} kilitle`
+                  }
+                  title={
+                    isLocked
+                      ? 'Kilitli — Kilidi açmak için tıklayın (Ctrl+L)'
+                      : 'Segmenti kilitle (Ctrl+L)'
+                  }
+                  className={`inline-flex h-6 w-6 items-center justify-center rounded-xs transition ${
+                    isLocked
+                      ? 'bg-warning-soft text-warning-fg hover:bg-warning-soft-hover'
+                      : 'text-fg-muted hover:bg-subtle-hover hover:text-fg'
+                  }`}
+                >
+                  {isLocked ? (
+                    <Lock className="h-3.5 w-3.5" />
+                  ) : (
+                    <Unlock className="h-3.5 w-3.5" />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (commentOpen) {
+                      setCommentOpen(false);
+                    } else {
+                      openCommentEditor();
+                    }
+                  }}
+                  aria-expanded={commentOpen}
+                  aria-label={`Segment ${segment.index} notu`}
+                  title={hasComment ? `Not: ${comment}` : 'Not / yorum ekle'}
+                  className={`relative inline-flex h-6 w-6 items-center justify-center rounded-xs transition ${
+                    commentOpen || hasComment
+                      ? 'bg-ai-soft text-ai-fg hover:bg-ai-soft-hover'
+                      : 'text-fg-muted hover:bg-subtle-hover hover:text-fg'
+                  }`}
+                >
+                  <MessageSquare className="h-3.5 w-3.5" />
+                  {hasComment && (
+                    <span className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-ai-icon" />
+                  )}
+                </button>
+
+                <span
+                  title={
+                    isBatchRunning
+                      ? 'Toplu ön çeviri çalışırken bölme yapılamaz'
+                      : canSplit
+                        ? 'Segmenti böl (Alt+Shift+S)'
+                        : (splitDisabledReason ?? 'Bu segment bölünemez')
+                  }
+                >
+                  <button
+                    type="button"
+                    disabled={!canSplit || isBatchRunning}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onOpenSplitModal(segment.id);
+                    }}
+                    aria-label={`Segment ${segment.index} böl`}
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-xs text-fg-muted transition hover:bg-accent-soft hover:text-accent-fg disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-fg-muted"
+                  >
+                    <Scissors className="h-3.5 w-3.5" />
+                  </button>
+                </span>
+
+                <span
+                  title={
+                    isBatchRunning
+                      ? 'Toplu ön çeviri çalışırken birleştirme yapılamaz'
+                      : canMergeNext
+                        ? 'Sonraki segment ile birleştir (Alt+Shift+M)'
+                        : (mergeDisabledReason ??
+                          'Sonraki segment ile birleştirilemez')
+                  }
+                >
+                  <button
+                    type="button"
+                    disabled={!canMergeNext || isBatchRunning}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onMergeWithNext(segment.id);
+                    }}
+                    aria-label={`Segment ${segment.index} sonrakiyle birleştir`}
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-xs text-fg-muted transition hover:bg-cyan-soft hover:text-cyan-fg disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-fg-muted"
+                  >
+                    <Merge className="h-3.5 w-3.5" />
+                  </button>
+                </span>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -879,16 +924,17 @@ const SegmentRow = memo(function SegmentRow({
       {/* Inline Comment / Note Editor */}
       {commentOpen ? (
         <div
-          className="rounded-lg border border-violet-500/30 bg-violet-950/20 p-2.5 md:ml-[66px]"
+          className="rounded-control border border-ai-border bg-ai-soft p-3 md:ml-[58px]"
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px]">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-violet-200">
+          <div className="mb-1.5 flex items-center justify-between gap-2 text-xs">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-ai-fg">
               <MessageSquare className="h-3.5 w-3.5" />
               Segment #{segment.index} Notu
             </span>
-            <span className="hidden font-mono text-[10px] text-slate-500 sm:inline">
-              Ctrl+Enter: Kaydet • Esc: Kapat
+            <span className="hidden text-xs text-fg-subtle sm:inline">
+              <kbd className="font-mono">Ctrl+Enter</kbd>: Kaydet •{' '}
+              <kbd className="font-mono">Esc</kbd>: Kapat
             </span>
           </div>
           <textarea
@@ -908,23 +954,23 @@ const SegmentRow = memo(function SegmentRow({
             }}
             rows={2}
             placeholder="Çevirmen / redaktör notu ekleyin (örn. terim teyidi, müşteri sorusu)..."
-            className="w-full resize-y rounded-md border border-slate-700/70 bg-[#0B0F19] px-2.5 py-1.5 text-xs leading-relaxed text-slate-100 placeholder-slate-600 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
+            className="w-full resize-y rounded-badge border border-line bg-input px-2.5 py-2 text-[13px] leading-relaxed text-fg placeholder:text-fg-subtle focus:border-ai-solid focus:outline-none focus:ring-2 focus:ring-ai-ring"
           />
           <div className="mt-2 flex items-center justify-end gap-1.5">
             {hasComment && (
               <button
                 type="button"
                 onClick={deleteComment}
-                className="mr-auto inline-flex items-center gap-1 rounded-md border border-rose-500/30 bg-rose-500/10 px-2 py-1 text-[11px] font-medium text-rose-300 transition hover:bg-rose-500/20"
+                className="mr-auto inline-flex items-center gap-1 rounded-badge border border-danger-border bg-danger-soft px-2.5 py-1 text-xs font-medium text-danger-fg transition hover:bg-danger-soft-hover"
               >
-                <Trash2 className="h-3 w-3" />
+                <Trash2 className="h-3.5 w-3.5" />
                 Notu Sil
               </button>
             )}
             <button
               type="button"
               onClick={() => setCommentOpen(false)}
-              className="rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-slate-300 transition hover:bg-slate-800"
+              className="rounded-badge border border-line bg-surface px-2.5 py-1 text-xs font-medium text-fg-secondary transition hover:bg-subtle-hover"
             >
               İptal
             </button>
@@ -932,7 +978,7 @@ const SegmentRow = memo(function SegmentRow({
               type="button"
               disabled={commentDraft.trim() === comment.trim()}
               onClick={saveComment}
-              className="rounded-md bg-violet-600 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-40"
+              className="rounded-badge bg-ai-solid px-2.5 py-1 text-xs font-semibold text-ai-on-solid transition hover:bg-ai-solid-hover disabled:cursor-not-allowed disabled:opacity-40"
             >
               Kaydet
             </button>
@@ -947,9 +993,9 @@ const SegmentRow = memo(function SegmentRow({
               openCommentEditor();
             }}
             title="Notu düzenlemek için tıklayın"
-            className="flex items-start gap-1.5 rounded-md border border-violet-500/20 bg-violet-500/[0.06] px-2.5 py-1.5 text-left text-[11px] leading-relaxed text-violet-200/90 transition hover:bg-violet-500/10 md:ml-[66px]"
+            className="flex items-start gap-1.5 rounded-badge border border-ai-border bg-ai-soft px-2.5 py-1.5 text-left text-xs leading-relaxed text-ai-fg transition hover:bg-ai-soft-hover md:ml-[58px]"
           >
-            <MessageSquare className="mt-0.5 h-3 w-3 shrink-0 text-violet-400" />
+            <MessageSquare className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ai-icon" />
             <span className="line-clamp-2 whitespace-pre-wrap break-words">
               {comment}
             </span>
@@ -964,6 +1010,7 @@ export function SideBySideEditor({
   segmentationMode,
   importedFile,
   qaEditorSettings,
+  targetLangIso = 'tr-TR',
   segments,
   glossaryTerms,
   confirmedSegmentIds,
@@ -984,8 +1031,13 @@ export function SideBySideEditor({
   onClearTargets,
   onResetProject,
   issues,
+  hasRunQa = false,
   highlightedSegmentId,
   highlightToken,
+  isRightPanelCollapsed = false,
+  onToggleRightPanel,
+  rightPanelBadgeCount,
+  layoutEpoch = 0,
   onSelectSegment,
   onLoadSample,
   onTriggerFileImport,
@@ -993,6 +1045,22 @@ export function SideBySideEditor({
   onNotify,
 }: SideBySideEditorProps) {
   const [activeFilter, setActiveFilter] = useState<SegmentFilter>('all');
+  const [resizeEpoch, setResizeEpoch] = useState(0);
+
+  useEffect(() => {
+    let rafId = 0;
+    const onResize = () => {
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => setResizeEpoch((v) => v + 1));
+    };
+    window.addEventListener('resize', onResize);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', onResize);
+    };
+  }, []);
+
+  const effectiveLayoutEpoch = layoutEpoch + resizeEpoch;
 
   // "Temizle" dropdown + confirmation modal state
   const [clearMenuOpen, setClearMenuOpen] = useState(false);
@@ -1050,6 +1118,7 @@ export function SideBySideEditor({
   const maxSubtitleCps = qaEditorSettings?.maxSubtitleCps ?? 20;
   const maxSubtitleLineLength = qaEditorSettings?.maxSubtitleLineLength ?? 42;
   const autoSuggestEnabled = qaEditorSettings?.autoSuggestEnabled ?? true;
+  const spellCheckEnabled = qaEditorSettings?.spellCheckEnabled ?? false;
 
   // Precompile glossary regex & lookup maps ONCE per glossary change instead of N times per render
   const compiledGlossary = useMemo(
@@ -1737,177 +1806,242 @@ export function SideBySideEditor({
   const isBatchRunning = Boolean(batchProgress);
 
   return (
-    <section className="overflow-hidden rounded-xl border border-slate-800/90 bg-[#111827]/85">
-      {/* Segment View Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 px-4 py-3">
-        <div className="flex flex-wrap items-center gap-2">
-          {isSubtitleMode ? (
-            <Film className="h-4 w-4 text-fuchsia-400" />
+    <section className="overflow-hidden rounded-card border border-line-subtle bg-surface shadow-xs">
+      {/* Unified Single-Row Toolbar: Filters + Actions */}
+      {(segments.length > 0 || (isRightPanelCollapsed && onToggleRightPanel)) && (
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-line-subtle bg-subtle/60 px-3.5 py-2">
+          {/* Left: Compact Filter Strip */}
+          {segments.length > 0 ? (
+            <div
+              className="flex flex-wrap items-center gap-1"
+              role="group"
+              aria-label="Segment filtreleri"
+            >
+              {(
+                [
+                  { id: 'all', label: 'Tümü', count: filterCounts.all },
+                  {
+                    id: 'unconfirmed',
+                    label: 'Onaylanmamış',
+                    count: filterCounts.unconfirmed,
+                  },
+                  { id: 'empty', label: 'Boş', count: filterCounts.empty },
+                  {
+                    id: 'qa_errors',
+                    label: 'Hatalı',
+                    count: filterCounts.qa_errors,
+                  },
+                  {
+                    id: 'ai_translated',
+                    label: 'AI',
+                    count: filterCounts.ai_translated,
+                  },
+                  { id: 'locked', label: 'Kilitli', count: filterCounts.locked },
+                  {
+                    id: 'commented',
+                    label: 'Yorumlu',
+                    count: filterCounts.commented,
+                  },
+                ] as const
+              ).map((f) => {
+                const isSelected = activeFilter === f.id;
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => setActiveFilter(f.id)}
+                    className={`inline-flex items-center gap-1.5 rounded-control px-2.5 py-1 text-xs font-medium transition ${
+                      isSelected
+                        ? f.id === 'qa_errors'
+                          ? 'bg-danger-soft text-danger-fg ring-1 ring-danger-border'
+                          : f.id === 'ai_translated' || f.id === 'commented'
+                            ? 'bg-ai-soft text-ai-fg ring-1 ring-ai-border'
+                            : f.id === 'locked'
+                              ? 'bg-warning-soft text-warning-fg ring-1 ring-warning-border'
+                              : 'bg-accent-soft text-accent-fg ring-1 ring-accent-border'
+                        : 'text-fg-muted hover:bg-subtle-hover hover:text-fg'
+                    }`}
+                  >
+                    <span>{f.label}</span>
+                    <span
+                      className={`rounded-xs px-1.5 py-0.5 text-xs font-medium leading-none tabular-nums ${
+                        isSelected
+                          ? 'bg-counter-active text-current'
+                          : 'bg-muted text-fg-muted'
+                      }`}
+                    >
+                      {f.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           ) : (
-            <SplitSquareVertical className="h-4 w-4 text-violet-400" />
+            <div />
           )}
-          <h2 className="text-sm font-semibold text-slate-100">
-            Segment Görünümü
-          </h2>
-          {importedFile ? (
-            <>
-              <span
-                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
-                  FORMAT_BADGE_LABELS[importedFile.format].classes
-                }`}
-              >
-                {FORMAT_BADGE_LABELS[importedFile.format].label}
-              </span>
-              <span className="font-mono text-[11px] text-slate-400">
-                {importedFile.fileName} • {segments.length} segment
-              </span>
-            </>
-          ) : (
-            <span className="rounded-full border border-slate-700/80 bg-slate-800/80 px-2 py-0.5 font-mono text-[11px] text-slate-300">
-              {segments.length} segment
-            </span>
-          )}
-        </div>
 
-        {/* Editor Toolbar Actions: Batch Pre-Translate + Find/Replace */}
-        <div className="flex flex-wrap items-center gap-2">
-          {segments.length > 0 && (
-            <>
-              <button
-                type="button"
-                disabled={isBatchRunning || filterCounts.emptyUnlocked === 0}
-                onClick={onPreTranslateEmptySegments}
-                title="Boş hedef segmentleri bağlam, terimce ve TM ile toplu ön çevir (kilitli segmentler atlanır)"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-violet-500/40 bg-violet-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-violet-200 transition hover:bg-violet-500/25 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                {batchProgress ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Sparkles className="h-3.5 w-3.5 text-violet-300" />
-                )}
-                <span>
-                  Boşları Ön Çevir
-                  {filterCounts.emptyUnlocked > 0
-                    ? ` (${filterCounts.emptyUnlocked})`
-                    : ''}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setFindOpen((prev) => {
-                    const next = !prev;
-                    if (next) {
-                      requestAnimationFrame(() => findInputRef.current?.focus());
-                    }
-                    return next;
-                  });
-                }}
-                aria-expanded={findOpen}
-                title="Bul & Değiştir (Ctrl+F / Ctrl+H)"
-                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition ${
-                  findOpen
-                    ? 'border-indigo-500/50 bg-indigo-500/20 text-indigo-200'
-                    : 'border-slate-700/80 bg-slate-900 text-slate-300 hover:bg-slate-800'
-                }`}
-              >
-                <Search className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Bul / Değiştir</span>
-              </button>
-
-              {/* "Temizle" dropdown: Hedefleri Temizle / Projeyi Sıfırla */}
-              <div className="relative" ref={clearMenuRef}>
+          {/* Right: Compact Action Controls */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {segments.length > 0 && (
+              <>
                 <button
                   type="button"
-                  disabled={isBatchRunning}
-                  onClick={() => setClearMenuOpen((v) => !v)}
-                  aria-haspopup="menu"
-                  aria-expanded={clearMenuOpen}
-                  title="Hedefleri temizle veya projeyi sıfırla"
-                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition disabled:cursor-not-allowed disabled:opacity-40 ${
-                    clearMenuOpen
-                      ? 'border-rose-500/50 bg-rose-500/15 text-rose-200'
-                      : 'border-slate-700/80 bg-slate-900 text-slate-300 hover:bg-slate-800'
-                  }`}
+                  disabled={isBatchRunning || filterCounts.emptyUnlocked === 0}
+                  onClick={onPreTranslateEmptySegments}
+                  title="Boş hedef segmentleri bağlam, terimce ve TM ile toplu ön çevir (kilitli segmentler atlanır)"
+                  className="inline-flex items-center gap-1.5 rounded-control border border-ai-btn-border bg-ai-btn-bg px-2.5 py-1.5 text-xs font-semibold text-ai-btn-fg shadow-xs transition hover:border-ai-btn-border-hover hover:bg-ai-btn-bg-hover disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  <Eraser className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Temizle</span>
-                  <ChevronDown
-                    className={`h-3 w-3 transition ${
-                      clearMenuOpen ? 'rotate-180' : ''
-                    }`}
-                  />
+                  {batchProgress ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-ai-btn-icon" />
+                  ) : (
+                    <Sparkles className="h-3.5 w-3.5 text-ai-btn-icon" />
+                  )}
+                  <span>
+                    Boşları Ön Çevir
+                    {filterCounts.emptyUnlocked > 0
+                      ? ` (${filterCounts.emptyUnlocked})`
+                      : ''}
+                  </span>
                 </button>
 
-                {clearMenuOpen && (
-                  <div
-                    role="menu"
-                    className="absolute right-0 top-full z-30 mt-1.5 w-64 overflow-hidden rounded-xl border border-slate-800 bg-[#111827] p-1 shadow-2xl"
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFindOpen((prev) => {
+                      const next = !prev;
+                      if (next) {
+                        requestAnimationFrame(() =>
+                          findInputRef.current?.focus()
+                        );
+                      }
+                      return next;
+                    });
+                  }}
+                  aria-expanded={findOpen}
+                  title="Bul & Değiştir (Ctrl+F / Ctrl+H)"
+                  className={`inline-flex items-center gap-1 rounded-control border px-2.5 py-1.5 text-xs font-medium transition ${
+                    findOpen
+                      ? 'border-accent-border bg-accent-soft text-accent-fg'
+                      : 'border-line bg-surface text-fg-secondary hover:bg-subtle'
+                  }`}
+                >
+                  <Search className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Bul / Değiştir</span>
+                </button>
+
+                {/* "Temizle" dropdown: Hedefleri Temizle / Projeyi Sıfırla */}
+                <div className="relative" ref={clearMenuRef}>
+                  <button
+                    type="button"
+                    disabled={isBatchRunning}
+                    onClick={() => setClearMenuOpen((v) => !v)}
+                    aria-haspopup="menu"
+                    aria-expanded={clearMenuOpen}
+                    title="Hedefleri temizle veya projeyi sıfırla"
+                    className={`inline-flex items-center gap-1 rounded-control border px-2.5 py-1.5 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                      clearMenuOpen
+                        ? 'border-danger-border bg-danger-soft text-danger-fg'
+                        : 'border-line bg-surface text-fg-secondary hover:bg-subtle'
+                    }`}
                   >
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setClearMenuOpen(false);
-                        setPendingClear('targets');
-                      }}
-                      className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition hover:bg-slate-800/80"
+                    <Eraser className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Temizle</span>
+                    <ChevronDown
+                      className={`h-3 w-3 transition ${
+                        clearMenuOpen ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+
+                  {clearMenuOpen && (
+                    <div
+                      role="menu"
+                      className="absolute right-0 top-full z-30 mt-1.5 w-72 overflow-hidden rounded-card border border-line bg-elevated p-1.5 shadow-popover"
                     >
-                      <Eraser className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
-                      <span>
-                        <span className="block text-xs font-semibold text-slate-100">
-                          Hedefleri Temizle
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setClearMenuOpen(false);
+                          setPendingClear('targets');
+                        }}
+                        className="flex w-full items-start gap-2.5 rounded-control px-2.5 py-2 text-left transition hover:bg-subtle"
+                      >
+                        <Eraser className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning-icon" />
+                        <span>
+                          <span className="block text-[13px] font-semibold text-fg">
+                            Hedefleri Temizle
+                          </span>
+                          <span className="mt-0.5 block text-xs leading-snug text-fg-muted">
+                            Kilitli olmayan hedefleri ve onay durumlarını siler;
+                            kaynak metinler korunur.
+                          </span>
                         </span>
-                        <span className="mt-0.5 block text-[11px] leading-snug text-slate-400">
-                          Kilitli olmayan hedefleri ve onay durumlarını siler;
-                          kaynak metinler korunur.
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setClearMenuOpen(false);
+                          setPendingClear('reset');
+                        }}
+                        className="flex w-full items-start gap-2.5 rounded-control px-2.5 py-2 text-left transition hover:bg-danger-soft"
+                      >
+                        <RotateCcw className="mt-0.5 h-3.5 w-3.5 shrink-0 text-danger-icon" />
+                        <span>
+                          <span className="block text-[13px] font-semibold text-danger-fg">
+                            Projeyi Sıfırla
+                          </span>
+                          <span className="mt-0.5 block text-xs leading-snug text-fg-muted">
+                            Aktif sekmedeki tüm segmentleri (kaynak + hedef)
+                            tamamen temizler.
+                          </span>
                         </span>
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setClearMenuOpen(false);
-                        setPendingClear('reset');
-                      }}
-                      className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition hover:bg-rose-500/10"
-                    >
-                      <RotateCcw className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-400" />
-                      <span>
-                        <span className="block text-xs font-semibold text-rose-200">
-                          Projeyi Sıfırla
-                        </span>
-                        <span className="mt-0.5 block text-[11px] leading-snug text-slate-400">
-                          Aktif sekmedeki tüm segmentleri (kaynak + hedef)
-                          tamamen temizler.
-                        </span>
-                      </span>
-                    </button>
-                  </div>
-                )}
-              </div>
-            </>
-          )}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+
+            {isRightPanelCollapsed && onToggleRightPanel && (
+              <button
+                type="button"
+                onClick={onToggleRightPanel}
+                title="Hata Raporu / Çeviri Belleği (TM) panelini aç"
+                aria-label="Sağ paneli aç"
+                className="inline-flex items-center gap-1.5 rounded-control border border-accent-border bg-accent-soft px-2.5 py-1.5 text-xs font-semibold text-accent-fg transition hover:bg-accent-soft-hover"
+              >
+                <PanelRightOpen className="h-3.5 w-3.5 text-accent-icon" />
+                <span>QA / TM Paneli</span>
+                {rightPanelBadgeCount !== undefined &&
+                  rightPanelBadgeCount > 0 && (
+                    <span className="rounded-xs bg-counter-active px-1.5 py-0.5 text-xs font-semibold leading-none tabular-nums">
+                      {rightPanelBadgeCount}
+                    </span>
+                  )}
+              </button>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Batch Pre-Translation Progress Bar */}
       {batchProgress && (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-violet-500/30 bg-violet-950/30 px-4 py-2.5 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ai-border bg-ai-soft px-4 py-2.5 text-[13px]">
           <div className="flex flex-1 items-center gap-3">
-            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-violet-300" />
+            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-ai-icon" />
             <div className="flex-1">
-              <div className="flex items-center justify-between text-violet-200">
+              <div className="flex items-center justify-between text-ai-fg">
                 <span className="font-semibold">
                   Bağlamlı AI Ön Çeviri çalışıyor:{' '}
-                  <span className="font-mono">
+                  <span className="tabular-nums">
                     {batchProgress.current} / {batchProgress.total}
                   </span>{' '}
                   segment çevriliyor...
                 </span>
-                <span className="font-mono text-[11px] text-violet-300">
+                <span className="text-xs font-semibold tabular-nums text-ai-fg">
                   %
                   {Math.round(
                     (batchProgress.current / Math.max(1, batchProgress.total)) *
@@ -1915,9 +2049,9 @@ export function SideBySideEditor({
                   )}
                 </span>
               </div>
-              <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+              <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-xs bg-muted">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-violet-500 to-indigo-400 transition-all duration-300"
+                  className="h-full rounded-xs bg-gradient-to-r from-ai-solid to-accent transition-all duration-300"
                   style={{
                     width: `${Math.round(
                       (batchProgress.current /
@@ -1932,86 +2066,11 @@ export function SideBySideEditor({
           <button
             type="button"
             onClick={onCancelBatchPreTranslate}
-            className="inline-flex items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-500/15 px-2.5 py-1 text-[11px] font-semibold text-rose-200 transition hover:bg-rose-500/25"
+            className="inline-flex items-center gap-1 rounded-control border border-danger-border bg-danger-soft px-2.5 py-1 text-xs font-semibold text-danger-fg transition hover:bg-danger-soft-hover"
           >
             <StopCircle className="h-3.5 w-3.5" />
             İptal
           </button>
-        </div>
-      )}
-
-      {/* Compact Segment Filter Strip */}
-      {segments.length > 0 && (
-        <div
-          className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 bg-[#0D1322]/70 px-4 py-2"
-          role="group"
-          aria-label="Segment filtreleri"
-        >
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(
-              [
-                { id: 'all', label: 'Tümü', count: filterCounts.all },
-                {
-                  id: 'unconfirmed',
-                  label: 'Onaylanmamış',
-                  count: filterCounts.unconfirmed,
-                },
-                { id: 'empty', label: 'Boş', count: filterCounts.empty },
-                {
-                  id: 'qa_errors',
-                  label: 'Hatalı (QA)',
-                  count: filterCounts.qa_errors,
-                },
-                {
-                  id: 'ai_translated',
-                  label: 'AI Ön Çeviri',
-                  count: filterCounts.ai_translated,
-                },
-                { id: 'locked', label: 'Kilitli', count: filterCounts.locked },
-                {
-                  id: 'commented',
-                  label: 'Yorumlu',
-                  count: filterCounts.commented,
-                },
-              ] as const
-            ).map((f) => {
-              const isSelected = activeFilter === f.id;
-              return (
-                <button
-                  key={f.id}
-                  type="button"
-                  aria-pressed={isSelected}
-                  onClick={() => setActiveFilter(f.id)}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
-                    isSelected
-                      ? f.id === 'qa_errors'
-                        ? 'bg-rose-500/20 text-rose-200 ring-1 ring-rose-500/40'
-                        : f.id === 'ai_translated' || f.id === 'commented'
-                          ? 'bg-violet-500/20 text-violet-200 ring-1 ring-violet-500/40'
-                          : f.id === 'locked'
-                            ? 'bg-amber-500/20 text-amber-200 ring-1 ring-amber-500/40'
-                            : 'bg-indigo-500/20 text-indigo-200 ring-1 ring-indigo-500/40'
-                      : 'text-slate-400 hover:bg-slate-800/80 hover:text-slate-200'
-                  }`}
-                >
-                  <span>{f.label}</span>
-                  <span
-                    className={`rounded-full px-1.5 py-0.2 font-mono text-[10px] ${
-                      isSelected
-                        ? 'bg-black/25 text-current'
-                        : 'bg-slate-800 text-slate-400'
-                    }`}
-                  >
-                    {f.count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          <span className="hidden font-mono text-[10px] text-slate-500 xl:inline">
-            Alt+T: AI Çevir • Ctrl+Space: Öneri • Ctrl+L: Kilit • Alt+Shift+S/M: Böl/Birleştir • Ctrl+F/H: Bul
-          </span>
         </div>
       )}
 
@@ -2041,21 +2100,22 @@ export function SideBySideEditor({
 
       {/* Segment Body */}
       {segments.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-slate-800 bg-slate-900 text-slate-500">
+        <div className="flex flex-col items-center justify-center gap-3.5 px-6 py-16 text-center">
+          <div className="flex h-12 w-12 items-center justify-center rounded-card border border-line-subtle bg-subtle text-fg-subtle">
             <Layers className="h-5 w-5" />
           </div>
           <div>
-            <p className="text-sm font-semibold text-slate-200">
+            <p className="font-heading text-[15px] font-semibold text-fg">
               Bu projede henüz segment yok
             </p>
-            <p className="mt-1 max-w-lg text-xs leading-relaxed text-slate-500">
-              Bir <strong className="text-slate-300">.docx</strong>,{' '}
-              <strong className="text-slate-300">.srt</strong>,{' '}
-              <strong className="text-slate-300">.json</strong> veya{' '}
-              <strong className="text-slate-300">.xliff</strong> dosyasını
+            <p className="mt-1 max-w-lg text-[13px] leading-relaxed text-fg-muted">
+              Bir <strong className="font-semibold text-fg">.docx</strong>,{' '}
+              <strong className="font-semibold text-fg">.txt</strong>,{' '}
+              <strong className="font-semibold text-fg">.srt</strong>,{' '}
+              <strong className="font-semibold text-fg">.json</strong> veya{' '}
+              <strong className="font-semibold text-fg">.xliff</strong> dosyasını
               pencereye sürükleyip bırakın, soldaki{' '}
-              <strong className="text-slate-300">İçe / Dışa Aktar</strong>{' '}
+              <strong className="font-semibold text-fg">İçe / Dışa Aktar</strong>{' '}
               sekmesinden metin yapıştırın ya da hazır örneği yükleyin.
             </p>
           </div>
@@ -2063,7 +2123,7 @@ export function SideBySideEditor({
             <button
               type="button"
               onClick={onTriggerFileImport}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-3.5 py-2 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25"
+              className="inline-flex items-center gap-1.5 rounded-control border border-cyan-border bg-cyan-soft px-3.5 py-2 text-[13px] font-semibold text-cyan-fg transition hover:bg-cyan-soft-hover"
             >
               <Upload className="h-3.5 w-3.5" />
               Dosya İçe Aktar
@@ -2071,7 +2131,7 @@ export function SideBySideEditor({
             <button
               type="button"
               onClick={onOpenImportView}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-500/40 bg-indigo-500/15 px-3.5 py-2 text-xs font-semibold text-indigo-200 transition hover:bg-indigo-500/25"
+              className="inline-flex items-center gap-1.5 rounded-control border border-accent-border bg-accent-soft px-3.5 py-2 text-[13px] font-semibold text-accent-fg transition hover:bg-accent-soft-hover"
             >
               <ArrowDownUp className="h-3.5 w-3.5" />
               İçe / Dışa Aktar Sekmesine Git
@@ -2079,33 +2139,33 @@ export function SideBySideEditor({
             <button
               type="button"
               onClick={onLoadSample}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs font-medium text-slate-200 transition hover:bg-slate-800"
+              className="inline-flex items-center gap-1.5 rounded-control border border-line bg-surface px-3.5 py-2 text-[13px] font-medium text-fg-secondary transition hover:bg-subtle"
             >
-              <FileText className="h-3.5 w-3.5 text-indigo-400" />
+              <FileText className="h-3.5 w-3.5 text-accent-icon" />
               Örnek Yükle (EN→TR)
             </button>
           </div>
         </div>
       ) : visibleSegments.length === 0 ? (
         <div className="px-6 py-12 text-center">
-          <p className="text-xs font-medium text-slate-300">
+          <p className="text-[13px] font-medium text-fg-secondary">
             Seçili filtreye uyan segment bulunamadı.
           </p>
           <button
             type="button"
             onClick={() => setActiveFilter('all')}
-            className="mt-2 text-xs font-semibold text-indigo-400 underline underline-offset-2 hover:text-indigo-300"
+            className="mt-2 text-[13px] font-semibold text-accent-fg underline underline-offset-2 hover:text-accent"
           >
             Tüm segmentleri göster
           </button>
         </div>
       ) : (
-        <div className="divide-y divide-slate-800/80">
+        <div className="divide-y divide-line-subtle">
           {/* Table Column Header */}
-          <div className="hidden grid-cols-[54px_1fr_1fr_98px] gap-3 bg-[#0D1322] px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400 md:grid">
-            <div>#</div>
-            <div>Kaynak Segment</div>
-            <div>Hedef Segment (Ctrl+Enter • Alt+T • Ctrl+L)</div>
+          <div className="hidden grid-cols-[44px_minmax(0,1fr)_minmax(0,1fr)_112px] gap-4 bg-subtle/50 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-fg-muted md:grid">
+            <div className="text-center">#</div>
+            <div className="px-1">Kaynak Segment</div>
+            <div className="px-3">Hedef Segment</div>
             <div className="text-center">İşlem</div>
           </div>
 
@@ -2127,7 +2187,11 @@ export function SideBySideEditor({
                 compiledGlossary={compiledGlossary}
                 autoSuggestGlossary={autoSuggestGlossary}
                 autoSuggestEnabled={autoSuggestEnabled}
+                spellCheckEnabled={spellCheckEnabled}
+                targetLangIso={targetLangIso}
                 issueCounts={issuesBySegment.get(segment.id)}
+                hasRunQa={hasRunQa}
+                layoutEpoch={effectiveLayoutEpoch}
                 isHighlighted={highlightedSegmentId === segment.id}
                 isConfirmed={Boolean(confirmedSegmentIds[segment.id])}
                 isAiDraft={Boolean(aiTranslatedSegmentIds[segment.id])}
@@ -2172,7 +2236,7 @@ export function SideBySideEditor({
         onCancel={() => setSplittingSegmentId(null)}
       />
 
-      {/* Destructive action confirmation (dark-theme modal instead of window.confirm) */}
+      {/* Destructive action confirmation (themed modal instead of window.confirm) */}
       <ConfirmDialog
         isOpen={pendingClear !== null}
         variant={pendingClear === 'reset' ? 'danger' : 'warning'}
@@ -2185,7 +2249,7 @@ export function SideBySideEditor({
           pendingClear === 'reset' ? (
             <>
               Aktif sekmedeki{' '}
-              <strong className="text-slate-200">
+              <strong className="text-fg">
                 {segments.length} segmentin
               </strong>{' '}
               kaynak ve hedef metinleri, onay durumları, kilitleri ve notları
@@ -2194,14 +2258,14 @@ export function SideBySideEditor({
           ) : (
             <>
               Kilitli olmayan{' '}
-              <strong className="text-slate-200">
+              <strong className="text-fg">
                 {segments.length - filterCounts.locked} segmentin
               </strong>{' '}
               hedef metni ve onay durumu temizlenecek; kaynak metinler korunur.
               {filterCounts.locked > 0 && (
                 <>
                   {' '}
-                  <span className="text-amber-300">
+                  <span className="font-medium text-warning-fg">
                     {filterCounts.locked} kilitli segmente dokunulmayacak.
                   </span>
                 </>

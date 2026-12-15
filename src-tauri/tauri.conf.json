@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "LingoGuard",
-  "version": "1.1.0",
+  "productName": "Hermes",
+  "version": "1.2.0",
   "identifier": "com.lingoguard.qastudio",
   "build": {
     "frontendDist": "../dist",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "LingoGuard — QA Studio",
+        "title": "Hermes — CAT & QA Studio",
         "width": 1366,
         "height": 850,
         "minWidth": 1024,

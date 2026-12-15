@@ -37,12 +37,12 @@ interface GlossaryPanelProps {
 }
 
 const DOMAIN_BADGE_CLASSES: Record<TermDomain, string> = {
-  Genel: 'border-slate-600/60 bg-slate-800/80 text-slate-300',
-  Hukuk: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
-  Teknik: 'border-cyan-500/40 bg-cyan-500/15 text-cyan-300',
-  Oyun: 'border-fuchsia-500/40 bg-fuchsia-500/15 text-fuchsia-300',
-  Akademik: 'border-indigo-500/40 bg-indigo-500/15 text-indigo-300',
-  Tıp: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300',
+  Genel: 'border-line bg-subtle text-fg-secondary',
+  Hukuk: 'border-warning-border bg-warning-soft text-warning-fg',
+  Teknik: 'border-cyan-border bg-cyan-soft text-cyan-fg',
+  Oyun: 'border-fuchsia-border bg-fuchsia-soft text-fuchsia-fg',
+  Akademik: 'border-accent-border bg-accent-soft text-accent-fg',
+  Tıp: 'border-success-border bg-success-soft text-success-fg',
 };
 
 export function GlossaryPanel({
@@ -111,7 +111,7 @@ export function GlossaryPanel({
   };
 
   return (
-    <section className="overflow-hidden rounded-xl border border-slate-800/90 bg-[#111827]/80 shadow-sm">
+    <section className="overflow-hidden rounded-card border border-line-subtle bg-surface shadow-card">
       {/* Hidden File Inputs for CSV & TBX */}
       <input
         ref={csvInputRef}
@@ -141,26 +141,26 @@ export function GlossaryPanel({
       {/* Header */}
       {fullPage ? (
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-500/15 text-violet-300">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-card bg-ai-soft text-ai-icon">
               <BookOpen className="h-5 w-5" />
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base font-semibold text-slate-100">
+                <h2 className="font-heading text-lg font-bold text-fg">
                   Gelişmiş Terimce (Termbase)
                 </h2>
-                <span className="rounded-full border border-slate-700 bg-slate-800/80 px-2.5 py-0.5 font-mono text-[11px] text-slate-300">
+                <span className="rounded-badge border border-line-subtle bg-subtle px-2.5 py-0.5 text-xs font-medium tabular-nums text-fg-secondary">
                   {terms.length} terim
                 </span>
                 {forbiddenCount > 0 && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/35 bg-rose-500/15 px-2 py-0.5 font-mono text-[11px] font-medium text-rose-300">
+                  <span className="inline-flex items-center gap-1 rounded-badge border border-danger-border bg-danger-soft px-2 py-0.5 text-xs font-medium tabular-nums text-danger-fg">
                     <Ban className="h-3 w-3" />
                     {forbiddenCount} yasaklı
                   </span>
                 )}
               </div>
-              <p className="text-xs text-slate-400">
+              <p className="text-[13px] text-fg-muted">
                 Alan etiketi, kullanım notu, yasaklı terim koruması ve CSV / TBX
                 içe–dışa aktarma
               </p>
@@ -171,31 +171,31 @@ export function GlossaryPanel({
         <button
           type="button"
           onClick={onToggle}
-          className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-slate-800/40"
+          className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-subtle"
           aria-expanded={expanded}
         >
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-violet-500/15 text-violet-300">
+            <div className="flex h-7 w-7 items-center justify-center rounded-control bg-ai-soft text-ai-icon">
               <BookOpen className="h-4 w-4" />
             </div>
-            <span className="text-sm font-semibold text-slate-100">
+            <span className="font-heading text-[15px] font-semibold text-fg">
               Gelişmiş Terimce (Termbase)
             </span>
-            <span className="rounded-full border border-slate-700 bg-slate-800/80 px-2.5 py-0.5 font-mono text-[11px] text-slate-300">
+            <span className="rounded-badge border border-line-subtle bg-subtle px-2.5 py-0.5 text-xs font-medium tabular-nums text-fg-secondary">
               {terms.length} terim
             </span>
             {forbiddenCount > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/35 bg-rose-500/15 px-2 py-0.5 font-mono text-[11px] font-medium text-rose-300">
+              <span className="inline-flex items-center gap-1 rounded-badge border border-danger-border bg-danger-soft px-2 py-0.5 text-xs font-medium tabular-nums text-danger-fg">
                 <Ban className="h-3 w-3" />
                 {forbiddenCount} yasaklı
               </span>
             )}
-            <span className="hidden text-xs text-slate-500 lg:inline">
+            <span className="hidden text-xs text-fg-subtle lg:inline">
               Alan etiketi, kullanım notu, yasaklı terim koruması ve CSV/TBX desteği
             </span>
           </div>
 
-          <div className="flex items-center gap-2 text-xs text-slate-400">
+          <div className="flex items-center gap-2 text-xs text-fg-muted">
             <span>{expanded ? 'Gizle' : 'Yönet'}</span>
             {expanded ? (
               <ChevronUp className="h-4 w-4" />
@@ -208,62 +208,62 @@ export function GlossaryPanel({
 
       {/* Expandable Body */}
       {expanded && (
-        <div className="space-y-4 border-t border-slate-800/80 bg-[#0D1322]/75 p-4">
+        <div className="space-y-4 border-t border-line-subtle bg-subtle p-5">
           {/* Import / Export / Quick-Paste Toolbar */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => csvInputRef.current?.click()}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-900 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 transition hover:border-amber-500/50 hover:bg-slate-800"
+                className="inline-flex items-center gap-1.5 rounded-control border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-fg-secondary transition hover:border-warning-border hover:bg-subtle-hover"
               >
-                <Upload className="h-3 w-3 text-amber-400" />
+                <Upload className="h-3.5 w-3.5 text-warning-icon" />
                 CSV İçe Aktar
               </button>
               <button
                 type="button"
                 disabled={terms.length === 0}
                 onClick={onExportCsv}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-900 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 transition hover:border-amber-500/50 hover:bg-slate-800 disabled:opacity-40"
+                className="inline-flex items-center gap-1.5 rounded-control border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-fg-secondary transition hover:border-warning-border hover:bg-subtle-hover disabled:opacity-40"
               >
-                <FileSpreadsheet className="h-3 w-3 text-amber-400" />
+                <FileSpreadsheet className="h-3.5 w-3.5 text-warning-icon" />
                 CSV Dışa Aktar
               </button>
               <button
                 type="button"
                 onClick={() => tbxInputRef.current?.click()}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-900 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 transition hover:border-violet-500/50 hover:bg-slate-800"
+                className="inline-flex items-center gap-1.5 rounded-control border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-fg-secondary transition hover:border-ai-border hover:bg-subtle-hover"
               >
-                <Upload className="h-3 w-3 text-violet-400" />
+                <Upload className="h-3.5 w-3.5 text-ai-icon" />
                 TBX İçe Aktar
               </button>
               <button
                 type="button"
                 disabled={terms.length === 0}
                 onClick={onExportTbx}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-900 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 transition hover:border-violet-500/50 hover:bg-slate-800 disabled:opacity-40"
+                className="inline-flex items-center gap-1.5 rounded-control border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-fg-secondary transition hover:border-ai-border hover:bg-subtle-hover disabled:opacity-40"
               >
-                <Download className="h-3 w-3 text-violet-400" />
+                <Download className="h-3.5 w-3.5 text-ai-icon" />
                 TBX Dışa Aktar
               </button>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => setShowQuickText((v) => !v)}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-900 px-2.5 py-1.5 text-[11px] font-medium text-slate-300 transition hover:bg-slate-800"
+                className="inline-flex items-center gap-1.5 rounded-control border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-fg-secondary transition hover:bg-subtle-hover"
               >
-                <FileCode2 className="h-3 w-3 text-indigo-400" />
+                <FileCode2 className="h-3.5 w-3.5 text-accent-icon" />
                 {showQuickText ? 'Toplu Metni Gizle' : 'Toplu Ekle (=)'}
               </button>
               {terms.length > 0 && (
                 <button
                   type="button"
                   onClick={onClearTerms}
-                  className="inline-flex items-center gap-1 text-xs text-slate-400 transition hover:text-rose-300"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-fg-muted transition hover:text-danger-fg"
                 >
-                  <Trash2 className="h-3 w-3" />
+                  <Trash2 className="h-3.5 w-3.5" />
                   Tümünü Sil
                 </button>
               )}
@@ -273,12 +273,12 @@ export function GlossaryPanel({
           {/* Add New Term Form */}
           <form
             onSubmit={handleSubmit}
-            className="grid gap-2.5 rounded-xl border border-slate-800 bg-[#0B0F19]/85 p-3 md:grid-cols-12"
+            className="grid gap-3 rounded-card border border-line-subtle bg-surface p-4 shadow-xs md:grid-cols-12"
           >
             <div className="md:col-span-3">
               <label
                 htmlFor="term-source-input"
-                className="mb-1 block text-[11px] font-medium text-slate-400"
+                className="mb-1 block text-xs font-medium text-fg-muted"
               >
                 Kaynak Terim {forbiddenInput ? '(Opsiyonel)' : '*'}
               </label>
@@ -288,14 +288,14 @@ export function GlossaryPanel({
                 value={sourceInput}
                 onChange={(e) => setSourceInput(e.target.value)}
                 placeholder="Örn. Dashboard"
-                className="w-full rounded-lg border border-slate-700/80 bg-[#111827] px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-600 focus:border-indigo-500 focus:outline-none"
+                className="w-full rounded-control border border-line bg-input px-2.5 py-2 text-[13px] text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
               />
             </div>
 
             <div className="md:col-span-3">
               <label
                 htmlFor="term-target-input"
-                className="mb-1 block text-[11px] font-medium text-slate-400"
+                className="mb-1 block text-xs font-medium text-fg-muted"
               >
                 {forbiddenInput ? 'Yasaklı Hedef İfade *' : 'Hedef Terim *'}
               </label>
@@ -307,10 +307,10 @@ export function GlossaryPanel({
                 placeholder={
                   forbiddenInput ? 'Örn. çalışma ortamı' : 'Örn. Kontrol Paneli'
                 }
-                className={`w-full rounded-lg border bg-[#111827] px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-600 focus:outline-none ${
+                className={`w-full rounded-control border bg-input px-2.5 py-2 text-[13px] text-fg placeholder:text-fg-subtle focus:outline-none focus:ring-2 ${
                   forbiddenInput
-                    ? 'border-rose-500/60 focus:border-rose-400'
-                    : 'border-slate-700/80 focus:border-indigo-500'
+                    ? 'border-danger-border focus:border-danger-solid focus:ring-danger-ring'
+                    : 'border-line focus:border-accent focus:ring-accent-ring'
                 }`}
               />
             </div>
@@ -318,7 +318,7 @@ export function GlossaryPanel({
             <div className="md:col-span-2">
               <label
                 htmlFor="term-domain-select"
-                className="mb-1 block text-[11px] font-medium text-slate-400"
+                className="mb-1 block text-xs font-medium text-fg-muted"
               >
                 Alan Etiketi
               </label>
@@ -326,10 +326,10 @@ export function GlossaryPanel({
                 id="term-domain-select"
                 value={domainInput}
                 onChange={(e) => setDomainInput(e.target.value as TermDomain)}
-                className="w-full rounded-lg border border-slate-700/80 bg-[#111827] px-2 py-1.5 text-xs text-slate-100 focus:border-indigo-500 focus:outline-none"
+                className="w-full rounded-control border border-line bg-input px-2.5 py-2 text-[13px] text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
               >
                 {TERM_DOMAINS.map((d) => (
-                  <option key={d} value={d}>
+                  <option key={d} value={d} className="bg-elevated text-fg">
                     {d}
                   </option>
                 ))}
@@ -339,7 +339,7 @@ export function GlossaryPanel({
             <div className="md:col-span-4">
               <label
                 htmlFor="term-note-input"
-                className="mb-1 block text-[11px] font-medium text-slate-400"
+                className="mb-1 block text-xs font-medium text-fg-muted"
               >
                 Kullanım Notu
               </label>
@@ -349,21 +349,21 @@ export function GlossaryPanel({
                 value={noteInput}
                 onChange={(e) => setNoteInput(e.target.value)}
                 placeholder="Örn. Yalnızca resmi başlıkta kullanılır..."
-                className="w-full rounded-lg border border-slate-700/80 bg-[#111827] px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-600 focus:border-indigo-500 focus:outline-none"
+                className="w-full rounded-control border border-line bg-input px-2.5 py-2 text-[13px] text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
               />
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1 md:col-span-12">
-              <label className="inline-flex cursor-pointer select-none items-center gap-2 text-xs text-slate-300">
+              <label className="inline-flex cursor-pointer select-none items-center gap-2 text-[13px] text-fg-secondary">
                 <input
                   type="checkbox"
                   checked={forbiddenInput}
                   onChange={(e) => setForbiddenInput(e.target.checked)}
-                  className="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 accent-rose-500"
+                  className="h-3.5 w-3.5 rounded-xs border-line bg-input accent-danger-solid"
                 />
-                <ShieldAlert className="h-3.5 w-3.5 text-rose-400" />
+                <ShieldAlert className="h-3.5 w-3.5 text-danger-icon" />
                 <span>
-                  <strong className="text-rose-300">Yasaklı Terim (Forbidden)</strong>{' '}
+                  <strong className="font-semibold text-danger-fg">Yasaklı Terim (Forbidden)</strong>{' '}
                   — hedef metinde geçerse Kritik hata ver
                 </span>
               </label>
@@ -371,7 +371,7 @@ export function GlossaryPanel({
               <button
                 type="submit"
                 disabled={!targetInput.trim() || (!sourceInput.trim() && !forbiddenInput)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-500 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-400 disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex items-center gap-1.5 rounded-control bg-accent px-3.5 py-1.5 text-[13px] font-semibold text-on-accent transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Terim Ekle
@@ -381,13 +381,13 @@ export function GlossaryPanel({
 
           {/* Optional Quick Bulk Text Paste ("kaynak = hedef") */}
           {showQuickText && (
-            <div className="rounded-xl border border-slate-800 bg-[#0B0F19]/85 p-3">
+            <div className="rounded-card border border-line-subtle bg-surface p-4 shadow-xs">
               <label
                 htmlFor="glossary-quick-textarea"
-                className="mb-1.5 block text-xs font-medium text-slate-300"
+                className="mb-1.5 block text-[13px] font-medium text-fg-secondary"
               >
                 Toplu Hızlı Ekleme (Her satıra{' '}
-                <code className="text-indigo-300">kaynak = hedef</code>)
+                <code className="text-accent-fg">kaynak = hedef</code>)
               </label>
               <textarea
                 id="glossary-quick-textarea"
@@ -395,13 +395,13 @@ export function GlossaryPanel({
                 value={quickRawText}
                 onChange={(e) => setQuickRawText(e.target.value)}
                 placeholder={`Dashboard = Kontrol Paneli\nWorkspace = Çalışma Alanı`}
-                className="w-full rounded-lg border border-slate-700 bg-[#111827] p-2.5 font-mono text-xs text-slate-100 placeholder-slate-600 focus:border-indigo-500 focus:outline-none"
+                className="w-full rounded-control border border-line bg-input p-2.5 font-mono text-[13px] text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
               />
-              <div className="mt-2 flex justify-end">
+              <div className="mt-2.5 flex justify-end">
                 <button
                   type="button"
                   onClick={handleQuickImport}
-                  className="rounded-lg bg-violet-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-violet-400"
+                  className="rounded-control bg-ai-solid px-3.5 py-1.5 text-[13px] font-semibold text-ai-on-solid transition hover:bg-ai-solid-hover"
                 >
                   Satırları Terimceye Ekle
                 </button>
@@ -411,32 +411,32 @@ export function GlossaryPanel({
 
           {/* Termbase Entries List */}
           {terms.length === 0 ? (
-            <p className="rounded-lg border border-slate-800 bg-[#0B0F19]/60 p-4 text-center text-xs text-slate-500">
+            <p className="rounded-control border border-line-subtle bg-surface p-6 text-center text-[13px] text-fg-muted">
               Henüz terim tanımlanmadı. Yukarıdaki formdan terim ekleyebilir
               veya CSV / TBX dosyası içe aktarabilirsiniz.
             </p>
           ) : (
-            <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
               {terms.map((term) => (
                 <div
                   key={term.id}
-                  className={`flex flex-col justify-between gap-2 rounded-xl border p-3 text-xs transition ${
+                  className={`flex flex-col justify-between gap-2 rounded-card border p-3.5 text-[13px] transition ${
                     term.forbidden
-                      ? 'border-rose-500/40 bg-rose-950/20'
-                      : 'border-slate-800 bg-[#0B0F19]/80 hover:border-slate-700'
+                      ? 'border-danger-border bg-danger-soft'
+                      : 'border-line-subtle bg-surface shadow-xs hover:border-line'
                   }`}
                 >
                   <div>
                     <div className="flex flex-wrap items-center justify-between gap-1.5">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span
-                          className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${DOMAIN_BADGE_CLASSES[term.domain]}`}
+                          className={`rounded-xs border px-1.5 py-0.5 text-xs font-semibold ${DOMAIN_BADGE_CLASSES[term.domain]}`}
                         >
                           {term.domain}
                         </span>
                         {term.forbidden && (
-                          <span className="inline-flex items-center gap-1 rounded border border-rose-500/50 bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-bold text-rose-200">
-                            <Ban className="h-2.5 w-2.5" />
+                          <span className="inline-flex items-center gap-1 rounded-xs border border-danger-border bg-danger-soft-hover px-1.5 py-0.5 text-xs font-bold text-danger-fg">
+                            <Ban className="h-3 w-3" />
                             YASAKLI
                           </span>
                         )}
@@ -451,10 +451,10 @@ export function GlossaryPanel({
                               ? 'Onaylı terim yap'
                               : 'Yasaklı terim olarak işaretle'
                           }
-                          className={`rounded p-1 transition ${
+                          className={`rounded-xs p-1 transition ${
                             term.forbidden
-                              ? 'text-rose-300 hover:bg-rose-500/20'
-                              : 'text-slate-500 hover:bg-slate-800 hover:text-rose-300'
+                              ? 'text-danger-fg hover:bg-danger-soft-hover'
+                              : 'text-fg-subtle hover:bg-subtle-hover hover:text-danger-fg'
                           }`}
                         >
                           <Ban className="h-3.5 w-3.5" />
@@ -463,23 +463,23 @@ export function GlossaryPanel({
                           type="button"
                           onClick={() => onDeleteTerm(term.id)}
                           aria-label="Terimi sil"
-                          className="rounded p-1 text-slate-500 transition hover:bg-rose-500/15 hover:text-rose-300"
+                          className="rounded-xs p-1 text-fg-subtle transition hover:bg-danger-soft hover:text-danger-fg"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </div>
                     </div>
 
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
-                      <span className="font-semibold text-slate-200">
+                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-sm">
+                      <span className="font-semibold text-fg">
                         {term.source || '(Tüm segmentler)'}
                       </span>
-                      <ArrowRight className="h-3 w-3 text-indigo-400" />
+                      <ArrowRight className="h-3.5 w-3.5 text-accent-icon" />
                       <span
                         className={`font-semibold ${
                           term.forbidden
-                            ? 'text-rose-300 line-through'
-                            : 'text-emerald-300'
+                            ? 'text-danger-fg line-through'
+                            : 'text-success-fg'
                         }`}
                       >
                         {term.target}
@@ -487,7 +487,7 @@ export function GlossaryPanel({
                     </div>
 
                     {term.note && (
-                      <p className="mt-1.5 text-[11px] leading-relaxed text-slate-400">
+                      <p className="mt-1.5 text-xs leading-relaxed text-fg-muted">
                         {term.note}
                       </p>
                     )}

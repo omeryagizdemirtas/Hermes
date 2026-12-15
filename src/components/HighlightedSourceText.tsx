@@ -83,15 +83,15 @@ export function compileGlossaryHighlighter(
 function getTagBadgeClasses(kind: TagMatch['kind']): string {
   switch (kind) {
     case 'docx':
-      return 'border-cyan-500/50 bg-cyan-500/20 text-cyan-200 hover:bg-cyan-500/35';
+      return 'border-cyan-border bg-cyan-soft text-cyan-fg hover:bg-cyan-soft-hover';
     case 'html':
-      return 'border-fuchsia-500/50 bg-fuchsia-500/20 text-fuchsia-200 hover:bg-fuchsia-500/35';
+      return 'border-fuchsia-border bg-fuchsia-soft text-fuchsia-fg hover:bg-fuchsia-soft-hover';
     case 'placeholder':
-      return 'border-amber-500/50 bg-amber-500/20 text-amber-200 hover:bg-amber-500/35';
+      return 'border-warning-border bg-warning-soft text-warning-fg hover:bg-warning-soft-hover';
     case 'printf':
-      return 'border-orange-500/50 bg-orange-500/20 text-orange-200 hover:bg-orange-500/35';
+      return 'border-orange-border bg-orange-soft text-orange-fg hover:bg-orange-soft-hover';
     case 'escape':
-      return 'border-sky-500/50 bg-sky-500/20 text-sky-200 hover:bg-sky-500/35';
+      return 'border-info-border bg-info-soft text-info-fg hover:bg-info-soft-hover';
   }
 }
 
@@ -200,18 +200,18 @@ export const HighlightedSourceText = memo(function HighlightedSourceText({
                   onInsertTag(segmentId, part.content);
                 }}
                 title={`Etiket: ${part.content} (Hedef imlece eklemek için tıklayın)`}
-                className={`inline-flex cursor-pointer items-center rounded border px-1.5 py-0.5 font-mono text-[11px] font-semibold leading-none transition ${getTagBadgeClasses(
+                className={`inline-flex cursor-pointer items-center rounded-xs border px-1.5 py-0.5 font-mono text-xs font-semibold leading-none transition ${getTagBadgeClasses(
                   part.kind
                 )}`}
               >
                 {part.content}
               </button>
 
-              <span className="pointer-events-none invisible absolute bottom-full left-1/2 z-30 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-lg border border-cyan-500/40 bg-[#111827] px-2 py-1 text-[10px] shadow-xl opacity-0 transition group-hover/tag:visible group-hover/tag:opacity-100">
-                <span className="font-mono font-semibold text-cyan-300">
+              <span className="pointer-events-none invisible absolute bottom-full left-1/2 z-30 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-control border border-cyan-border bg-elevated px-2.5 py-1 text-xs shadow-popover opacity-0 transition group-hover/tag:visible group-hover/tag:opacity-100">
+                <span className="font-mono font-semibold text-cyan-fg">
                   {part.content}
                 </span>
-                <span className="ml-1.5 text-slate-400">• etiket ekle</span>
+                <span className="ml-1.5 text-fg-muted">• etiket ekle</span>
               </span>
             </span>
           );
@@ -240,46 +240,46 @@ export const HighlightedSourceText = memo(function HighlightedSourceText({
                   }
                 }}
                 title={tooltipTitle}
-                className={`inline cursor-pointer rounded-sm border-b-2 px-1 py-0.5 font-medium transition ${
+                className={`inline cursor-pointer rounded-xs border-b-2 px-1 py-0.5 font-medium transition ${
                   isOnlyForbidden
-                    ? 'border-rose-400/90 bg-rose-500/20 text-rose-100 hover:bg-rose-500/35'
-                    : 'border-violet-400/90 bg-violet-500/20 text-violet-100 hover:bg-violet-500/35 hover:text-white'
+                    ? 'border-danger-icon bg-danger-soft text-danger-fg hover:bg-danger-soft-hover'
+                    : 'border-ai-icon bg-ai-soft text-ai-fg hover:bg-ai-soft-hover'
                 }`}
               >
                 {part.content}
               </button>
 
               {/* Rich MultiTerm Hover Tooltip (Domain + Target + Usage Note + Forbidden warning) */}
-              <span className="pointer-events-none invisible absolute bottom-full left-1/2 z-40 mb-1.5 w-max max-w-[270px] -translate-x-1/2 rounded-xl border border-violet-500/40 bg-[#111827] p-2.5 text-left text-[11px] shadow-2xl opacity-0 transition group-hover/term:visible group-hover/term:opacity-100">
+              <span className="pointer-events-none invisible absolute bottom-full left-1/2 z-40 mb-1.5 w-max max-w-[290px] -translate-x-1/2 rounded-card border border-ai-border bg-elevated p-2.5 text-left text-xs shadow-popover opacity-0 transition group-hover/term:visible group-hover/term:opacity-100">
                 <span className="flex flex-wrap items-center gap-1.5">
-                  <span className="rounded border border-cyan-500/40 bg-cyan-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-cyan-300">
+                  <span className="rounded-xs border border-cyan-border bg-cyan-soft px-1.5 py-0.5 text-xs font-semibold text-cyan-fg">
                     {part.term.domain}
                   </span>
                   {isOnlyForbidden ? (
-                    <span className="font-semibold text-rose-300">
+                    <span className="font-semibold text-danger-fg">
                       Yasaklı: {targetTerm}
                     </span>
                   ) : (
-                    <span className="font-semibold text-emerald-300">
+                    <span className="font-semibold text-success-fg">
                       {targetTerm}
                     </span>
                   )}
                 </span>
 
                 {part.term.note && (
-                  <span className="mt-1 block whitespace-normal text-[10px] leading-snug text-slate-300">
+                  <span className="mt-1 block whitespace-normal text-xs leading-snug text-fg-secondary">
                     {part.term.note}
                   </span>
                 )}
 
                 {!isOnlyForbidden && part.forbiddenAlternatives.length > 0 && (
-                  <span className="mt-1 block whitespace-normal text-[10px] text-rose-300">
+                  <span className="mt-1 block whitespace-normal text-xs text-danger-fg">
                     Yasaklı: {part.forbiddenAlternatives.join(', ')}
                   </span>
                 )}
 
                 {!isOnlyForbidden && (
-                  <span className="mt-1 block text-[10px] text-slate-400">
+                  <span className="mt-1 block text-xs text-fg-muted">
                     Hedefe eklemek için tıklayın
                   </span>
                 )}

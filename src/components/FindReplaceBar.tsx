@@ -59,7 +59,7 @@ export function FindReplaceBar({
 
   return (
     <div
-      className="border-b border-slate-800/90 bg-[#0D1322] px-4 py-3"
+      className="border-b border-line-subtle bg-subtle px-4 py-3"
       role="region"
       aria-label="Bul ve Değiştir"
     >
@@ -73,17 +73,17 @@ export function FindReplaceBar({
             showReplace ? 'Değiştir satırını gizle' : 'Değiştir satırını göster'
           }
           title="Bul & Değiştir (Ctrl+H)"
-          className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border text-slate-300 transition ${
+          className={`inline-flex h-8 w-8 items-center justify-center rounded-control border transition ${
             showReplace
-              ? 'border-indigo-500/50 bg-indigo-500/20 text-indigo-200'
-              : 'border-slate-700/80 bg-slate-900 hover:bg-slate-800'
+              ? 'border-accent-border bg-accent-soft text-accent-fg'
+              : 'border-line bg-surface text-fg-secondary hover:bg-subtle-hover'
           }`}
         >
           <Replace className="h-3.5 w-3.5" />
         </button>
 
         <div className="relative min-w-[200px] flex-1">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-subtle" />
           <input
             ref={findInputRef}
             id="editor-find-input"
@@ -102,9 +102,9 @@ export function FindReplaceBar({
               }
             }}
             placeholder="Kaynak veya hedef metinde ara..."
-            className="w-full rounded-lg border border-slate-700/80 bg-[#0B0F19] py-1.5 pl-8 pr-20 text-xs text-slate-100 placeholder-slate-500 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+            className="w-full rounded-control border border-line bg-input py-1.5 pl-8 pr-24 text-[13px] text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
           />
-          <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 font-mono text-[10px] text-slate-400">
+          <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs tabular-nums text-fg-muted">
             {findQuery
               ? totalMatches > 0
                 ? `${currentMatchIndex + 1} / ${totalMatches}`
@@ -115,7 +115,7 @@ export function FindReplaceBar({
 
         {/* Scope Selector */}
         <div
-          className="inline-flex rounded-lg border border-slate-800 bg-[#0B0F19] p-0.5 text-[11px]"
+          className="inline-flex rounded-control border border-line-subtle bg-surface p-0.5 text-xs"
           role="group"
           aria-label="Arama kapsamı"
         >
@@ -130,10 +130,10 @@ export function FindReplaceBar({
               key={item.id}
               type="button"
               onClick={() => onScopeChange(item.id)}
-              className={`rounded-md px-2 py-1 font-medium transition ${
+              className={`rounded-badge px-2 py-1 font-medium transition ${
                 scope === item.id
-                  ? 'bg-indigo-500/20 text-indigo-300'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-accent-soft text-accent-fg'
+                  : 'text-fg-muted hover:text-fg'
               }`}
             >
               {item.label}
@@ -147,10 +147,10 @@ export function FindReplaceBar({
           onClick={onToggleCaseSensitive}
           aria-pressed={caseSensitive}
           title="Büyük/küçük harf duyarlı"
-          className={`rounded-lg border px-2 py-1.5 font-mono text-xs font-bold transition ${
+          className={`rounded-control border px-2 py-1.5 text-xs font-bold transition ${
             caseSensitive
-              ? 'border-indigo-500/60 bg-indigo-500/20 text-indigo-200'
-              : 'border-slate-700/80 bg-slate-900 text-slate-400 hover:text-slate-200'
+              ? 'border-accent-border bg-accent-soft text-accent-fg'
+              : 'border-line bg-surface text-fg-muted hover:text-fg'
           }`}
         >
           Aa
@@ -164,7 +164,7 @@ export function FindReplaceBar({
             onClick={onPrevMatch}
             aria-label="Önceki eşleşme"
             title="Önceki eşleşme (Shift+Enter)"
-            className="rounded-lg border border-slate-700/80 bg-slate-900 p-1.5 text-slate-300 transition hover:bg-slate-800 disabled:opacity-40"
+            className="rounded-control border border-line bg-surface p-1.5 text-fg-secondary transition hover:bg-subtle-hover disabled:opacity-40"
           >
             <ChevronUp className="h-3.5 w-3.5" />
           </button>
@@ -174,7 +174,7 @@ export function FindReplaceBar({
             onClick={onNextMatch}
             aria-label="Sonraki eşleşme"
             title="Sonraki eşleşme (Enter)"
-            className="rounded-lg border border-slate-700/80 bg-slate-900 p-1.5 text-slate-300 transition hover:bg-slate-800 disabled:opacity-40"
+            className="rounded-control border border-line bg-surface p-1.5 text-fg-secondary transition hover:bg-subtle-hover disabled:opacity-40"
           >
             <ChevronDown className="h-3.5 w-3.5" />
           </button>
@@ -185,7 +185,7 @@ export function FindReplaceBar({
           onClick={onClose}
           aria-label="Arama çubuğunu kapat"
           title="Kapat (Esc)"
-          className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-800 hover:text-slate-100"
+          className="rounded-control p-1.5 text-fg-muted transition hover:bg-subtle-hover hover:text-fg"
         >
           <X className="h-4 w-4" />
         </button>
@@ -210,14 +210,14 @@ export function FindReplaceBar({
               }
             }}
             placeholder="Hedef segmentlerde bununla değiştir..."
-            className="min-w-[200px] flex-1 rounded-lg border border-slate-700/80 bg-[#0B0F19] px-3 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+            className="min-w-[200px] flex-1 rounded-control border border-line bg-input px-3 py-1.5 text-[13px] text-fg placeholder:text-fg-subtle focus:border-success-solid focus:outline-none focus:ring-2 focus:ring-success-ring"
           />
 
           <button
             type="button"
             disabled={!findQuery || targetMatchCount === 0}
             onClick={onReplaceCurrent}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex items-center gap-1.5 rounded-control border border-success-border bg-success-soft px-3 py-1.5 text-xs font-semibold text-success-fg transition hover:bg-success-soft-hover disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Replace className="h-3.5 w-3.5" />
             Değiştir
@@ -227,14 +227,14 @@ export function FindReplaceBar({
             type="button"
             disabled={!findQuery || targetMatchCount === 0}
             onClick={onReplaceAll}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex items-center gap-1.5 rounded-control bg-success-solid px-3 py-1.5 text-xs font-semibold text-success-on-solid transition hover:bg-success-solid-hover disabled:cursor-not-allowed disabled:opacity-40"
           >
             <ReplaceAll className="h-3.5 w-3.5" />
             Tümünü Değiştir ({targetMatchCount})
           </button>
 
-          <span className="inline-flex items-center gap-1 text-[10px] text-slate-400">
-            <ShieldCheck className="h-3 w-3 text-cyan-400" />
+          <span className="inline-flex items-center gap-1 text-xs text-fg-muted">
+            <ShieldCheck className="h-3.5 w-3.5 text-cyan-icon" />
             Etiketler korunur
           </span>
         </div>

@@ -1,10 +1,12 @@
-# LingoGuard — CAT + Translation QA Studio (`v1.1.0`)
+# Hermes — CAT + Translation QA Studio (`v1.2.0`)
 
-**LingoGuard**, çevirmenler, yerelleştirme mühendisleri ve dil kalite kontrol (LQA) editörleri için geliştirilmiş; **hibrit (Deterministik Kural Motoru + Google Gemini Semantik AI)** denetim mimarisine, gömülü **Rust/SQLite Çeviri Belleğine (TM)** ve tam **SQLite Proje Kalıcılığına** sahip modern bir masaüstü **Bilgisayar Destekli Çeviri (CAT) & Çeviri Kalite Kontrol (Translation QA)** stüdyosudur.
+**Hermes**, çevirmenler, yerelleştirme mühendisleri ve dil kalite kontrol (LQA) editörleri için geliştirilmiş; **hibrit (Deterministik Kural Motoru + Google Gemini Semantik AI)** denetim mimarisine, gömülü **Rust/SQLite Çeviri Belleğine (TM)** ve tam **SQLite Proje Kalıcılığına** sahip modern bir masaüstü **Bilgisayar Destekli Çeviri (CAT) & Çeviri Kalite Kontrol (Translation QA)** stüdyosudur.
 
 > Projeleriniz, ikili `.docx` arşivleriniz ve çeviri belleğiniz yerel diskinizde (`SQLite WAL`) saklanır. İsteğe bağlı yapay zekâ özellikleri yalnızca kendi tanımladığınız Google Gemini API anahtarı ile doğrudan istemciden çalıştırılır.
 
-![LingoGuard Editör Görünümü](docs/screenshots/editor.png)
+![Hermes Editör — Açık Tema (Studio Light)](docs/screenshots/editor-light.png)
+
+![Hermes Editör — Koyu Tema (Classic Dark)](docs/screenshots/editor-dark.png)
 
 ---
 
@@ -13,31 +15,36 @@
 Geleneksel CAT araçlarının hantal arayüzlerini ve yalnızca yüzeysel kurallara dayanan QA araçlarının semantik kör noktalarını ortadan kaldırmak:
 - **Sayısal ve yapısal kesinlik** gerektiren kontrolleri (eksik çeviri, sayı/tarih, etiket/placeholder bütünlüğü, terimce/yasaklı terim uyumu, altyazı CPS sınırları ve Xbench tarzı çapraz tutarsızlıklar) milisaniyeler içinde **deterministik motorla** yakalar.
 - **Bağlam ve dil doğallığı** gerektiren kontrolleri (anlam kayması, resmi/samimi üslup farkı, çeviri kokusu ve bağlamlı ön çeviri) **Google Gemini** modelleriyle tamamlar.
-- **MQM (Multidimensional Quality Metrics)** standardında ölçülebilir kalite puanı ve yazdırılabilir **HTML / PDF QA Sertifikası** üretir.
+- **MQM (Multidimensional Quality Metrics)** standardında ölçülebilir kalite puanı ve monokrom Hermes başlıklı, yazdırılabilir **HTML / PDF QA Sertifikası** üretir.
 
 ---
 
-## `v1.1.0` ile Gelen Başlıca Yenilikler
+## `v1.2.0` ile Gelen Başlıca Yenilikler
 
-- **SQLite Proje & İkili Arşiv Depolaması:** Çoklu proje sekmeleri, yapılandırılmış segmentler ve orijinal `.docx` ZIP arşivleri boyut sınırı olmaksızın yerel SQLite (`projects` ve `project_blobs` tabloları) üzerinde saklanır; eski `localStorage` projeleri ilk açılışta tek seferlik otomatik taşınır.
-- **Satır İçi Otomatik Öneri (`AutoSuggest` — `Ctrl+Space`):** Terimce karşılıklarını, kaynak metindeki etiket/yer tutucuları ve sayı/tarih ifadelerini yazım sırasında imleç konumunda önerir.
-- **Segment Bölme & Birleştirme (`Split & Merge` — `Alt+Shift+S` / `Alt+Shift+M`):** Akıllı bölme noktası seçimi, canlı **Parça 1 / Parça 2** önizlemesi, `.docx` / `.srt` / `.json` / `.xliff` gidiş-dönüş (round-trip) yapısal eşleme güvenliği, filtre/anahtar sınırı korumaları ve bildirim üzerinden tek tıkla **Geri Al (Undo)** desteği sunar.
-- **Otomatik Yayılım (*Auto-Propagation*):** Onaylanan (`Ctrl+Enter`) bir segmentin çevirisini aynı kaynak metne sahip diğer kilitsiz tekrar segmentlerine otomatik uygular.
-- **Segment Kilitleme (`Ctrl+L`) & Çevirmen Notları:** Kilitlenen segmentler salt-okunur korunur ve toplu işlemlerden etkilenmez; segment bazlı çevirmen/redaktör notları (`comment`) kaydedilir ve dolu olduğunda Gemini AI çeviri/QA istemlerine otomatik bağlam olarak eklenir.
-- **Vitest Test Paketi & GitHub Actions CI:** Deterministik QA, standartlar (`TMX`/`TBX`/`MQM`), `AutoSuggest`, dosya formatı round-trip ve segment bölme/birleştirme senaryoları Vitest ve `cargo test` ile her push/PR'da otomatik doğrulanır.
+- **Hermes Marka Kimliği & Çift Tema Sistemi (Studio Light / Classic Dark / Sistem):** Mimari Kobalt (`#1849C6`) vurgulu, mor/eflatun kalıntılarından arındırılmış yeni varsayılan **Ferah Beyaz (Studio Light)** tema, eksiksiz korunan **Klasik Koyu** tema (`#98B6EE` aktif satır vurgusuyla) ve işletim sistemi tercihini izleyen **Sistem** seçeneği (anında geçiş, açılışta flash engelleme).
+- **Çevrimdışı Modern Tipografi:** Google Fonts CDN bağımlılığı olmadan yerel olarak paketlenen **Inter** (gövde ve arayüz) ve **Plus Jakarta Sans** (başlıklar) font aileleri (`Latin` + `Latin-Extended` Türkçe karakter setleriyle).
+- **Sadeleştirilmiş Tam Genişlik Belge Editörü & Aşamalı Satır Aksiyonları:** Kutu-içinde-kutu gürültüsünden arındırılmış tek parça belge yüzeyi, sekme çubuğuna gömülü tek satırlık ilerleme özeti + `2px` ilerleme çizgisi, tek satırlık birleşik filtre/aksiyon çubuğu, tek tıkla daraltılabilen sağ `Hata Raporu / TM` paneli, otomatik yükseklikli (tutamacsız) hedef metin kutuları ve yalnızca aktif/hover satırlarda açılan çerçevesiz ghost aksiyonlar.
+- **Düz Metin (`.txt`) Paragraf & Cümle Bazlı Round-Trip Desteği:** UTF-8 / UTF-8 BOM temizliği, **Paragraf bazlı** *(varsayılan)* veya kısaltma duyarlı **Cümle bazlı** içe aktarma penceresi; orijinal boş satırları, paragraf düzenini ve Split/Merge değişikliklerini kayıpsız koruyan `.txt` dışa aktarımı.
+- **Rehber & İpuçları (`F1`) Yan Sekmesi:** Açık editördeki projeyi sıfırlamadan geçiş yapılabilen, canlı aramalı ve tüm kısayolları `<kbd>` tablosunda sunan dahili kullanım kılavuzu.
+- **Opsiyonel Tarayıcı Yazım Denetimi (Spellcheck):** Yabancı hedef dillerde yanlış kırmızı alt çizgileri önlemek için varsayılan olarak kapalı (`spellCheck={false}`); Ayarlar'dan tek tıkla hedef dil koduyla (`lang`) açılıp kapatılabilir (`localStorage` kalıcılıklı).
+
+### Önceki Sürüm (`v1.1.0`) Temel Yetenekleri
+- **SQLite Proje & İkili Arşiv Depolaması:** Çoklu proje sekmeleri, yapılandırılmış segmentler ve orijinal `.docx` ZIP arşivleri boyut sınırı olmaksızın yerel SQLite (`projects` ve `project_blobs`) üzerinde saklanır.
+- **Satır İçi Otomatik Öneri (`AutoSuggest` — `Ctrl+Space`), Segment Bölme/Birleştirme (`Alt+Shift+S` / `Alt+Shift+M` + Geri Al), Otomatik Yayılım (*Auto-Propagation*), Segment Kilitleme (`Ctrl+L`) ve Çevirmen Notları.**
 
 ---
 
 ## Öne Çıkan Özellikler
 
 ### 1. Gömülü Rust / SQLite Çeviri Belleği (TM) & Proje Kalıcılığı
-- **Yerel SQLite (`WAL` Modu & İndeksli Arama):** Projeler ve onaylanan (`Ctrl+Enter`) her segment çifti yerel `lingoguard_tm.db` veritabanına otomatik kaydedilir.
+- **Yerel SQLite (`WAL` Modu & İndeksli Arama):** Projeler ve onaylanan (`Ctrl+Enter`) her segment çifti yerel veritabanına (`lingoguard_tm.db` — önceki sürümlerle tam veri uyumluluğu korunur) otomatik kaydedilir.
 - **Bulanık Eşleşme (Fuzzy Matching `%60–%100`):** Karakter düzeyinde sınırlı Levenshtein ve kelime düzeyinde Sørensen–Dice hibrit algoritmasıyla en yakın eşleşmeleri kelime farkı (**Word Diff**) görünümüyle sunar.
 - **Concordance (Bağlam İçi Arama — `F3`):** Kaynak veya hedef bellekte seçili terim/ifade araması yapar.
 - **TMX 1.4 Uyumluluğu:** Endüstri standardı `.tmx` dosyalarını toplu içe ve dışa aktarır.
 
-### 2. Kayıpsız Çoklu Dosya Formatı Desteği (`.docx`, `.srt`, `.json`, `.xliff`)
+### 2. Kayıpsız Çoklu Dosya Formatı Desteği (`.docx`, `.txt`, `.srt`, `.json`, `.xliff`)
 - **Microsoft Word (`.docx`):** Paragraf yapısını, tabloları, görselleri ve satır içi kalın/italik/renk stillerini `[1]...[/1]` etiketlerine dönüştürerek içe aktarır; bölünmüş veya birleştirilmiş paragrafları XML şema bütünlüğünü bozmadan orijinal Word mizanpajıyla dışa aktarır.
+- **Düz Metin (`.txt`):** UTF-8 / UTF-8 BOM temizliği ve `\r\n` normalizasyonuyla Türkçe karakterleri eksiksiz okur; **Paragraf bazlı** veya kısaltma duyarlı **Cümle bazlı** içe aktarır, boş satırları ve Split/Merge sonuçlarını koruyarak `.txt` olarak dışa aktarır.
 - **Altyazı Modu (`.srt`):** Zaman kodlarını (`00:00:01,000 --> 00:00:04,000`) ve süreyi korur; ardışık altyazı birleştirmede zaman kodunu (`start1 --> end2`) ve canlı **CPS (Saniye Başına Karakter)** / **satır uzunluğu** ölçümlerini günceller.
 - **Yazılım Yerelleştirme (`.json`):** İç içe nesne/dizi yapılarını ve noktalı düz anahtarları (`auth.login.title`) bozmadan yalnızca çevrilebilir metinleri ayıklar, anahtar sınırlarını korur ve aynı şemayla dışa aktarır.
 - **CAT Değişim Standardı (`.xliff` / `.xlf`):** XLIFF 1.2 ve 2.0 dosyalarını ad alanı (namespace), birim sınırları ve çoklu `<file>` yapısını koruyarak işler.
@@ -64,7 +71,7 @@ Geleneksel CAT araçlarının hantal arayüzlerini ve yalnızca yüzeysel kurall
 
 ### 7. MQM Kalite Puanı & QA Sertifikası
 - Açık bulguları ağırlıklandırarak (`Kritik × 5`, `Uyarı × 2`, `Öneri × 0.5`) 100 üzerinden **MQM Kalite Puanı** ve karar rozeti (`≥95 Geçti`, `85–94.9 Revizyon Gerekli`, `<85 Kaldı`) hesaplar.
-- Paylaşılabilir ve tarayıcıdan doğrudan PDF olarak yazdırılabilir **MQM QA Sertifikası (`.html` / PDF)** ile `.md` ve Excel uyumlu UTF-8 BOM `.csv` raporları üretir.
+- Paylaşılabilir ve tarayıcıdan doğrudan PDF olarak yazdırılabilir monokrom Hermes başlıklı **MQM QA Sertifikası (`.html` / PDF)** ile `.md` ve Excel uyumlu UTF-8 BOM `.csv` raporları üretir.
 
 ---
 
@@ -83,6 +90,7 @@ Geleneksel CAT araçlarının hantal arayüzlerini ve yalnızca yüzeysel kurall
 | `Ctrl + F` | Segment editöründe Bul çubuğunu aç (Kaynak / Hedef / Her İkisi) |
 | `Ctrl + H` | Etiket ve kilit korumalı Bul & Değiştir çubuğunu aç |
 | `Ctrl + B` | Sol gezinme kenar çubuğunu (Sidebar) genişlet / daralt |
+| `F1` | **Rehber & İpuçları** yan sekmesini aç / kapat |
 | `Ctrl + Shift + Enter` | Aktif proje için tam Kalite Kontrol (QA) denetimini başlat |
 
 ---
@@ -94,8 +102,8 @@ Geleneksel CAT araçlarının hantal arayüzlerini ve yalnızca yüzeysel kurall
 | **Masaüstü Çekirdeği** | [Tauri v2](https://v2.tauri.app/) (Rust, WebView2, yerel işletim sistemi dosya iletişim kutuları `rfd`) |
 | **Veritabanı (TM & Projeler)** | Gömülü SQLite (`rusqlite` `bundled`, `WAL` modu, B-Tree indeksli sorgular, `project_blobs` ikili depolama) |
 | **Önyüz (Frontend)** | React 19, TypeScript 7 (Strict Mode), Vite 8 (`React.memo` + `useEventCallback` O(1) satır mimarisi) |
-| **Stil & Arayüz** | Tailwind CSS v4, Lucide Icons, Karanlık Stüdyo Teması |
-| **Belge & Arşiv İşleme** | `JSZip`, yerel DOM `XMLSerializer` / `DOMParser` (`.docx`, `.xliff`, `.tmx`, `.tbx`) |
+| **Stil & Tipografi** | Tailwind CSS v4, CSS Design Tokens (Studio Light / Classic Dark / Sistem), yerel `@fontsource/inter` & `@fontsource/plus-jakarta-sans`, Lucide Icons |
+| **Belge & Arşiv İşleme** | `JSZip`, yerel DOM `XMLSerializer` / `DOMParser` (`.docx`, `.txt`, `.srt`, `.json`, `.xliff`, `.tmx`, `.tbx`) |
 | **Test & Sürekli Entegrasyon** | Vitest 5 (`jsdom`), Rust `cargo test`, GitHub Actions CI (`.github/workflows/ci.yml`) |
 | **Yapay Zekâ Entegrasyonu** | Google Gemini REST API (`gemini-2.5-flash`, `gemini-2.5-pro`, `gemini-2.0-flash`) |
 
@@ -120,7 +128,7 @@ npm run dev
 ```
 
 ### Masaüstü Geliştirme Modu (Tauri v2 + Rust/SQLite)
-Gerçek gömülü SQLite (`lingoguard_tm.db`) ve yerel dosya kaydetme akışıyla masaüstü penceresini başlatır:
+Gerçek gömülü SQLite veritabanı ve yerel dosya kaydetme akışıyla masaüstü penceresini başlatır:
 ```bash
 npm run tauri:dev
 ```
@@ -130,7 +138,7 @@ npm run tauri:dev
 npm test
 npx tsc --noEmit
 npm run build
-cd src-tauri && cargo test
+cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
 ### Üretim (Production) Masaüstü Kurulum Paketlerini Derleme

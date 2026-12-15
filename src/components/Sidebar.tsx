@@ -2,6 +2,7 @@ import {
   ArrowDownUp,
   BarChart3,
   BookOpen,
+  BookOpenText,
   Columns2,
   Database,
   PanelLeftClose,
@@ -15,6 +16,7 @@ export type NavSection =
   | 'glossary'
   | 'tm'
   | 'analysis'
+  | 'guide'
   | 'settings';
 
 interface SidebarProps {
@@ -72,6 +74,11 @@ export function Sidebar({
       label: 'Analiz & Bütçe',
       icon: BarChart3,
     },
+    {
+      id: 'guide',
+      label: 'Rehber & İpuçları',
+      icon: BookOpenText,
+    },
   ];
 
   const renderNavButton = (item: NavItemConfig) => {
@@ -86,21 +93,23 @@ export function Sidebar({
           aria-current={isActive ? 'page' : undefined}
           aria-label={item.label}
           title={!isExpanded ? item.label : undefined}
-          className={`relative flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-xs font-medium transition ${
+          className={`relative flex w-full items-center gap-3 rounded-control px-2.5 py-2.5 text-[13px] font-medium transition ${
             isExpanded ? 'justify-start' : 'justify-center'
           } ${
             isActive
-              ? 'bg-indigo-500/15 text-indigo-200 ring-1 ring-inset ring-indigo-500/35'
-              : 'text-slate-400 hover:bg-slate-800/70 hover:text-slate-100'
+              ? 'bg-accent-soft text-accent-fg ring-1 ring-inset ring-accent-border'
+              : 'text-fg-muted hover:bg-subtle-hover hover:text-fg'
           }`}
         >
           {isActive && (
-            <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-indigo-400" />
+            <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-xs bg-accent" />
           )}
 
           <Icon
             className={`h-[18px] w-[18px] shrink-0 ${
-              isActive ? 'text-indigo-400' : 'text-slate-400 group-hover/nav:text-slate-200'
+              isActive
+                ? 'text-accent-icon'
+                : 'text-fg-muted group-hover/nav:text-fg'
             }`}
           />
 
@@ -109,10 +118,10 @@ export function Sidebar({
               <span className="truncate">{item.label}</span>
               {item.badge !== undefined && (
                 <span
-                  className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] ${
+                  className={`rounded-badge px-1.5 py-0.5 text-xs font-medium tabular-nums ${
                     isActive
-                      ? 'bg-indigo-500/25 text-indigo-200'
-                      : 'bg-slate-800 text-slate-400'
+                      ? 'bg-accent-soft-hover text-accent-fg'
+                      : 'bg-muted text-fg-muted'
                   }`}
                 >
                   {item.badge}
@@ -124,10 +133,10 @@ export function Sidebar({
 
         {/* Tooltip when collapsed */}
         {!isExpanded && (
-          <div className="pointer-events-none invisible absolute left-full top-1/2 z-50 ml-2.5 -translate-y-1/2 whitespace-nowrap rounded-lg border border-slate-700 bg-[#111827] px-2.5 py-1.5 text-xs font-medium text-slate-100 shadow-xl opacity-0 transition group-hover/nav:visible group-hover/nav:opacity-100">
+          <div className="pointer-events-none invisible absolute left-full top-1/2 z-50 ml-2.5 -translate-y-1/2 whitespace-nowrap rounded-control border border-line bg-elevated px-2.5 py-1.5 text-[13px] font-medium text-fg shadow-popover opacity-0 transition group-hover/nav:visible group-hover/nav:opacity-100">
             <span>{item.label}</span>
             {item.badge !== undefined && (
-              <span className="ml-1.5 rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-indigo-300">
+              <span className="ml-1.5 rounded-xs bg-subtle px-1.5 py-0.5 text-xs font-medium tabular-nums text-accent-fg">
                 {item.badge}
               </span>
             )}
@@ -140,18 +149,18 @@ export function Sidebar({
   return (
     <aside
       aria-label="Ana gezinme çubuğu"
-      style={{ width: isExpanded ? 220 : 56 }}
-      className="sticky top-[61px] z-20 flex h-[calc(100vh-61px)] shrink-0 flex-col justify-between border-r border-slate-800/90 bg-[#0D1322]/95 px-2 py-3 transition-[width] duration-200 ease-out"
+      style={{ width: isExpanded ? 236 : 60 }}
+      className="sticky top-[62px] z-20 flex h-[calc(100vh-62px)] shrink-0 flex-col justify-between border-r border-line-subtle bg-subtle px-2.5 py-3.5 transition-[width] duration-200 ease-out"
     >
       {/* Top Expand/Collapse Toggle + Main Navigation */}
-      <div className="flex flex-col gap-1.5">
+      <div className="flex flex-col gap-2">
         <div
           className={`mb-1 flex items-center ${
             isExpanded ? 'justify-between px-1' : 'justify-center'
           }`}
         >
           {isExpanded && (
-            <span className="truncate text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+            <span className="truncate text-xs font-semibold uppercase tracking-wide text-fg-subtle">
               Çalışma Alanı
             </span>
           )}
@@ -165,7 +174,7 @@ export function Sidebar({
                 ? 'Menüyü daralt (Ctrl+B)'
                 : 'Menüyü genişlet (Ctrl+B)'
             }
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-800 bg-slate-900/90 text-slate-400 transition hover:border-slate-700 hover:bg-slate-800 hover:text-slate-100"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-control border border-line-subtle bg-surface text-fg-muted transition hover:border-line hover:bg-subtle-hover hover:text-fg"
           >
             {isExpanded ? (
               <PanelLeftClose className="h-4 w-4" />
@@ -181,15 +190,18 @@ export function Sidebar({
       </div>
 
       {/* Bottom-Pinned Settings Item */}
-      <div className="border-t border-slate-800/80 pt-2">
+      <div className="border-t border-line-subtle pt-2.5">
         {renderNavButton({
           id: 'settings',
           label: 'Ayarlar',
           icon: Settings,
         })}
         {isExpanded && (
-          <div className="mt-2 px-2 text-center font-mono text-[10px] text-slate-500">
-            Menü: <kbd className="rounded border border-slate-800 bg-slate-900 px-1 py-0.5 text-slate-400">Ctrl+B</kbd>
+          <div className="mt-2.5 px-2 text-center text-xs text-fg-subtle">
+            Menü:{' '}
+            <kbd className="rounded-xs border border-line bg-surface px-1.5 py-0.5 font-mono text-xs text-fg-muted">
+              Ctrl+B
+            </kbd>
           </div>
         )}
       </div>

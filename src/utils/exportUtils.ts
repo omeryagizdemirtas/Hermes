@@ -65,7 +65,7 @@ export async function downloadQaReportAsMarkdown(
   ).length;
 
   const lines: string[] = [
-    `# LingoGuard QA Raporu — ${project.name}`,
+    `# Hermes QA Raporu — ${project.name}`,
     '',
     `- **Tarih:** ${now}`,
     `- **Segment İlerlemesi:** ${confirmedCount} / ${segments.length} onaylandı (%${pct})`,

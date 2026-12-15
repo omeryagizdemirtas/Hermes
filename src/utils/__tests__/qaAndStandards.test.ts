@@ -253,7 +253,7 @@ describe('TMX, TBX, and MQM standards & __APP_VERSION__', () => {
     ];
 
     const tbxXml = buildTbxXml(terms, 'en-US', 'tr-TR');
-    expect(tbxXml).toContain(`Exported from LingoGuard v${__APP_VERSION__}`);
+    expect(tbxXml).toContain(`Exported from Hermes v${__APP_VERSION__}`);
     expect(tbxXml).toContain('forbiddenTerm-admn-sts');
 
     const parsed = parseGlossaryTbx(tbxXml, 'en-US');
@@ -300,7 +300,9 @@ describe('TMX, TBX, and MQM standards & __APP_VERSION__', () => {
     };
 
     const html = buildMqmHtmlReport(project, segments, issues, 'EN', 'TR');
-    expect(html).toContain(`LingoGuard v${__APP_VERSION__}`);
+    expect(html).toContain('>Hermes<');
+    expect(html).toContain(`v${__APP_VERSION__}`);
+    expect(html).toContain('fill="#111827"');
     expect(html).toContain('Demo Proje');
   });
 

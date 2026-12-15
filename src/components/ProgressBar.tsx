@@ -33,45 +33,49 @@ export function ProgressBar({
   );
 
   return (
-    <div className="rounded-xl border border-slate-800/90 bg-[#111827]/85 px-4 py-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+    <div className="rounded-card border border-line-subtle bg-surface px-4 py-3 shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 text-[13px]">
         <div className="flex items-center gap-2">
           <CheckCircle2
-            className={`h-3.5 w-3.5 ${
+            className={`h-4 w-4 ${
               percentage === 100 && totalSegments > 0
-                ? 'text-emerald-400'
-                : 'text-indigo-400'
+                ? 'text-success-icon'
+                : 'text-accent-icon'
             }`}
           />
-          <span className="font-semibold text-slate-200">
+          <span className="font-semibold text-fg">
             Çeviri İlerlemesi:
           </span>
-          <span className="font-mono font-semibold text-emerald-300">
+          <span className="font-semibold tabular-nums text-success-fg">
             %{percentage}
           </span>
-          <span className="font-mono text-[11px] text-slate-400">
+          <span className="text-xs tabular-nums text-fg-muted">
             ({confirmedCount}/{totalSegments} segment onaylandı)
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
-          <span className="inline-flex items-center gap-1 font-mono">
-            <FileText className="h-3 w-3 text-indigo-400" />
-            Kaynak: <strong className="text-slate-200">{sourceWordCount}</strong> kelime
+        <div className="flex flex-wrap items-center gap-3.5 text-xs text-fg-muted">
+          <span className="inline-flex items-center gap-1 tabular-nums">
+            <FileText className="h-3.5 w-3.5 text-accent-icon" />
+            Kaynak: <strong className="font-semibold text-fg">{sourceWordCount}</strong> kelime
           </span>
-          <span className="inline-flex items-center gap-1 font-mono">
-            <FileText className="h-3 w-3 text-emerald-400" />
-            Hedef: <strong className="text-slate-200">{targetWordCount}</strong> kelime
+          <span className="inline-flex items-center gap-1 tabular-nums">
+            <FileText className="h-3.5 w-3.5 text-success-icon" />
+            Hedef: <strong className="font-semibold text-fg">{targetWordCount}</strong> kelime
           </span>
-          <span className="hidden text-slate-500 xl:inline">
-            Kısayol: Hedef kutusunda <kbd className="rounded border border-slate-700 bg-slate-900 px-1 py-0.5 font-mono text-[10px] text-slate-300">Ctrl+Enter</kbd> ile onayla &amp; sonrakine geç
+          <span className="hidden text-fg-subtle xl:inline">
+            Kısayol: Hedef kutusunda{' '}
+            <kbd className="rounded-xs border border-line bg-subtle px-1.5 py-0.5 font-mono text-xs text-fg-secondary">
+              Ctrl+Enter
+            </kbd>{' '}
+            ile onayla &amp; sonrakine geç
           </span>
         </div>
       </div>
 
       {/* Thin Progress Track */}
       <div
-        className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-800/90"
+        className="mt-2.5 h-1.5 w-full overflow-hidden rounded-xs bg-muted"
         role="progressbar"
         aria-valuenow={percentage}
         aria-valuemin={0}
@@ -79,10 +83,10 @@ export function ProgressBar({
         aria-label="Çeviri tamamlanma yüzdesi"
       >
         <div
-          className={`h-full rounded-full transition-all duration-300 ${
+          className={`h-full rounded-xs transition-all duration-300 ${
             percentage === 100 && totalSegments > 0
-              ? 'bg-emerald-500'
-              : 'bg-gradient-to-r from-indigo-500 via-violet-500 to-emerald-400'
+              ? 'bg-success-bar'
+              : 'bg-gradient-to-r from-progress-from via-progress-via to-progress-to'
           }`}
           style={{ width: `${percentage}%` }}
         />

@@ -12,9 +12,9 @@ import {
   FileText,
   Loader2,
   Play,
-  ShieldCheck,
   Sparkles,
 } from 'lucide-react';
+import { HermesLogo } from './HermesLogo';
 import {
   LANGUAGE_OPTIONS,
   type ImportedFileFormat,
@@ -46,6 +46,7 @@ interface HeaderProps {
 
 const FORMAT_EXT_LABEL: Record<ImportedFileFormat, string> = {
   docx: '.docx',
+  txt: '.txt',
   srt: '.srt',
   json: '.json',
   xliff: '.xliff',
@@ -105,31 +106,26 @@ export function Header({
   };
 
   return (
-    <header className="sticky top-0 z-30 h-[61px] border-b border-slate-800/90 bg-[#0B0F19]/95 backdrop-blur-md">
-      <div className="flex h-full items-center justify-between gap-3 px-4">
+    <header className="sticky top-0 z-30 h-[62px] border-b border-line-subtle bg-header backdrop-blur-md">
+      <div className="flex h-full items-center justify-between gap-3 px-5">
         {/* Minimal Brand + Version */}
         <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 shadow-md shadow-indigo-500/20">
-            <ShieldCheck className="h-5 w-5 text-white" />
-          </div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-base font-semibold tracking-tight text-slate-100">
-              LingoGuard
-            </h1>
-            <span className="hidden rounded-md border border-indigo-500/30 bg-indigo-500/10 px-1.5 py-0.5 text-[11px] font-medium text-indigo-300 sm:inline">
-              CAT + QA Studio
-            </span>
-            <span className="rounded border border-slate-700/80 bg-slate-800/80 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
-              v{__APP_VERSION__}
-            </span>
-          </div>
+          <HermesLogo
+            variant="horizontal"
+            size={28}
+            showBadge
+            wordmarkAs="h1"
+          />
+          <span className="rounded-xs border border-line-subtle bg-subtle px-1.5 py-0.5 font-mono text-xs text-fg-muted">
+            v{__APP_VERSION__}
+          </span>
         </div>
 
         {/* Focused Top Bar Controls: Language Pair, Gemini AI Toggle, Export, Denetle */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5">
           {/* Active Language Pair Selector */}
           <div
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-900/90 px-1.5 py-1"
+            className="inline-flex items-center gap-1 rounded-control border border-line bg-surface px-1.5 py-1 shadow-xs"
             role="group"
             aria-label="Dil çifti seçici"
           >
@@ -139,10 +135,10 @@ export function Header({
               onChange={(e) =>
                 onSourceLangChange(e.target.value as LanguageCode)
               }
-              className="cursor-pointer rounded bg-transparent px-1.5 py-0.5 font-mono text-xs font-semibold text-indigo-300 focus:bg-slate-900 focus:outline-none"
+              className="cursor-pointer rounded-xs bg-transparent px-1.5 py-0.5 text-[13px] font-semibold text-accent-fg focus:bg-subtle focus:outline-none"
             >
               {LANGUAGE_OPTIONS.map((opt) => (
-                <option key={opt.code} value={opt.code} className="bg-[#111827]">
+                <option key={opt.code} value={opt.code} className="bg-elevated text-fg">
                   {opt.code}
                 </option>
               ))}
@@ -153,7 +149,7 @@ export function Header({
               onClick={onSwapLanguages}
               aria-label="Kaynak ve hedef dili değiştir"
               title="Dil yönünü değiştir (Swap)"
-              className="rounded p-1 text-slate-400 transition hover:bg-slate-800 hover:text-indigo-300"
+              className="rounded-xs p-1 text-fg-muted transition hover:bg-subtle-hover hover:text-accent-fg"
             >
               <ArrowLeftRight className="h-3.5 w-3.5" />
             </button>
@@ -164,10 +160,10 @@ export function Header({
               onChange={(e) =>
                 onTargetLangChange(e.target.value as LanguageCode)
               }
-              className="cursor-pointer rounded bg-transparent px-1.5 py-0.5 font-mono text-xs font-semibold text-emerald-300 focus:bg-slate-900 focus:outline-none"
+              className="cursor-pointer rounded-xs bg-transparent px-1.5 py-0.5 text-[13px] font-semibold text-success-fg focus:bg-subtle focus:outline-none"
             >
               {LANGUAGE_OPTIONS.map((opt) => (
-                <option key={opt.code} value={opt.code} className="bg-[#111827]">
+                <option key={opt.code} value={opt.code} className="bg-elevated text-fg">
                   {opt.code}
                 </option>
               ))}
@@ -179,12 +175,12 @@ export function Header({
             type="button"
             onClick={onGeminiButtonClick}
             aria-pressed={hasApiKey ? isAiEnabled : undefined}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-medium transition ${
+            className={`inline-flex items-center gap-1.5 rounded-control border px-3 py-2 text-[13px] font-medium transition ${
               hasApiKey && isAiEnabled
-                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/20'
+                ? 'border-success-border bg-success-soft text-success-fg hover:bg-success-soft-hover'
                 : hasApiKey && !isAiEnabled
-                  ? 'border-amber-500/35 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20'
-                  : 'border-slate-700/80 bg-slate-900 text-slate-300 hover:border-slate-600 hover:bg-slate-800'
+                  ? 'border-warning-border bg-warning-soft text-warning-fg hover:bg-warning-soft-hover'
+                  : 'border-line bg-surface text-fg-secondary hover:border-line-strong hover:bg-subtle'
             }`}
             title={
               !hasApiKey
@@ -197,7 +193,7 @@ export function Header({
             {hasApiKey && (
               <span
                 className={`h-2 w-2 rounded-full ${
-                  isAiEnabled ? 'bg-emerald-400' : 'bg-amber-400'
+                  isAiEnabled ? 'bg-success-icon' : 'bg-warning-icon'
                 }`}
               />
             )}
@@ -218,21 +214,21 @@ export function Header({
               onClick={() => setExportOpen((v) => !v)}
               aria-expanded={exportOpen}
               aria-haspopup="menu"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-900 px-2.5 py-2 text-xs font-medium text-slate-200 transition hover:border-slate-600 hover:bg-slate-800"
+              className="inline-flex items-center gap-1.5 rounded-control border border-line bg-surface px-3 py-2 text-[13px] font-medium text-fg-secondary transition hover:border-line-strong hover:bg-subtle"
             >
-              <Download className="h-3.5 w-3.5 text-emerald-400" />
+              <Download className="h-3.5 w-3.5 text-success-icon" />
               <span className="hidden sm:inline">Dışa Aktar</span>
-              <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+              <ChevronDown className="h-3.5 w-3.5 text-fg-muted" />
             </button>
 
             {exportOpen && (
               <div
                 role="menu"
-                className="absolute right-0 z-40 mt-2 w-72 overflow-hidden rounded-xl border border-slate-700/90 bg-[#111827] p-1.5 shadow-2xl"
+                className="absolute right-0 z-40 mt-2 w-72 overflow-hidden rounded-card border border-line bg-elevated p-1.5 shadow-popover"
               >
                 {importedFormat && (
                   <>
-                    <div className="px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-cyan-400">
+                    <div className="px-2.5 py-1.5 text-xs font-semibold uppercase tracking-wide text-cyan-fg">
                       Orijinal Dosya Biçimi
                     </div>
                     <button
@@ -242,19 +238,19 @@ export function Header({
                         onDownloadOriginalFormat();
                         setExportOpen(false);
                       }}
-                      className="flex w-full items-center gap-2.5 rounded-lg bg-cyan-500/10 px-2.5 py-2 text-left text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/20"
+                      className="flex w-full items-center gap-2.5 rounded-control bg-cyan-soft px-2.5 py-2 text-left text-[13px] font-semibold text-cyan-fg transition hover:bg-cyan-soft-hover"
                     >
-                      <FileCheck2 className="h-3.5 w-3.5 text-cyan-400" />
+                      <FileCheck2 className="h-3.5 w-3.5 text-cyan-icon" />
                       <span>
                         Orijinal Formatında Dışa Aktar (
                         {FORMAT_EXT_LABEL[importedFormat]})
                       </span>
                     </button>
-                    <div className="my-1.5 border-t border-slate-800" />
+                    <div className="my-1.5 border-t border-line-subtle" />
                   </>
                 )}
 
-                <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                <div className="px-2.5 py-1 text-xs font-semibold uppercase tracking-wide text-fg-subtle">
                   Hedef Çeviri
                 </div>
                 <button
@@ -262,12 +258,12 @@ export function Header({
                   role="menuitem"
                   disabled={!hasTargetText}
                   onClick={() => void handleCopy()}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs text-slate-200 transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="flex w-full items-center gap-2.5 rounded-control px-2.5 py-2 text-left text-[13px] text-fg-secondary transition hover:bg-subtle hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   {copied ? (
-                    <Check className="h-3.5 w-3.5 text-emerald-400" />
+                    <Check className="h-3.5 w-3.5 text-success-icon" />
                   ) : (
-                    <Copy className="h-3.5 w-3.5 text-indigo-400" />
+                    <Copy className="h-3.5 w-3.5 text-accent-icon" />
                   )}
                   <span>
                     {copied
@@ -283,14 +279,14 @@ export function Header({
                     onDownloadTxt();
                     setExportOpen(false);
                   }}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs text-slate-200 transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="flex w-full items-center gap-2.5 rounded-control px-2.5 py-2 text-left text-[13px] text-fg-secondary transition hover:bg-subtle hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  <FileText className="h-3.5 w-3.5 text-emerald-400" />
+                  <FileText className="h-3.5 w-3.5 text-success-icon" />
                   <span>Hedef Çeviriyi İndir (.txt)</span>
                 </button>
 
-                <div className="my-1.5 border-t border-slate-800" />
-                <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                <div className="my-1.5 border-t border-line-subtle" />
+                <div className="px-2.5 py-1 text-xs font-semibold uppercase tracking-wide text-fg-subtle">
                   QA Hata Raporu
                 </div>
                 <button
@@ -301,9 +297,9 @@ export function Header({
                     onDownloadMarkdown();
                     setExportOpen(false);
                   }}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs text-slate-200 transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="flex w-full items-center gap-2.5 rounded-control px-2.5 py-2 text-left text-[13px] text-fg-secondary transition hover:bg-subtle hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  <FileCode2 className="h-3.5 w-3.5 text-violet-400" />
+                  <FileCode2 className="h-3.5 w-3.5 text-ai-icon" />
                   <span>QA Raporunu İndir (.md)</span>
                 </button>
                 <button
@@ -314,9 +310,9 @@ export function Header({
                     onDownloadCsv();
                     setExportOpen(false);
                   }}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs text-slate-200 transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="flex w-full items-center gap-2.5 rounded-control px-2.5 py-2 text-left text-[13px] text-fg-secondary transition hover:bg-subtle hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  <FileSpreadsheet className="h-3.5 w-3.5 text-amber-400" />
+                  <FileSpreadsheet className="h-3.5 w-3.5 text-warning-icon" />
                   <span>QA Raporunu İndir (.csv)</span>
                 </button>
                 <button
@@ -327,9 +323,9 @@ export function Header({
                     onDownloadMqmHtml();
                     setExportOpen(false);
                   }}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs text-slate-200 transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="flex w-full items-center gap-2.5 rounded-control px-2.5 py-2 text-left text-[13px] text-fg-secondary transition hover:bg-subtle hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  <Award className="h-3.5 w-3.5 text-indigo-400" />
+                  <Award className="h-3.5 w-3.5 text-accent-icon" />
                   <span>MQM QA Sertifikası (.html / PDF)</span>
                 </button>
               </div>
@@ -341,7 +337,7 @@ export function Header({
             type="button"
             onClick={onRunQa}
             disabled={isChecking || !hasContent}
-            className="inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-indigo-500 to-violet-600 px-3.5 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:from-indigo-400 hover:to-violet-500 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-control bg-gradient-to-r from-accent-from to-accent-to px-4 py-2 text-[13px] font-semibold text-on-accent shadow-xs transition hover:from-accent-hover hover:to-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isChecking ? (
               <>

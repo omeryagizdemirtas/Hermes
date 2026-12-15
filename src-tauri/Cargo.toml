@@ -1,8 +1,8 @@
 [package]
 name = "lingoguard"
-version = "1.1.0"
-description = "LingoGuard — Çeviri Kalite Kontrol (CAT + Translation QA) Masaüstü Uygulaması"
-authors = ["LingoGuard"]
+version = "1.2.0"
+description = "Hermes — CAT & QA Studio Masaüstü Uygulaması"
+authors = ["Hermes"]
 license = "MIT"
 repository = ""
 edition = "2024"
