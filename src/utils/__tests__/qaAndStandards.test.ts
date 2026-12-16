@@ -283,18 +283,22 @@ describe('TMX, TBX, and MQM standards & __APP_VERSION__', () => {
     });
   });
 
-  it('renders MQM HTML report with __APP_VERSION__ and computes accurate MQM verdicts', () => {
+  it('renders MQM HTML report with __APP_VERSION__ and computes accurate ISO 5060 / MQM 2.0 verdicts', () => {
     const segments = [
       makeSegment(1, 'Hello world', 'Merhaba dünya'),
       makeSegment(2, 'Open file', ''),
     ];
     const issues = runDeterministicQa(segments, []);
-    const summary = calculateMqmScore(segments, issues);
+    // 1 critical issue = 25 APT; evaluated over 2000 EWC => NPT = 12.5, CQS = 100 - 12.5 * 0.75 = 90.63 (pass)
+    const summary = calculateMqmScore(segments, issues, {
+      evaluatedWordCount: 2000,
+    });
 
-    // 1 critical issue = 5 penalty over wordFloor 100 => score 95.0 (pass)
     expect(summary.criticalCount).toBe(1);
-    expect(summary.totalPenalty).toBe(5);
-    expect(summary.score).toBe(95);
+    expect(summary.apt).toBe(25);
+    expect(summary.npt).toBe(12.5);
+    expect(summary.cqs).toBe(90.63);
+    expect(summary.score).toBe(90.63);
     expect(summary.verdict).toBe('pass');
 
     const project: Project = {
@@ -313,6 +317,7 @@ describe('TMX, TBX, and MQM standards & __APP_VERSION__', () => {
     expect(html).toContain(`v${__APP_VERSION__}`);
     expect(html).toContain('fill="#111827"');
     expect(html).toContain('Demo Proje');
+    expect(html).toContain('ISO 5060 / MQM 2.0');
   });
 
   it('includes segment translator comment in Gemini pre-translate and QA prompts only when non-empty', () => {

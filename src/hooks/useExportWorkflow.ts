@@ -4,6 +4,7 @@ import {
   copyTargetToClipboard,
   downloadQaReportAsCsv,
   downloadQaReportAsMarkdown,
+  downloadQaReportAsXml,
   downloadTargetAsTxt,
 } from '../utils/exportUtils';
 import {
@@ -198,45 +199,86 @@ export function useExportWorkflow({
     }
   }, [activeProject, segments, qaIssues, showToast]);
 
-  const handleDownloadCsv = useCallback(async () => {
-    try {
-      const res = await downloadQaReportAsCsv(activeProject.name, qaIssues);
-      if (res.saved) {
-        showToast('QA raporu (.csv) kaydedildi.');
-      }
-    } catch (err) {
-      showToast(
-        err instanceof Error
-          ? err.message
-          : 'QA raporu (.csv) dışa aktarılamadı.',
-        'error'
-      );
-    }
-  }, [activeProject.name, qaIssues, showToast]);
-
-  const handleExportMqmHtml = useCallback(async () => {
-    try {
-      const res = await downloadMqmHtmlReport(
-        activeProject,
-        segments,
-        qaIssues,
-        sourceLang,
-        targetLang
-      );
-      if (res.saved) {
+  const handleDownloadCsv = useCallback(
+    async (customIssues?: QaIssue[]) => {
+      try {
+        const list =
+          customIssues ?? qaIssues.filter((i) => !i.ignored);
+        const res = await downloadQaReportAsCsv(
+          activeProject.name,
+          list,
+          segments
+        );
+        if (res.saved) {
+          showToast('QA raporu (.csv) kaydedildi.');
+        }
+      } catch (err) {
         showToast(
-          'MQM QA Sertifikası (.html) kaydedildi — açıp PDF olarak yazdırabilirsiniz.'
+          err instanceof Error
+            ? err.message
+            : 'QA raporu (.csv) dışa aktarılamadı.',
+          'error'
         );
       }
-    } catch (err) {
-      showToast(
-        err instanceof Error
-          ? err.message
-          : 'MQM QA Sertifikası dışa aktarılamadı.',
-        'error'
-      );
-    }
-  }, [activeProject, segments, qaIssues, sourceLang, targetLang, showToast]);
+    },
+    [activeProject.name, qaIssues, segments, showToast]
+  );
+
+  const handleDownloadXml = useCallback(
+    async (customIssues?: QaIssue[]) => {
+      try {
+        const list =
+          customIssues ?? qaIssues.filter((i) => !i.ignored);
+        const res = await downloadQaReportAsXml(
+          activeProject,
+          segments,
+          list,
+          sourceLang,
+          targetLang
+        );
+        if (res.saved) {
+          showToast('QA raporu (.xml) kaydedildi.');
+        }
+      } catch (err) {
+        showToast(
+          err instanceof Error
+            ? err.message
+            : 'QA raporu (.xml) dışa aktarılamadı.',
+          'error'
+        );
+      }
+    },
+    [activeProject, segments, qaIssues, sourceLang, targetLang, showToast]
+  );
+
+  const handleExportMqmHtml = useCallback(
+    async (customIssues?: QaIssue[]) => {
+      try {
+        const list =
+          customIssues ?? qaIssues.filter((i) => !i.ignored);
+        const res = await downloadMqmHtmlReport(
+          activeProject,
+          segments,
+          list,
+          sourceLang,
+          targetLang
+        );
+        if (res.saved) {
+          showToast(
+            'Filtrelenebilir MQM QA Sertifikası (.html) kaydedildi — açıp PDF olarak yazdırabilirsiniz.'
+          );
+        }
+      } catch (err) {
+        showToast(
+          err instanceof Error
+            ? err.message
+            : 'MQM QA Sertifikası dışa aktarılamadı.',
+          'error'
+        );
+      }
+    },
+    [activeProject, segments, qaIssues, sourceLang, targetLang, showToast]
+  );
 
   return {
     pendingEmptyExport,
@@ -247,6 +289,7 @@ export function useExportWorkflow({
     cancelEmptyExport,
     handleDownloadMarkdown,
     handleDownloadCsv,
+    handleDownloadXml,
     handleExportMqmHtml,
   };
 }

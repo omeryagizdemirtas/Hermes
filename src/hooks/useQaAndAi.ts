@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { runDeterministicQa } from '../engine/deterministicQa';
+import {
+  computeQaIssueFingerprint,
+  runDeterministicQa,
+} from '../engine/deterministicQa';
 import { preTranslateSegmentWithContext } from '../engine/geminiPreTranslate';
 import { runGeminiQa } from '../engine/geminiQa';
 import type {
@@ -7,7 +10,9 @@ import type {
   ApiKeyStatus,
   GlossaryTerm,
   LanguageCode,
+  PendingAiSuggestion,
   Project,
+  QaChecklistRule,
   QaEditorSettings,
   QaIssue,
   Segment,
@@ -83,6 +88,7 @@ export interface UseQaAndAiOptions {
   aiSettings: AiSettings;
   geminiKeyStatus: ApiKeyStatus;
   qaEditorSettings: QaEditorSettings;
+  globalChecklistRules: QaChecklistRule[];
   onSaveAiSettings: (next: AiSettings) => void;
   updateActiveProject: (updater: (proj: Project) => Project) => void;
   applyAiTranslatedTarget: (
@@ -111,6 +117,7 @@ export function useQaAndAi({
   aiSettings,
   geminiKeyStatus,
   qaEditorSettings,
+  globalChecklistRules,
   onSaveAiSettings,
   updateActiveProject,
   applyAiTranslatedTarget,
@@ -124,21 +131,62 @@ export function useQaAndAi({
   >({});
   const [isAiLoading, setIsAiLoading] = useState(false);
 
-  // Context-Aware AI Pre-Translate state
+  // Context-Aware AGT Pre-Translate & Ghost Suggestion state
   const [translatingSegmentId, setTranslatingSegmentId] = useState<
     string | null
   >(null);
+  const [pendingSuggestions, setPendingSuggestions] = useState<
+    Record<string, PendingAiSuggestion>
+  >({});
   const [batchProgress, setBatchProgress] = useState<{
     current: number;
     total: number;
   } | null>(null);
   const batchAbortRef = useRef<AbortController | null>(null);
 
-  const activeQa = qaByProject[activeProject.id] ?? EMPTY_QA_STATE;
+  const combinedChecklistRules = useMemo<QaChecklistRule[]>(
+    () => [
+      ...globalChecklistRules.map((r) => ({ ...r, scope: 'global' as const })),
+      ...(activeProject.qaChecklistRules ?? []).map((r) => ({
+        ...r,
+        scope: 'project' as const,
+      })),
+    ],
+    [globalChecklistRules, activeProject.qaChecklistRules]
+  );
+
+  const rawActiveQa = qaByProject[activeProject.id] ?? EMPTY_QA_STATE;
+  const ignoredFingerprints = activeProject.ignoredQaFingerprints ?? {};
+
+  // Hydrate reactive `ignored` flag & stable fingerprints across both deterministic & AI findings
+  const activeQa = useMemo<ProjectQaState>(() => {
+    if (rawActiveQa.issues.length === 0) return rawActiveQa;
+    return {
+      ...rawActiveQa,
+      issues: rawActiveQa.issues.map((issue) => {
+        const fp =
+          issue.fingerprint ??
+          computeQaIssueFingerprint(
+            issue.segmentId,
+            issue.category,
+            issue.title
+          );
+        const isIgnored = Boolean(ignoredFingerprints[fp]);
+        if (issue.fingerprint === fp && Boolean(issue.ignored) === isIgnored) {
+          return issue;
+        }
+        return { ...issue, fingerprint: fp, ignored: isIgnored };
+      }),
+    };
+  }, [rawActiveQa, ignoredFingerprints]);
+
   const openQaCount = useMemo(
-    () => activeQa.issues.filter((i) => !i.applied).length,
+    () => activeQa.issues.filter((i) => !i.applied && !i.ignored).length,
     [activeQa.issues]
   );
+
+  const effectiveToneProfile =
+    activeProject.toneProfile ?? aiSettings.toneProfile ?? 'default';
 
   const isActiveProviderReady =
     aiSettings.provider === 'local'
@@ -190,7 +238,11 @@ export function useQaAndAi({
           qaEditorSettings,
           sourceLang,
           targetLang,
-          activeProject.defaultMaxChars
+          {
+            defaultMaxChars: activeProject.defaultMaxChars,
+            checklistRules: combinedChecklistRules,
+            ignoredFingerprints: activeProject.ignoredQaFingerprints,
+          }
         );
         const indexById = new Map<string, number>();
         for (const s of nextSegments) {
@@ -221,6 +273,8 @@ export function useQaAndAi({
       sourceLang,
       targetLang,
       activeProject.defaultMaxChars,
+      activeProject.ignoredQaFingerprints,
+      combinedChecklistRules,
     ]
   );
 
@@ -267,7 +321,11 @@ export function useQaAndAi({
       qaEditorSettings,
       sourceLang,
       targetLang,
-      activeProject.defaultMaxChars
+      {
+        defaultMaxChars: activeProject.defaultMaxChars,
+        checklistRules: combinedChecklistRules,
+        ignoredFingerprints: activeProject.ignoredQaFingerprints,
+      }
     );
 
     setQaByProject((prev) => ({
@@ -327,6 +385,8 @@ export function useQaAndAi({
   }, [
     activeProject.id,
     activeProject.defaultMaxChars,
+    activeProject.ignoredQaFingerprints,
+    combinedChecklistRules,
     activeLocalOnly,
     segments,
     glossaryTerms,
@@ -371,20 +431,45 @@ export function useQaAndAi({
 
       setTranslatingSegmentId(segmentId);
       try {
-        const translated = await preTranslateSegmentWithContext({
+        const res = await preTranslateSegmentWithContext({
           segments,
           segmentIndexInList: idx,
           glossaryTerms,
           settings: aiSettings,
           sourceLang,
           targetLang,
+          toneProfile: effectiveToneProfile,
           localOnlyPolicy: activeLocalOnly,
         });
-        if (translated) {
-          applyAiTranslatedTarget(segmentId, translated, segments);
-          showToast(
-            `Segment #${segments[idx].index} AI ile ön çevrildi (inceleme bekliyor).`
-          );
+        if (res.translation) {
+          if (aiSettings.suggestionMode === 'ghost') {
+            setPendingSuggestions((prev) => ({
+              ...prev,
+              [segmentId]: {
+                segmentId,
+                translation: res.translation,
+                toneProfile: res.toneProfile,
+                tmMatchCount: res.tmMatchCount,
+                glossaryTermCount: res.glossaryTermCount,
+                createdAt: Date.now(),
+              },
+            }));
+            showToast(
+              `Segment #${segments[idx].index} için AGT önerisi hazır (Tab ile kabul edebilir veya yan panelden uygulayabilirsiniz).`,
+              'info'
+            );
+          } else {
+            applyAiTranslatedTarget(segmentId, res.translation, segments);
+            setPendingSuggestions((prev) => {
+              if (!prev[segmentId]) return prev;
+              const next = { ...prev };
+              delete next[segmentId];
+              return next;
+            });
+            showToast(
+              `Segment #${segments[idx].index} AGT ile ön çevrildi (Makine Taslağı — onay bekliyor).`
+            );
+          }
         }
       } catch (err) {
         showToast(
@@ -401,6 +486,7 @@ export function useQaAndAi({
       isCloudBlockedByNda,
       isActiveProviderReady,
       aiSettings,
+      effectiveToneProfile,
       activeLocalOnly,
       segments,
       glossaryTerms,
@@ -409,6 +495,39 @@ export function useQaAndAi({
       applyAiTranslatedTarget,
       showToast,
     ]
+  );
+
+  const handleAcceptPendingSuggestion = useEventCallback(
+    (segmentId: string) => {
+      const pending = pendingSuggestions[segmentId];
+      if (!pending) return;
+      const seg = segments.find((s) => s.id === segmentId);
+      if (!seg) return;
+      if (seg.locked) {
+        showToast(`Segment #${seg.index} kilitli — öneri uygulanmadı.`, 'info');
+        return;
+      }
+      applyAiTranslatedTarget(segmentId, pending.translation, segments);
+      setPendingSuggestions((prev) => {
+        const next = { ...prev };
+        delete next[segmentId];
+        return next;
+      });
+      showToast(
+        `AGT önerisi Segment #${seg.index} içine Makine Taslağı olarak eklendi.`
+      );
+    }
+  );
+
+  const handleDismissPendingSuggestion = useEventCallback(
+    (segmentId: string) => {
+      setPendingSuggestions((prev) => {
+        if (!prev[segmentId]) return prev;
+        const next = { ...prev };
+        delete next[segmentId];
+        return next;
+      });
+    }
   );
 
   // Stable per-row wrapper (avoids re-creating an inline arrow on every App render)
@@ -473,21 +592,22 @@ export function useQaAndAi({
         setTranslatingSegmentId(seg.id);
 
         try {
-          const translated = await preTranslateSegmentWithContext({
+          const res = await preTranslateSegmentWithContext({
             segments: workingSegments,
             segmentIndexInList: segIdx,
             glossaryTerms,
             settings: aiSettings,
             sourceLang,
             targetLang,
+            toneProfile: effectiveToneProfile,
             localOnlyPolicy: localOnlyAtStart,
             signal: controller.signal,
           });
 
-          if (translated) {
+          if (res.translation) {
             workingSegments = applyAiTranslatedTarget(
               seg.id,
-              translated,
+              res.translation,
               workingSegments
             );
             completed++;
@@ -557,6 +677,7 @@ export function useQaAndAi({
     isCloudBlockedByNda,
     isActiveProviderReady,
     aiSettings,
+    effectiveToneProfile,
     activeLocalOnly,
     segments,
     glossaryTerms,
@@ -599,7 +720,11 @@ export function useQaAndAi({
         qaEditorSettings,
         sourceLang,
         targetLang,
-        activeProject.defaultMaxChars
+        {
+          defaultMaxChars: activeProject.defaultMaxChars,
+          checklistRules: combinedChecklistRules,
+          ignoredFingerprints: activeProject.ignoredQaFingerprints,
+        }
       );
 
       updateActiveQa((state) => ({
@@ -652,6 +777,8 @@ export function useQaAndAi({
     },
     [
       activeProject.defaultMaxChars,
+      activeProject.ignoredQaFingerprints,
+      combinedChecklistRules,
       segments,
       glossaryTerms,
       qaEditorSettings,
@@ -669,9 +796,11 @@ export function useQaAndAi({
     openQaCount,
     isAiLoading,
     translatingSegmentId,
+    pendingSuggestions,
     batchProgress,
     isActiveProviderReady,
     isCloudBlockedByNda,
+    effectiveToneProfile,
     updateActiveQa,
     setProjectQa,
     clearProjectQa,
@@ -680,6 +809,8 @@ export function useQaAndAi({
     handleGeminiButtonClick,
     handleRunQa,
     handlePreTranslateSegmentStable,
+    handleAcceptPendingSuggestion,
+    handleDismissPendingSuggestion,
     handlePreTranslateEmptySegments,
     handleCancelBatchPreTranslate,
     handleSelectIssue,

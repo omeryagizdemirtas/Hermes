@@ -2,11 +2,14 @@ import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 
 import {
   AlertCircle,
   AlertTriangle,
+  Bot,
+  Check,
   CheckCircle2,
   Circle,
   CircleDashed,
   Clock,
   FileCode2,
+  Highlighter,
   Info,
   KeyRound,
   Loader2,
@@ -18,7 +21,9 @@ import {
   Sparkles,
   Trash2,
   Unlock,
+  X,
 } from 'lucide-react';
+import { resolveSegmentStatus } from '../../types/qa';
 import {
   computeAutoSuggestions,
   type ActiveToken,
@@ -38,6 +43,10 @@ import {
 import { AutoSuggestPopover } from '../AutoSuggestPopover';
 import { HighlightedSourceText } from '../HighlightedSourceText';
 import { InvisibleText } from '../InvisibleText';
+import {
+  ErrorSpanChipsStrip,
+  TargetErrorSpanSurface,
+} from './TargetErrorSpanSurface';
 import type { SegmentRowProps } from './types';
 
 /**
@@ -62,6 +71,13 @@ export const SegmentRow = memo(function SegmentRow({
   isHighlighted,
   isConfirmed,
   isAiDraft,
+  pendingSuggestion,
+  onAcceptPendingSuggestion,
+  onDismissPendingSuggestion,
+  annotationMode = false,
+  segmentErrorSpans,
+  onAddErrorSpan,
+  onDeleteErrorSpan,
   isTranslatingThis,
   isBatchRunning,
   hasSearchMatch,
@@ -269,6 +285,27 @@ export const SegmentRow = memo(function SegmentRow({
       }
     }
 
+    // Ghost AGT suggestion keyboard controls: Tab accepts (when target empty), Esc dismisses
+    if (pendingSuggestion && !isLocked && !isCtrlOrMeta && !e.altKey) {
+      if (
+        e.key === 'Tab' &&
+        !e.shiftKey &&
+        segment.target.trim().length === 0 &&
+        onAcceptPendingSuggestion
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        onAcceptPendingSuggestion(segment.id);
+        return;
+      }
+      if (e.key === 'Escape' && onDismissPendingSuggestion) {
+        e.preventDefault();
+        e.stopPropagation();
+        onDismissPendingSuggestion(segment.id);
+        return;
+      }
+    }
+
     onKeyDown(e, segment.id, visibleIdx);
   };
 
@@ -331,6 +368,12 @@ export const SegmentRow = memo(function SegmentRow({
       ? summarizeInvisibleChars(segment.target)
       : null;
 
+  const segmentStatus = resolveSegmentStatus(
+    segment,
+    isConfirmed ? { [segment.id]: true } : undefined,
+    isAiDraft ? { [segment.id]: true } : undefined
+  );
+  const isMachineDraft = segmentStatus === 'machine_draft';
   const showRowActions =
     isHighlighted || isTextareaFocused || commentOpen || isTranslatingThis;
 
@@ -430,13 +473,13 @@ export const SegmentRow = memo(function SegmentRow({
           </span>
 
           <div className="flex flex-wrap items-center justify-center gap-1">
-            {isAiDraft && !isConfirmed && (
+            {isMachineDraft && (
               <span
-                className="inline-flex items-center gap-0.5 rounded-xs border border-ai-border bg-ai-soft px-1 py-0.5 text-[11px] font-semibold text-ai-fg"
-                title="AI Ön Çeviri taslağı — insan incelemesi bekliyor"
+                className="inline-flex items-center gap-0.5 rounded-xs border border-dashed border-ai-border bg-ai-soft px-1 py-0.5 text-[11px] font-semibold text-ai-fg"
+                title="Makine Taslağı (machine_draft) — çevirmen onayı bekliyor"
               >
-                <Sparkles className="h-2.5 w-2.5" />
-                AI
+                <Bot className="h-3 w-3" aria-hidden="true" />
+                MT
               </span>
             )}
             {hasCritical && (
@@ -464,6 +507,15 @@ export const SegmentRow = memo(function SegmentRow({
               >
                 <Info className="h-3 w-3" />
                 {issueCounts?.suggestion}
+              </span>
+            )}
+            {segmentErrorSpans && segmentErrorSpans.length > 0 && (
+              <span
+                className="inline-flex items-center gap-0.5 rounded-xs border border-warning-border bg-warning-soft px-1 py-0.5 text-xs font-semibold tabular-nums text-warning-fg"
+                title={`${segmentErrorSpans.length} LQA Error Span işareti`}
+              >
+                <Highlighter className="h-3 w-3" />
+                {segmentErrorSpans.length}
               </span>
             )}
           </div>
@@ -504,8 +556,17 @@ export const SegmentRow = memo(function SegmentRow({
           </div>
         </div>
 
-        {/* Target Segment — Quiet passive surface, crisp cobalt border on focus */}
+        {/* Target Segment — Quiet passive surface, crisp cobalt border on focus (or Error Span LQA Surface) */}
         <div className="min-w-0">
+          {annotationMode && onAddErrorSpan && onDeleteErrorSpan ? (
+            <TargetErrorSpanSurface
+              segmentId={segment.id}
+              targetText={segment.target}
+              spans={segmentErrorSpans ?? []}
+              onAddErrorSpan={onAddErrorSpan}
+              onDeleteErrorSpan={onDeleteErrorSpan}
+            />
+          ) : (
           <div className="relative">
             {isLocked && (
               <span
@@ -630,6 +691,59 @@ export const SegmentRow = memo(function SegmentRow({
               />
             )}
           </div>
+          )}
+
+          {/* Compact saved Error Span chips shown below textarea during normal edit mode */}
+          {!annotationMode && segmentErrorSpans && segmentErrorSpans.length > 0 && (
+            <ErrorSpanChipsStrip
+              spans={segmentErrorSpans}
+              onDeleteErrorSpan={onDeleteErrorSpan}
+            />
+          )}
+
+          {/* Inline AGT Ghost Suggestion Card (reduces MT-speak priming; Tab accepts, Esc dismisses) */}
+          {pendingSuggestion && !isLocked && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="mt-1.5 rounded-control border border-dashed border-ai-border bg-ai-soft/50 px-2.5 py-2"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-ai-fg">
+                  <Bot className="h-3 w-3 text-ai-icon" aria-hidden="true" />
+                  AGT Hayalet Öneri
+                  <span className="font-normal text-fg-muted">
+                    ({pendingSuggestion.tmMatchCount} TM •{' '}
+                    {pendingSuggestion.glossaryTermCount} terim)
+                  </span>
+                </span>
+                <div className="flex items-center gap-1">
+                  {onAcceptPendingSuggestion && (
+                    <button
+                      type="button"
+                      onClick={() => onAcceptPendingSuggestion(segment.id)}
+                      className="inline-flex items-center gap-1 rounded-xs bg-accent px-2 py-0.5 text-[11px] font-semibold text-on-accent hover:bg-accent-hover"
+                    >
+                      <Check className="h-3 w-3" />
+                      Kabul Et{segment.target.trim().length === 0 ? ' (Tab)' : ''}
+                    </button>
+                  )}
+                  {onDismissPendingSuggestion && (
+                    <button
+                      type="button"
+                      onClick={() => onDismissPendingSuggestion(segment.id)}
+                      className="inline-flex items-center gap-0.5 rounded-xs border border-line bg-surface px-1.5 py-0.5 text-[11px] font-medium text-fg-muted hover:text-fg"
+                    >
+                      <X className="h-3 w-3" />
+                      Reddet
+                    </button>
+                  )}
+                </div>
+              </div>
+              <p className="mt-1 text-[13.5px] italic leading-relaxed text-fg-secondary">
+                {pendingSuggestion.translation}
+              </p>
+            </div>
+          )}
 
           {/* Live Tag-Stripped Character Counter, Progress Bar & Focused Invisible Anomaly Cues */}
           {(showCharFooter || targetInvisibleSummary?.hasAnomalies) && (
@@ -834,13 +948,20 @@ export const SegmentRow = memo(function SegmentRow({
             className={`inline-flex items-center justify-center gap-1 rounded-badge px-2 py-1 text-xs font-medium transition ${
               isConfirmed
                 ? 'text-success-fg hover:bg-success-soft'
-                : 'text-fg-muted hover:bg-subtle-hover hover:text-fg'
+                : isMachineDraft
+                  ? 'border border-dashed border-ai-border bg-ai-soft/70 text-ai-fg hover:bg-ai-soft'
+                  : 'text-fg-muted hover:bg-subtle-hover hover:text-fg'
             }`}
           >
             {isConfirmed ? (
               <>
                 <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-success-icon" />
                 <span>Onaylandı</span>
+              </>
+            ) : isMachineDraft ? (
+              <>
+                <Bot className="h-3.5 w-3.5 shrink-0 text-ai-icon" />
+                <span>MT Taslak</span>
               </>
             ) : isEmptyTarget ? (
               <>

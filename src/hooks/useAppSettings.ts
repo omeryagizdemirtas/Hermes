@@ -13,7 +13,10 @@ import {
   DEFAULT_QA_EDITOR_SETTINGS,
   type AiProvider,
   type AiSettings,
+  type AiSuggestionMode,
+  type AiToneProfile,
   type ApiKeyStatus,
+  type QaChecklistRule,
   type QaEditorSettings,
   type SettingsTab,
 } from '../types/qa';
@@ -41,7 +44,36 @@ const STORAGE_KEYS = {
   legacyAiEnabled: 'lingoguard_gemini_enabled',
   qaEditorSettings: 'lingoguard_qa_editor_settings',
   showInvisibles: 'hermes_show_invisibles_v1',
+  globalChecklist: 'hermes_qa_checklist_v1',
 };
+
+function normalizeToneProfile(raw: unknown): AiToneProfile {
+  return raw === 'formal' || raw === 'casual' || raw === 'technical'
+    ? raw
+    : 'default';
+}
+
+function normalizeSuggestionMode(raw: unknown): AiSuggestionMode {
+  return raw === 'ghost' ? 'ghost' : 'direct';
+}
+
+function loadInitialGlobalChecklist(): QaChecklistRule[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.globalChecklist);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (r): r is QaChecklistRule =>
+        Boolean(r) &&
+        typeof r.id === 'string' &&
+        typeof r.name === 'string' &&
+        typeof r.targetPattern === 'string'
+    );
+  } catch {
+    return [];
+  }
+}
 
 function loadInitialShowInvisibles(): boolean {
   try {
@@ -69,6 +101,8 @@ function loadInitialAiSettings(): AiSettings {
             : DEFAULT_LOCAL_LLM_BASE_URL,
         localModel:
           typeof parsed.localModel === 'string' ? parsed.localModel : '',
+        toneProfile: normalizeToneProfile(parsed.toneProfile),
+        suggestionMode: normalizeSuggestionMode(parsed.suggestionMode),
       };
     }
 
@@ -136,6 +170,9 @@ export function useAppSettings({ showToast }: UseAppSettingsOptions) {
   const [showInvisibles, setShowInvisibles] = useState<boolean>(
     loadInitialShowInvisibles
   );
+  const [globalChecklistRules, setGlobalChecklistRules] = useState<
+    QaChecklistRule[]
+  >(loadInitialGlobalChecklist);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('qa-editor');
 
   const shortcutBindings = useMemo(
@@ -200,6 +237,8 @@ export function useAppSettings({ showToast }: UseAppSettingsOptions) {
       geminiModel: next.geminiModel.trim() || DEFAULT_AI_SETTINGS.geminiModel,
       localBaseUrl: next.localBaseUrl.trim() || DEFAULT_LOCAL_LLM_BASE_URL,
       localModel: next.localModel.trim(),
+      toneProfile: normalizeToneProfile(next.toneProfile),
+      suggestionMode: normalizeSuggestionMode(next.suggestionMode),
     };
     setAiSettings(normalized);
     try {
@@ -208,6 +247,22 @@ export function useAppSettings({ showToast }: UseAppSettingsOptions) {
       // ignore storage errors
     }
   }, []);
+
+  const handleSaveGlobalChecklistRules = useCallback(
+    (rules: QaChecklistRule[]) => {
+      const normalized = rules.map((r) => ({ ...r, scope: 'global' as const }));
+      setGlobalChecklistRules(normalized);
+      try {
+        localStorage.setItem(
+          STORAGE_KEYS.globalChecklist,
+          JSON.stringify(normalized)
+        );
+      } catch {
+        // ignore storage errors
+      }
+    },
+    []
+  );
 
   const handleSaveApiKey = useCallback(
     async (provider: AiProvider, key: string): Promise<boolean> => {
@@ -331,6 +386,7 @@ export function useAppSettings({ showToast }: UseAppSettingsOptions) {
     localTokenStatus,
     qaEditorSettings,
     showInvisibles,
+    globalChecklistRules,
     shortcutConfig,
     shortcutBindings,
     shortcutConflicts,
@@ -341,6 +397,7 @@ export function useAppSettings({ showToast }: UseAppSettingsOptions) {
     handleSaveApiKey,
     handleDeleteApiKey,
     handleSaveQaEditorSettings,
+    handleSaveGlobalChecklistRules,
     handleToggleShowInvisibles,
     handleSelectShortcutProfile,
     handleUpdateShortcutOverride,

@@ -2,11 +2,14 @@ import {
   CATEGORY_LABELS,
   DEFAULT_QA_EDITOR_SETTINGS,
   type GlossaryTerm,
+  type IssueCategory,
   type LanguageCode,
+  type QaChecklistRule,
   type QaEditorSettings,
   type QaIssue,
   type Segment,
 } from '../types/qa';
+import { summarizeInvisibleChars } from '../utils/invisibleChars';
 import {
   computeSubtitleMetrics,
   countTextCharsWithoutTags,
@@ -18,6 +21,27 @@ import {
   findNormalizedWordMatches,
   normalizeForSearch,
 } from '../utils/textNorm';
+import { matchesGlossaryTermInText } from '../utils/turkishMorph';
+
+export interface DeterministicQaOptions {
+  defaultMaxChars?: number;
+  checklistRules?: QaChecklistRule[];
+  ignoredFingerprints?: Record<string, boolean>;
+}
+
+/**
+ * Generates a stable, deterministic fingerprint for a QA finding so
+ * "Ignore (False Positive)" persists reliably across re-runs even if
+ * sequential issue IDs shift.
+ */
+export function computeQaIssueFingerprint(
+  segmentId: string,
+  category: IssueCategory,
+  title: string
+): string {
+  const normTitle = normalizeForSearch(title, 'tr');
+  return `${segmentId}::${category}::${normTitle}`;
+}
 
 interface ExtractedDate {
   raw: string;
@@ -363,61 +387,259 @@ function replaceAtSpan(text: string, start: number, end: number, replacement: st
   return text.slice(0, start) + replacement + text.slice(end);
 }
 
-interface CompiledGlossaryRule {
-  term: GlossaryTerm;
-  normalizedSource: string | null;
-  sourceRe: RegExp | null;
-  targetStemRegexes: RegExp[];
+const URL_RE = /(?:https?:\/\/|www\.)[^\s<>'")\]]+/gi;
+const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
+
+const ORDINAL_OR_UNIT_RE =
+  /^\d+(?:st|nd|rd|th|px|em|rem|pt|ms|km|kg|mg|cm|mm|mb|gb|tb|kb|hz|khz|mhz|ghz|fps|cps|dpi|vw|vh|s|m|h|g|l|x)$/i;
+
+function stripInlineTagsToPlain(text: string): string {
+  const tags = extractTags(text);
+  if (tags.length === 0) return text;
+  let out = '';
+  let cursor = 0;
+  for (const t of tags) {
+    if (t.start > cursor) out += text.slice(cursor, t.start);
+    out += ' ';
+    cursor = t.end;
+  }
+  if (cursor < text.length) out += text.slice(cursor);
+  return out;
 }
 
-const SOFTENING_MAP: Record<string, string> = {
-  k: 'ğ',
-  p: 'b',
-  ç: 'c',
-  t: 'd',
-};
-
-function compileGlossaryRules(
-  glossaryTerms: GlossaryTerm[],
-  sourceLang?: LanguageCode,
-  targetLang?: LanguageCode
-): CompiledGlossaryRule[] {
-  const effectiveTargetLang = targetLang ?? 'TR';
-  return glossaryTerms.map((term) => {
-    const srcTrim = term.source.trim();
-    const effectiveSrcLang =
-      sourceLang ?? (containsTurkishSpecificChars(srcTrim) ? 'TR' : 'EN');
-    const normalizedSource = srcTrim
-      ? normalizeForSearch(srcTrim, effectiveSrcLang)
-      : null;
-    const sourceRe = normalizedSource
-      ? new RegExp(
-          `(?<![\\p{L}\\p{N}])${escapeRegex(normalizedSource)}(?![\\p{L}\\p{N}])`,
-          'u'
-        )
-      : null;
-
-    const normalizedTerm = normalizeForSearch(term.target, effectiveTargetLang);
-    const stems: string[] = [];
-    if (normalizedTerm) {
-      stems.push(normalizedTerm);
-      const lastChar = normalizedTerm.slice(-1);
-      if (normalizedTerm.length >= 4 && SOFTENING_MAP[lastChar]) {
-        stems.push(normalizedTerm.slice(0, -1) + SOFTENING_MAP[lastChar]);
-      }
+function maskSpansWithSpaces(
+  text: string,
+  spans: Array<[number, number]>
+): string {
+  if (spans.length === 0) return text;
+  const chars = text.split('');
+  for (const [start, end] of spans) {
+    for (let i = start; i < end && i < chars.length; i++) {
+      chars[i] = ' ';
     }
+  }
+  return chars.join('');
+}
 
-    const targetStemRegexes = stems.map(
-      (cand) => new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegex(cand)}`, 'u')
-    );
+function extractUrlsAndEmails(text: string): {
+  items: string[];
+  spans: Array<[number, number]>;
+} {
+  const items: string[] = [];
+  const spans: Array<[number, number]> = [];
+  const seenSpan = (start: number, end: number) =>
+    spans.some(([s, e]) => start < e && end > s);
 
-    return {
-      term,
-      normalizedSource,
-      sourceRe,
-      targetStemRegexes,
-    };
-  });
+  for (const m of text.matchAll(EMAIL_RE)) {
+    const start = m.index ?? 0;
+    const raw = m[0];
+    spans.push([start, start + raw.length]);
+    items.push(raw.toLowerCase());
+  }
+
+  for (const m of text.matchAll(URL_RE)) {
+    const start = m.index ?? 0;
+    const raw = m[0].replace(/[.,;:!?)]+$/, '');
+    if (!raw || seenSpan(start, start + raw.length)) continue;
+    spans.push([start, start + raw.length]);
+    items.push(raw.toLowerCase());
+  }
+
+  return { items, spans };
+}
+
+function extractAlphanumericCodes(text: string): string[] {
+  const tagMasked = maskTagsForNumberCheck(text);
+  const { spans } = extractUrlsAndEmails(tagMasked);
+  const cleaned = maskSpansWithSpaces(tagMasked, spans);
+
+  const re =
+    /(?<![\p{L}\p{N}])(?=[A-Za-z0-9_-]*[A-Za-z])(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*(?![\p{L}\p{N}])/gu;
+  const codes: string[] = [];
+  for (const m of cleaned.matchAll(re)) {
+    const token = m[0];
+    if (token.length < 3 || ORDINAL_OR_UNIT_RE.test(token)) continue;
+    codes.push(token);
+  }
+  return codes;
+}
+
+function findUnpairedBrackets(source: string, target: string): string[] {
+  const cleanSrc = stripInlineTagsToPlain(source);
+  const cleanTgt = stripInlineTagsToPlain(target);
+  const pairs: Array<[string, string, string]> = [
+    ['(', ')', '()'],
+    ['[', ']', '[]'],
+    ['{', '}', '{}'],
+  ];
+
+  const countChar = (s: string, ch: string) => {
+    let n = 0;
+    for (let i = 0; i < s.length; i++) if (s[i] === ch) n++;
+    return n;
+  };
+
+  const issues: string[] = [];
+  for (const [open, close, label] of pairs) {
+    const tgtDiff = countChar(cleanTgt, open) - countChar(cleanTgt, close);
+    if (tgtDiff === 0) continue;
+    const srcDiff = countChar(cleanSrc, open) - countChar(cleanSrc, close);
+    // Do not false-positive when source intentionally carries the exact same imbalance (e.g. "1) Item")
+    if (srcDiff === tgtDiff) continue;
+    issues.push(label);
+  }
+  return issues;
+}
+
+function findUnpairedQuotes(source: string, target: string): string[] {
+  const cleanSrc = stripInlineTagsToPlain(source);
+  const cleanTgt = stripInlineTagsToPlain(target);
+  const countChar = (s: string, ch: string) => {
+    let n = 0;
+    for (let i = 0; i < s.length; i++) if (s[i] === ch) n++;
+    return n;
+  };
+
+  const problems: string[] = [];
+
+  // Straight double quotes "
+  const tgtDouble = countChar(cleanTgt, '"');
+  const srcDouble = countChar(cleanSrc, '"');
+  if (tgtDouble % 2 !== 0 && srcDouble % 2 === 0) {
+    problems.push('""');
+  }
+
+  // Guillemets « »
+  const tgtGuilDiff = countChar(cleanTgt, '«') - countChar(cleanTgt, '»');
+  const srcGuilDiff = countChar(cleanSrc, '«') - countChar(cleanSrc, '»');
+  if (tgtGuilDiff !== 0 && tgtGuilDiff !== srcGuilDiff) {
+    problems.push('«»');
+  }
+
+  // Curly double quotes “ ”
+  const tgtCurlyDiff = countChar(cleanTgt, '“') - countChar(cleanTgt, '”');
+  const srcCurlyDiff = countChar(cleanSrc, '“') - countChar(cleanSrc, '”');
+  if (tgtCurlyDiff !== 0 && tgtCurlyDiff !== srcCurlyDiff) {
+    problems.push('“”');
+  }
+
+  // Standalone single quotes ' (ignoring mid-word/Turkish apostrophes like İstanbul'da, don't, 2026'da)
+  const countStandaloneSingle = (s: string) => {
+    let n = 0;
+    const re = /'/g;
+    for (const m of s.matchAll(re)) {
+      const idx = m.index ?? 0;
+      const prev = idx > 0 ? s[idx - 1] : '';
+      const next = idx + 1 < s.length ? s[idx + 1] : '';
+      const isMidWordApos =
+        /[\p{L}\p{N}]/u.test(prev) && /[\p{L}\p{N}]/u.test(next);
+      if (!isMidWordApos) n++;
+    }
+    return n;
+  };
+  const tgtSingle = countStandaloneSingle(cleanTgt);
+  const srcSingle = countStandaloneSingle(cleanSrc);
+  if (tgtSingle % 2 !== 0 && srcSingle % 2 === 0) {
+    problems.push("''");
+  }
+
+  return problems;
+}
+
+function findRepeatedWordInTarget(
+  target: string,
+  targetLang?: LanguageCode
+): { word: string; start: number; end: number; firstEnd: number } | null {
+  const tagMasked = maskTagsForNumberCheck(target);
+  const re = /(?<![\p{L}\p{N}])(\p{L}{2,})[ \t]+(\p{L}{2,})(?![\p{L}\p{N}])/gu;
+  const lang = targetLang ?? 'tr';
+
+  for (const m of tagMasked.matchAll(re)) {
+    const w1 = m[1];
+    const w2 = m[2];
+    if (normalizeForSearch(w1, lang) === normalizeForSearch(w2, lang)) {
+      const start = m.index ?? 0;
+      return {
+        word: w1,
+        start,
+        end: start + m[0].length,
+        firstEnd: start + w1.length,
+      };
+    }
+  }
+  return null;
+}
+
+function extractCamelCaseWords(text: string): string[] {
+  const tagMasked = maskTagsForNumberCheck(text);
+  const { spans } = extractUrlsAndEmails(tagMasked);
+  const cleaned = maskSpansWithSpaces(tagMasked, spans);
+  const re =
+    /(?<![\p{L}\p{N}])(?:[a-z]+[A-Z][a-zA-Z0-9]*|[A-Z][a-z]+[A-Z][a-zA-Z0-9]*)(?![\p{L}\p{N}])/gu;
+  const found = new Set<string>();
+  for (const m of cleaned.matchAll(re)) {
+    found.add(m[0]);
+  }
+  return Array.from(found);
+}
+
+function extractAllCapsWords(text: string): string[] {
+  const tagMasked = maskTagsForNumberCheck(text);
+  const { spans } = extractUrlsAndEmails(tagMasked);
+  const cleaned = maskSpansWithSpaces(tagMasked, spans);
+
+  // Skip if the entire source segment is written in ALL CAPS (e.g. headings)
+  const lettersOnly = cleaned.replace(/[^\p{L}]/gu, '');
+  if (
+    lettersOnly.length >= 4 &&
+    lettersOnly === lettersOnly.toLocaleUpperCase('tr-TR')
+  ) {
+    return [];
+  }
+
+  const re = /(?<![\p{L}\p{N}])\p{Lu}{2,}(?![\p{L}\p{N}])/gu;
+  const found = new Set<string>();
+  for (const m of cleaned.matchAll(re)) {
+    found.add(m[0]);
+  }
+  return Array.from(found);
+}
+
+function targetContainsTokenWithInflection(
+  target: string,
+  token: string,
+  caseSensitive: boolean
+): boolean {
+  const flags = caseSensitive ? 'u' : 'iu';
+  const escaped = escapeRegex(token);
+  const re = new RegExp(
+    `(?<![\\p{L}\\p{N}])${escaped}(?:['’]?[\\p{L}]*)?(?![\\p{L}\\p{N}])`,
+    flags
+  );
+  return re.test(target);
+}
+
+function matchesChecklistPattern(
+  text: string,
+  pattern: string,
+  isRegex: boolean,
+  caseSensitive: boolean
+): boolean {
+  if (!pattern) return false;
+  if (isRegex) {
+    try {
+      const re = new RegExp(pattern, caseSensitive ? 'u' : 'iu');
+      return re.test(text);
+    } catch {
+      return false;
+    }
+  }
+  if (caseSensitive) {
+    return text.includes(pattern);
+  }
+  return normalizeForSearch(text, 'tr').includes(
+    normalizeForSearch(pattern, 'tr')
+  );
 }
 
 function normalizeForInconsistency(text: string, lang?: string): string {
@@ -448,15 +670,37 @@ export function runDeterministicQa(
   qaSettings: QaEditorSettings = DEFAULT_QA_EDITOR_SETTINGS,
   sourceLang?: LanguageCode,
   targetLang?: LanguageCode,
-  defaultMaxChars?: number
+  defaultMaxCharsOrOptions?: number | DeterministicQaOptions
 ): QaIssue[] {
+  const opts: DeterministicQaOptions =
+    typeof defaultMaxCharsOrOptions === 'number'
+      ? { defaultMaxChars: defaultMaxCharsOrOptions }
+      : (defaultMaxCharsOrOptions ?? {});
+
+  const defaultMaxChars = opts.defaultMaxChars;
+  const activeChecklistRules = (opts.checklistRules ?? []).filter(
+    (r) => r.enabled && r.targetPattern.trim().length > 0
+  );
+  const ignoredFingerprints = opts.ignoredFingerprints ?? {};
+
   const issues: QaIssue[] = [];
   let issueCounter = 1;
 
-  const nextId = () => `det-${issueCounter++}`;
-  const compiledGlossary = qaSettings.checkGlossary
-    ? compileGlossaryRules(glossaryTerms, sourceLang, targetLang)
-    : [];
+  const pushIssue = (draft: Omit<QaIssue, 'id' | 'fingerprint' | 'ignored'>) => {
+    const fingerprint = computeQaIssueFingerprint(
+      draft.segmentId,
+      draft.category,
+      draft.title
+    );
+    issues.push({
+      ...draft,
+      id: `det-${issueCounter++}`,
+      fingerprint,
+      ...(ignoredFingerprints[fingerprint] ? { ignored: true } : {}),
+    });
+  };
+
+  const activeGlossary = qaSettings.checkGlossary ? glossaryTerms : [];
 
   for (const segment of segments) {
     const src = segment.source.trim();
@@ -464,8 +708,7 @@ export function runDeterministicQa(
 
     // 1. Missing Translation Check
     if (src.length > 0 && tgt.length === 0) {
-      issues.push({
-        id: nextId(),
+      pushIssue({
         segmentId: segment.id,
         segmentIndex: segment.index,
         engine: 'deterministic',
@@ -480,8 +723,7 @@ export function runDeterministicQa(
     }
 
     if (src.length === 0 && tgt.length > 0) {
-      issues.push({
-        id: nextId(),
+      pushIssue({
         segmentId: segment.id,
         segmentIndex: segment.index,
         engine: 'deterministic',
@@ -496,6 +738,29 @@ export function runDeterministicQa(
     }
 
     if (!src && !tgt) continue;
+
+    // 1b. Identical Source & Target Check (Xbench #3 — optional, default OFF)
+    if (qaSettings.checkIdenticalSourceTarget) {
+      const plainSrc = stripInlineTagsToPlain(src).trim();
+      const plainTgt = stripInlineTagsToPlain(tgt).trim();
+      if (
+        plainSrc.length >= 3 &&
+        /\p{L}{3,}/u.test(plainSrc) &&
+        plainSrc === plainTgt
+      ) {
+        pushIssue({
+          segmentId: segment.id,
+          segmentIndex: segment.index,
+          engine: 'deterministic',
+          category: 'identical_source_target',
+          categoryLabel: CATEGORY_LABELS.identical_source_target,
+          severity: 'warning',
+          title: 'Hedef metin kaynakla birebir aynı',
+          description:
+            'Çeviri metni kaynak metinle tamamen özdeş görünüyor; çevrilmeden kopyalanmış olabilir.',
+        });
+      }
+    }
 
     // 2. Date & Number Mismatch Check
     if (qaSettings.checkNumbersAndDates) {
@@ -546,8 +811,7 @@ export function runDeterministicQa(
         );
       }
 
-      issues.push({
-        id: nextId(),
+      pushIssue({
         segmentId: segment.id,
         segmentIndex: segment.index,
         engine: 'deterministic',
@@ -560,12 +824,15 @@ export function runDeterministicQa(
       });
     }
 
+    const srcUrlSpans = extractUrlsAndEmails(src).spans;
+    const tgtUrlSpans = extractUrlsAndEmails(tgt).spans;
+
     const srcNumbers = extractNumbers(
-      maskTagsForNumberCheck(src),
+      maskSpansWithSpaces(maskTagsForNumberCheck(src), srcUrlSpans),
       srcDates.map((d) => [d.start, d.end])
     );
     const tgtNumbers = extractNumbers(
-      maskTagsForNumberCheck(tgt),
+      maskSpansWithSpaces(maskTagsForNumberCheck(tgt), tgtUrlSpans),
       tgtDates.map((d) => [d.start, d.end])
     );
 
@@ -613,8 +880,7 @@ export function runDeterministicQa(
         );
       }
 
-      issues.push({
-        id: nextId(),
+      pushIssue({
         segmentId: segment.id,
         segmentIndex: segment.index,
         engine: 'deterministic',
@@ -636,8 +902,7 @@ export function runDeterministicQa(
       const maxRatio = qaSettings.maxLengthRatioPct / 100;
 
       if (ratio < minRatio) {
-        issues.push({
-          id: nextId(),
+        pushIssue({
           segmentId: segment.id,
           segmentIndex: segment.index,
           engine: 'deterministic',
@@ -648,8 +913,7 @@ export function runDeterministicQa(
           description: `Hedef metin, kaynak metnin yalnızca %${pct}'i uzunluğunda (${tgt.length} / ${src.length} karakter; alt sınır: %${qaSettings.minLengthRatioPct}). Atlanmış bilgi veya eksik çeviri olabilir.`,
         });
       } else if (ratio > maxRatio) {
-        issues.push({
-          id: nextId(),
+        pushIssue({
           segmentId: segment.id,
           segmentIndex: segment.index,
           engine: 'deterministic',
@@ -662,28 +926,30 @@ export function runDeterministicQa(
       }
     }
 
-    // 4. Glossary Violation & Forbidden Term Checks
-    if (qaSettings.checkGlossary && compiledGlossary.length > 0) {
+    // 4. Glossary Violation & Forbidden Term Checks (Turkish morphology + softening tolerant)
+    if (qaSettings.checkGlossary && activeGlossary.length > 0) {
       const effectiveSrcLang =
         sourceLang ?? (containsTurkishSpecificChars(src) ? 'TR' : 'EN');
       const effectiveTgtLang = targetLang ?? 'TR';
-      const normalizedSrcLower = normalizeForSearch(src, effectiveSrcLang);
-      const normalizedTgtLower = normalizeForSearch(tgt, effectiveTgtLang);
-      for (const rule of compiledGlossary) {
-        const { term, normalizedSource, sourceRe, targetStemRegexes } = rule;
-        if (targetStemRegexes.length === 0) continue;
 
-        const hasTarget = targetStemRegexes.some((re) =>
-          re.test(normalizedTgtLower)
+      for (const term of activeGlossary) {
+        const srcTrim = term.source.trim();
+        const tgtTrim = term.target.trim();
+        if (!tgtTrim) continue;
+
+        const hasTarget = matchesGlossaryTermInText(
+          tgt,
+          tgtTrim,
+          effectiveTgtLang
         );
 
         // 4a. Forbidden Term Check (Critical!)
         if (term.forbidden) {
-          const sourceApplies = !sourceRe || sourceRe.test(normalizedSrcLower);
+          const sourceApplies =
+            !srcTrim || matchesGlossaryTermInText(src, srcTrim, effectiveSrcLang);
           if (sourceApplies && hasTarget) {
             const noteSuffix = term.note ? ` Not: ${term.note}` : '';
-            issues.push({
-              id: nextId(),
+            pushIssue({
               segmentId: segment.id,
               segmentIndex: segment.index,
               engine: 'deterministic',
@@ -698,12 +964,17 @@ export function runDeterministicQa(
         }
 
         // 4b. Approved Term Compliance Check
-        if (sourceRe && sourceRe.test(normalizedSrcLower) && !hasTarget) {
+        if (
+          srcTrim &&
+          matchesGlossaryTermInText(src, srcTrim, effectiveSrcLang) &&
+          !hasTarget
+        ) {
           let suggestedFix: string | undefined;
-          if (normalizedSource) {
+          const normSrcTerm = normalizeForSearch(srcTrim, effectiveSrcLang);
+          if (normSrcTerm) {
             const targetMatches = findNormalizedWordMatches(
               segment.target,
-              [normalizedSource],
+              [normSrcTerm],
               effectiveSrcLang
             );
             if (targetMatches.length > 0) {
@@ -717,8 +988,7 @@ export function runDeterministicQa(
           }
 
           const noteSuffix = term.note ? ` (${term.note})` : '';
-          issues.push({
-            id: nextId(),
+          pushIssue({
             segmentId: segment.id,
             segmentIndex: segment.index,
             engine: 'deterministic',
@@ -768,8 +1038,7 @@ export function runDeterministicQa(
           );
         }
 
-        issues.push({
-          id: nextId(),
+        pushIssue({
           segmentId: segment.id,
           segmentIndex: segment.index,
           engine: 'deterministic',
@@ -806,8 +1075,7 @@ export function runDeterministicQa(
             `en uzun satır ${subMetrics.maxLineLength} karakter (limit: ${qaSettings.maxSubtitleLineLength} karakter)`
           );
         }
-        issues.push({
-          id: nextId(),
+        pushIssue({
           segmentId: segment.id,
           segmentIndex: segment.index,
           engine: 'deterministic',
@@ -830,8 +1098,7 @@ export function runDeterministicQa(
       const cleanLen = countTextCharsWithoutTags(segment.target);
       if (cleanLen > effectiveMaxChars) {
         const overflow = cleanLen - effectiveMaxChars;
-        issues.push({
-          id: nextId(),
+        pushIssue({
           segmentId: segment.id,
           segmentIndex: segment.index,
           engine: 'deterministic',
@@ -841,6 +1108,259 @@ export function runDeterministicQa(
           title: `Karakter limiti aşıldı (${cleanLen}/${effectiveMaxChars}, +${overflow})`,
           description: `Hedef metin satır içi etiketler hariç ${cleanLen} karakter; tanımlı ${effectiveMaxChars} karakter limitini ${overflow} karakter aşıyor.`,
         });
+      }
+    }
+
+    // 4e. URL & Email Mismatch Check (Xbench #6)
+    if (qaSettings.checkUrlsAndEmails) {
+      const srcItems = extractUrlsAndEmails(src).items;
+      const tgtItems = extractUrlsAndEmails(tgt).items;
+      if (srcItems.length > 0 || tgtItems.length > 0) {
+        const tgtPool = [...tgtItems];
+        const missingUrls: string[] = [];
+        for (const item of srcItems) {
+          const foundIdx = tgtPool.indexOf(item);
+          if (foundIdx !== -1) tgtPool.splice(foundIdx, 1);
+          else missingUrls.push(item);
+        }
+        const extraUrls = tgtPool;
+        if (missingUrls.length > 0 || extraUrls.length > 0) {
+          const detailParts: string[] = [];
+          if (missingUrls.length > 0) {
+            detailParts.push(
+              `Kaynakta olup hedefte eksik/değişmiş: ${missingUrls.join(', ')}`
+            );
+          }
+          if (extraUrls.length > 0) {
+            detailParts.push(`Hedefte farklı/ek: ${extraUrls.join(', ')}`);
+          }
+          pushIssue({
+            segmentId: segment.id,
+            segmentIndex: segment.index,
+            engine: 'deterministic',
+            category: 'url_email_mismatch',
+            categoryLabel: CATEGORY_LABELS.url_email_mismatch,
+            severity: 'critical',
+            title:
+              missingUrls.length > 0
+                ? `URL / E-posta uyuşmazlığı: ${missingUrls[0]}`
+                : 'URL / E-posta uyuşmazlığı tespit edildi',
+            description: `${detailParts.join('. ')}.`,
+          });
+        }
+      }
+    }
+
+    // 4f. Alphanumeric Code Mismatch Check (Xbench #7 — e.g. ERR-404, SKU92A)
+    if (qaSettings.checkAlphanumericCodes) {
+      const srcCodes = extractAlphanumericCodes(src);
+      const tgtCodesLower = new Set(
+        extractAlphanumericCodes(tgt).map((c) => c.toLowerCase())
+      );
+      const missingCodes = srcCodes.filter(
+        (code) => !tgtCodesLower.has(code.toLowerCase())
+      );
+      if (missingCodes.length > 0) {
+        const uniqueMissing = Array.from(new Set(missingCodes));
+        pushIssue({
+          segmentId: segment.id,
+          segmentIndex: segment.index,
+          engine: 'deterministic',
+          category: 'alphanumeric_mismatch',
+          categoryLabel: CATEGORY_LABELS.alphanumeric_mismatch,
+          severity: 'warning',
+          title: `Alfasayısal kod uyuşmazlığı: ${uniqueMissing.join(', ')}`,
+          description: `Kaynak metindeki teknik/ürün kodu (${uniqueMissing.join(', ')}) hedef metinde eksik veya değiştirilmiş görünüyor.`,
+        });
+      }
+    }
+
+    // 4g. Unpaired Brackets Check (Xbench #8 — (), [], {})
+    if (qaSettings.checkUnpairedBrackets) {
+      const unpairedBrackets = findUnpairedBrackets(segment.source, segment.target);
+      if (unpairedBrackets.length > 0) {
+        pushIssue({
+          segmentId: segment.id,
+          segmentIndex: segment.index,
+          engine: 'deterministic',
+          category: 'unpaired_brackets',
+          categoryLabel: CATEGORY_LABELS.unpaired_brackets,
+          severity: 'warning',
+          title: `Eşleşmemiş parantez: ${unpairedBrackets.join(' ')}`,
+          description: `Hedef metinde açma/kapama sayısı uyuşmayan parantez tespit edildi (${unpairedBrackets.join(', ')}).`,
+        });
+      }
+    }
+
+    // 4h. Unpaired Quotes Check (Xbench #9 — "", '', «», “”)
+    if (qaSettings.checkUnpairedQuotes) {
+      const unpairedQuotes = findUnpairedQuotes(segment.source, segment.target);
+      if (unpairedQuotes.length > 0) {
+        pushIssue({
+          segmentId: segment.id,
+          segmentIndex: segment.index,
+          engine: 'deterministic',
+          category: 'unpaired_quotes',
+          categoryLabel: CATEGORY_LABELS.unpaired_quotes,
+          severity: 'warning',
+          title: `Eşleşmemiş tırnak işareti: ${unpairedQuotes.join(' ')}`,
+          description: `Hedef metinde kapatılmamış veya eşleşmemiş tırnak işareti tespit edildi (${unpairedQuotes.join(', ')}).`,
+        });
+      }
+    }
+
+    // 4i. Repeated Consecutive Words Check (Xbench #10 — e.g. "ve ve", "bir bir")
+    if (qaSettings.checkRepeatedWords) {
+      const repeated = findRepeatedWordInTarget(segment.target, targetLang);
+      if (repeated) {
+        const fixed =
+          segment.target.slice(0, repeated.firstEnd) +
+          segment.target.slice(repeated.end);
+        pushIssue({
+          segmentId: segment.id,
+          segmentIndex: segment.index,
+          engine: 'deterministic',
+          category: 'repeated_words',
+          categoryLabel: CATEGORY_LABELS.repeated_words,
+          severity: 'warning',
+          title: `Ardışık tekrarlanan kelime: "${repeated.word} ${repeated.word}"`,
+          description: `Hedef metinde "${repeated.word}" kelimesi art arda iki kez yazılmış.`,
+          suggestedFix: fixed,
+          applyButtonLabel: 'Tekrarı kaldır',
+        });
+      }
+    }
+
+    // 4j. Double Spaces, Stray Leading/Trailing Spaces & Hidden Unicode (Xbench #11)
+    if (qaSettings.checkWhitespaceAndUnicode) {
+      const summary = summarizeInvisibleChars(segment.target);
+      const srcLeading = /^[ \t]+/.test(segment.source);
+      const tgtLeading = /^[ \t]+/.test(segment.target);
+      const srcTrailing = /[ \t]+$/.test(segment.source);
+      const tgtTrailing = /[ \t]+$/.test(segment.target);
+      const strayEdgeSpace =
+        (tgtLeading && !srcLeading) || (tgtTrailing && !srcTrailing);
+
+      if (
+        summary.doubleSpaces > 0 ||
+        summary.zeroWidthCount > 0 ||
+        strayEdgeSpace
+      ) {
+        const reasons: string[] = [];
+        if (summary.doubleSpaces > 0) {
+          reasons.push(`${summary.doubleSpaces}× çift boşluk`);
+        }
+        if (strayEdgeSpace) {
+          reasons.push('baş/son fazla boşluk');
+        }
+        if (summary.zeroWidthCount > 0) {
+          reasons.push(`${summary.zeroWidthCount}× gizli Unicode karakter`);
+        }
+
+        let cleanedTarget = segment.target
+          .replace(/[\u200B\u200C\u200D\u2060\uFEFF\u00AD\u200E\u200F]/g, '')
+          .replace(/ {2,}/g, ' ');
+        if (tgtLeading && !srcLeading) {
+          cleanedTarget = cleanedTarget.replace(/^[ \t]+/, '');
+        }
+        if (tgtTrailing && !srcTrailing) {
+          cleanedTarget = cleanedTarget.replace(/[ \t]+$/, '');
+        }
+
+        pushIssue({
+          segmentId: segment.id,
+          segmentIndex: segment.index,
+          engine: 'deterministic',
+          category: 'whitespace_unicode',
+          categoryLabel: CATEGORY_LABELS.whitespace_unicode,
+          severity: 'suggestion',
+          title: `Boşluk / gizli karakter: ${reasons.join(', ')}`,
+          description: `Hedef metinde biçimlendirme gürültüsü tespit edildi (${reasons.join(', ')}).`,
+          suggestedFix: cleanedTarget,
+          applyButtonLabel: 'Boşlukları temizle',
+        });
+      }
+    }
+
+    // 4k. Unmatched CamelCase Words (Xbench #14 — optional, default OFF)
+    if (qaSettings.checkCamelCase) {
+      const srcCamel = extractCamelCaseWords(src);
+      const missingCamel = srcCamel.filter(
+        (word) => !targetContainsTokenWithInflection(tgt, word, true)
+      );
+      if (missingCamel.length > 0) {
+        pushIssue({
+          segmentId: segment.id,
+          segmentIndex: segment.index,
+          engine: 'deterministic',
+          category: 'unmatched_camelcase',
+          categoryLabel: CATEGORY_LABELS.unmatched_camelcase,
+          severity: 'suggestion',
+          title: `Karşılıksız CamelCase: ${missingCamel.join(', ')}`,
+          description: `Kaynak metindeki CamelCase ürün/teknik adı (${missingCamel.join(', ')}) hedef metinde aynı yazımla bulunamadı.`,
+        });
+      }
+    }
+
+    // 4l. Unmatched ALL-CAPS Acronyms (Xbench #15 — optional, default OFF)
+    if (qaSettings.checkAllCaps) {
+      const srcCaps = extractAllCapsWords(src);
+      const missingCaps = srcCaps.filter(
+        (word) => !targetContainsTokenWithInflection(tgt, word, true)
+      );
+      if (missingCaps.length > 0) {
+        pushIssue({
+          segmentId: segment.id,
+          segmentIndex: segment.index,
+          engine: 'deterministic',
+          category: 'unmatched_allcaps',
+          categoryLabel: CATEGORY_LABELS.unmatched_allcaps,
+          severity: 'suggestion',
+          title: `Karşılıksız büyük harfli kısaltma: ${missingCaps.join(', ')}`,
+          description: `Kaynak metindeki TÜMÜ BÜYÜK HARF kısaltma/kod (${missingCaps.join(', ')}) hedef metinde bulunamadı.`,
+        });
+      }
+    }
+
+    // 4m. Personal & Project Custom Checklist Rules (Xbench #17)
+    if (qaSettings.checkChecklist && activeChecklistRules.length > 0) {
+      for (const rule of activeChecklistRules) {
+        const cs = Boolean(rule.caseSensitive);
+        const srcCond = rule.sourcePattern?.trim() ?? '';
+        if (
+          srcCond &&
+          !matchesChecklistPattern(segment.source, srcCond, rule.isRegex, cs)
+        ) {
+          continue;
+        }
+        const tgtMatched = matchesChecklistPattern(
+          segment.target,
+          rule.targetPattern,
+          rule.isRegex,
+          cs
+        );
+        const violated =
+          rule.mode === 'must_match' ? !tgtMatched : tgtMatched;
+        if (violated) {
+          const scopeLabel = rule.scope === 'project' ? 'Proje' : 'Genel';
+          pushIssue({
+            segmentId: segment.id,
+            segmentIndex: segment.index,
+            engine: 'deterministic',
+            category: 'checklist_violation',
+            categoryLabel: CATEGORY_LABELS.checklist_violation,
+            severity: rule.severity,
+            title: `Kontrol listesi (${scopeLabel}): ${rule.name}`,
+            description:
+              rule.mode === 'must_match'
+                ? `Hedef metin beklenen "${rule.targetPattern}" ${
+                    rule.isRegex ? '(Regex)' : 'ifadesi'
+                  } ile eşleşmiyor.`
+                : `Hedef metinde yasaklı/istenmeyen "${rule.targetPattern}" ${
+                    rule.isRegex ? '(Regex)' : 'ifadesi'
+                  } tespit edildi.`,
+          });
+        }
       }
     }
   }
@@ -894,8 +1414,7 @@ export function runDeterministicQa(
 
       if (conflictingPeers.length === 0) continue;
 
-      issues.push({
-        id: nextId(),
+      pushIssue({
         segmentId: seg.id,
         segmentIndex: seg.index,
         engine: 'deterministic',
@@ -950,8 +1469,7 @@ export function runDeterministicQa(
 
       if (conflictingPeers.length === 0) continue;
 
-      issues.push({
-        id: nextId(),
+      pushIssue({
         segmentId: seg.id,
         segmentIndex: seg.index,
         engine: 'deterministic',
