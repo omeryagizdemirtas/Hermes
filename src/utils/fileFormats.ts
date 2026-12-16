@@ -19,11 +19,29 @@ import {
   setDocxBinaryBuffer,
 } from './projectStorage';
 import { splitLineIntoSentences } from './segmenter';
+import {
+  exportMqXliffProject,
+  exportSdlXliffProject,
+  importMqXliffFile,
+  importSdlXliffFile,
+} from './formats/agencyXliff';
+import {
+  exportMarkdownProject,
+  importMarkdownFile,
+} from './formats/markdownFormat';
+import { exportPoProject, importPoFile } from './formats/poFormat';
+import {
+  exportXlsxProject,
+  importXlsxFile,
+  type XlsxImportOptions,
+} from './formats/xlsxFormat';
+import { exportYamlProject, importYamlFile } from './formats/yamlFormat';
 
 export interface ImportedProjectPayload {
   projectName: string;
   importedFile: ImportedFileInfo;
   segments: Segment[];
+  confirmedSegmentIds?: Record<string, boolean>;
   sourceText: string;
   targetText: string;
 }
@@ -102,11 +120,17 @@ function buildTranslatedFileName(originalName: string, ext: string): string {
 
 export function detectFileFormat(fileName: string): ImportedFileFormat | null {
   const lower = fileName.trim().toLowerCase();
+  if (lower.endsWith('.sdlxliff')) return 'sdlxliff';
+  if (lower.endsWith('.mqxliff')) return 'mqxliff';
   if (lower.endsWith('.docx')) return 'docx';
+  if (lower.endsWith('.xlsx')) return 'xlsx';
   if (lower.endsWith('.txt')) return 'txt';
   if (lower.endsWith('.srt')) return 'srt';
   if (lower.endsWith('.json')) return 'json';
   if (lower.endsWith('.xliff') || lower.endsWith('.xlf')) return 'xliff';
+  if (lower.endsWith('.po') || lower.endsWith('.pot')) return 'po';
+  if (lower.endsWith('.yaml') || lower.endsWith('.yml')) return 'yaml';
+  if (lower.endsWith('.md') || lower.endsWith('.markdown')) return 'md';
   return null;
 }
 
@@ -444,7 +468,10 @@ function placeDocxInsertionAnchor(doc: Document, pEl: Element): Comment {
   return anchor;
 }
 
-async function importDocxFile(file: File): Promise<ImportedProjectPayload> {
+async function importDocxFile(
+  file: File,
+  sourceLang = 'auto'
+): Promise<ImportedProjectPayload> {
   const buffer = await file.arrayBuffer();
   let zip: JSZip;
   try {
@@ -550,18 +577,29 @@ async function importDocxFile(file: File): Promise<ImportedProjectPayload> {
     const trimmed = sourceStr.trim();
     if (!trimmed) return;
 
-    segments.push({
-      id: `seg-${segIndex}`,
-      index: segIndex,
-      lineGroup: segIndex - 1,
-      source: trimmed,
-      target: '',
-      meta: {
-        paragraphIndex: pIdx,
-        docxTags: Object.keys(docxTags).length > 0 ? docxTags : undefined,
-      },
+    const hasInlineDocxTags = Object.keys(docxTags).length > 0;
+    const sentences = hasInlineDocxTags
+      ? [trimmed]
+      : splitLineIntoSentences(trimmed, sourceLang);
+    const parts = sentences.length > 0 ? sentences : [trimmed];
+    const groupId = parts.length > 1 ? `docx-p-${pIdx}` : undefined;
+
+    parts.forEach((sentence, sIdx) => {
+      segments.push({
+        id: `seg-${segIndex}`,
+        index: segIndex,
+        lineGroup: segIndex - 1,
+        source: sentence,
+        target: '',
+        meta: {
+          paragraphIndex: pIdx,
+          ...(groupId ? { exportGroupId: groupId } : {}),
+          ...(sIdx > 0 ? { joinWithPrev: ' ' as const } : {}),
+          docxTags: hasInlineDocxTags ? docxTags : undefined,
+        },
+      });
+      segIndex++;
     });
-    segIndex++;
   });
 
   if (segments.length === 0) {
@@ -1691,7 +1729,8 @@ export interface ParsedTxtResult {
 
 export function parseTxtContent(
   raw: string,
-  mode: TxtSegmentationMode = 'paragraph'
+  mode: TxtSegmentationMode = 'paragraph',
+  sourceLang = 'auto'
 ): ParsedTxtResult {
   const withoutBom = raw.replace(/^\uFEFF/, '');
   assertNonBinaryText(withoutBom, '.txt');
@@ -1734,7 +1773,7 @@ export function parseTxtContent(
     const groupId = `txt-p-${paragraphIdx}`;
 
     if (mode === 'sentence') {
-      const sentenceParts = splitLineIntoSentences(trimmed);
+      const sentenceParts = splitLineIntoSentences(trimmed, sourceLang);
       const parts = sentenceParts.length > 0 ? sentenceParts : [trimmed];
       parts.forEach((sentence, sIdx) => {
         segments.push({
@@ -1816,10 +1855,11 @@ export function buildTxtExportContent(
 
 async function importTxtFile(
   file: File,
-  mode: TxtSegmentationMode = 'paragraph'
+  mode: TxtSegmentationMode = 'paragraph',
+  sourceLang = 'auto'
 ): Promise<ImportedProjectPayload> {
   const raw = await file.text();
-  const parsed = parseTxtContent(raw, mode);
+  const parsed = parseTxtContent(raw, mode, sourceLang);
 
   return {
     projectName: file.name,
@@ -1861,6 +1901,8 @@ async function exportTxtProject(
 
 export interface ImportTranslationOptions {
   txtMode?: TxtSegmentationMode;
+  sourceLang?: string;
+  xlsxOptions?: XlsxImportOptions;
 }
 
 export async function importTranslationFile(
@@ -1874,7 +1916,7 @@ export async function importTranslationFile(
   const format = detectFileFormat(file.name);
   if (!format) {
     throw new Error(
-      `Desteklenmeyen dosya biçimi: "${file.name}". Desteklenen formatlar: .docx, .txt, .srt, .json, .xliff / .xlf`
+      `Desteklenmeyen dosya biçimi: "${file.name}". Desteklenen formatlar: .docx, .xlsx, .txt, .md, .srt, .json, .yaml/.yml, .po/.pot, .xliff/.xlf, .sdlxliff, .mqxliff`
     );
   }
 
@@ -1884,17 +1926,31 @@ export async function importTranslationFile(
     );
   }
 
+  const srcLang = options?.sourceLang ?? 'auto';
+
   switch (format) {
     case 'docx':
-      return importDocxFile(file);
+      return importDocxFile(file, srcLang);
     case 'txt':
-      return importTxtFile(file, options?.txtMode ?? 'paragraph');
+      return importTxtFile(file, options?.txtMode ?? 'paragraph', srcLang);
     case 'srt':
       return importSrtFile(file);
     case 'json':
       return importJsonFile(file);
     case 'xliff':
       return importXliffFile(file);
+    case 'sdlxliff':
+      return importSdlXliffFile(file);
+    case 'mqxliff':
+      return importMqXliffFile(file);
+    case 'po':
+      return importPoFile(file);
+    case 'yaml':
+      return importYamlFile(file);
+    case 'md':
+      return importMarkdownFile(file, srcLang);
+    case 'xlsx':
+      return importXlsxFile(file, options?.xlsxOptions);
   }
 }
 
@@ -1919,5 +1975,17 @@ export async function exportOriginalFormat(
       return exportJsonProject(project, segments, options);
     case 'xliff':
       return exportXliffProject(project, segments, options);
+    case 'sdlxliff':
+      return exportSdlXliffProject(project, segments, options);
+    case 'mqxliff':
+      return exportMqXliffProject(project, segments, options);
+    case 'po':
+      return exportPoProject(project, segments, options);
+    case 'yaml':
+      return exportYamlProject(project, segments, options);
+    case 'md':
+      return exportMarkdownProject(project, segments, options);
+    case 'xlsx':
+      return exportXlsxProject(project, segments, options);
   }
 }

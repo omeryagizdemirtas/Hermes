@@ -66,3 +66,128 @@
 .segment-highlight-pulse {
   animation: segmentPulse 0.9s ease-out;
 }
+
+/* ============================================================================
+ * CodeMirror 6 Atomic Target Editor (Studio Light & Classic Dark token-driven)
+ * ============================================================================ */
+.hermes-cm-root .cm-editor {
+  background: transparent;
+  color: var(--lg-fg-primary);
+  font-family: var(--font-ui);
+  font-size: 14.5px;
+  line-height: var(--lg-editor-line-height);
+  outline: none;
+}
+
+.hermes-cm-root .cm-editor.cm-focused {
+  outline: none;
+}
+
+.hermes-cm-root .cm-scroller {
+  font-family: inherit;
+  line-height: inherit;
+  overflow: visible;
+}
+
+.hermes-cm-root .cm-content {
+  min-height: 44px;
+  padding: 0;
+  caret-color: var(--lg-accent);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.hermes-cm-root .cm-line {
+  padding: 0;
+}
+
+.hermes-cm-root .cm-cursor,
+.hermes-cm-root .cm-dropCursor {
+  border-left: 2px solid var(--lg-accent);
+}
+
+.hermes-cm-root .cm-selectionBackground,
+.hermes-cm-root .cm-content ::selection {
+  background-color: var(--lg-selection-bg) !important;
+}
+
+.hermes-cm-root .cm-placeholder {
+  color: var(--lg-fg-subtle);
+  opacity: 0.82;
+}
+
+/* Atomic inline tag chips inside CodeMirror */
+.hermes-cm-tag {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: baseline;
+  margin: 0 1.5px;
+  padding: 1px 5px;
+  border-radius: var(--lg-radius-xs);
+  border-width: 1px;
+  border-style: solid;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  user-select: none;
+  cursor: default;
+}
+
+/* Subtle invisible character cues inside CodeMirror (¶ toggle) */
+.hermes-cm-inv-space {
+  background-image: radial-gradient(
+    circle,
+    var(--lg-fg-subtle) 1px,
+    transparent 1.2px
+  );
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 4px 4px;
+}
+
+.hermes-cm-inv-dblspace {
+  background-color: var(--lg-warning-soft);
+  border-bottom: 1.5px solid var(--lg-warning-bar);
+  border-radius: 2px;
+}
+
+.hermes-cm-inv-widget {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1;
+  user-select: none;
+  vertical-align: baseline;
+}
+
+.hermes-cm-inv-nbsp {
+  padding: 0 2px;
+  border-radius: 3px;
+  background-color: var(--lg-warning-soft);
+  color: var(--lg-warning-fg);
+  font-weight: 700;
+}
+
+.hermes-cm-inv-tab {
+  padding: 0 2px;
+  color: var(--lg-info-fg);
+  opacity: 0.85;
+}
+
+.hermes-cm-inv-zw {
+  padding: 1px 3px;
+  margin: 0 1px;
+  border-radius: 3px;
+  border: 1px solid var(--lg-danger-border);
+  background-color: var(--lg-danger-soft);
+  color: var(--lg-danger-fg);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.hermes-cm-inv-eol {
+  margin-left: 1px;
+  color: var(--lg-fg-subtle);
+  opacity: 0.65;
+}

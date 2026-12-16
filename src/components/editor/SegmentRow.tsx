@@ -1,4 +1,5 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import type { EditorView } from '@codemirror/view';
 import {
   AlertCircle,
   AlertTriangle,
@@ -29,10 +30,7 @@ import {
   type ActiveToken,
   type AutoSuggestItem,
 } from '../../utils/autoSuggest';
-import {
-  getTextareaCaretCoords,
-  type CaretViewportCoords,
-} from '../../utils/caretCoords';
+import type { CaretViewportCoords } from '../../utils/caretCoords';
 import { summarizeInvisibleChars } from '../../utils/invisibleChars';
 import { matchesShortcut } from '../../utils/shortcutProfiles';
 import {
@@ -42,7 +40,11 @@ import {
 } from '../../utils/tagUtils';
 import { AutoSuggestPopover } from '../AutoSuggestPopover';
 import { HighlightedSourceText } from '../HighlightedSourceText';
-import { InvisibleText } from '../InvisibleText';
+import {
+  AtomicTargetEditor,
+  type TargetEditorHandle,
+} from './AtomicTargetEditor';
+import { PassiveTargetDisplay } from './PassiveTargetDisplay';
 import {
   ErrorSpanChipsStrip,
   TargetErrorSpanSurface,
@@ -62,13 +64,16 @@ export const SegmentRow = memo(function SegmentRow({
   autoSuggestEnabled,
   spellCheckEnabled,
   showInvisibles,
+  compactTags,
   defaultMaxChars,
   targetLangIso,
   shortcutBindings,
   issueCounts,
   hasRunQa,
-  layoutEpoch,
   isHighlighted,
+  isEditingActive,
+  initialClickCoords,
+  initialSelection,
   isConfirmed,
   isAiDraft,
   pendingSuggestion,
@@ -89,6 +94,7 @@ export const SegmentRow = memo(function SegmentRow({
   canMergeNext,
   mergeDisabledReason,
   onSelectSegment,
+  onActivateEdit,
   onSegmentTargetChange,
   onToggleConfirmSegment,
   onPreTranslateSegment,
@@ -102,17 +108,17 @@ export const SegmentRow = memo(function SegmentRow({
   onKeyDown,
   onRecordCursor,
   registerRowRef,
-  registerTextareaRef,
+  registerEditorHandle,
 }: SegmentRowProps) {
   // Row-local comment, limit editor & focus state (never touches sibling rows)
   const [commentOpen, setCommentOpen] = useState(false);
   const [commentDraft, setCommentDraft] = useState('');
   const [limitEditorOpen, setLimitEditorOpen] = useState(false);
   const [limitDraft, setLimitDraft] = useState('');
-  const [isTextareaFocused, setIsTextareaFocused] = useState(false);
+  const [isEditorFocused, setIsEditorFocused] = useState(false);
 
-  // Row-local AutoSuggest state (keeps typing & popover navigation isolated to this row)
-  const localTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  // Row-local CodeMirror handle & AutoSuggest state (isolated to this active row)
+  const localHandleRef = useRef<TargetEditorHandle | null>(null);
   const suggestDismissedRef = useRef(false);
   const [suggestState, setSuggestState] = useState<{
     items: AutoSuggestItem[];
@@ -124,190 +130,222 @@ export const SegmentRow = memo(function SegmentRow({
   const isLocked = Boolean(segment.locked);
   const comment = segment.comment ?? '';
   const hasComment = comment.trim().length > 0;
-  const showPassiveInvisibles =
-    showInvisibles && !isTextareaFocused && segment.target.length > 0;
-
-  const adjustTextareaHeight = useCallback(() => {
-    const el = localTextareaRef.current;
-    if (!el) return;
-    if (showPassiveInvisibles) {
-      el.style.height = '';
-      return;
-    }
-    el.style.height = 'auto';
-    el.style.height = `${Math.max(56, el.scrollHeight)}px`;
-  }, [showPassiveInvisibles]);
-
-  useLayoutEffect(() => {
-    adjustTextareaHeight();
-  }, [segment.target, layoutEpoch, showPassiveInvisibles, adjustTextareaHeight]);
 
   const closeSuggest = useCallback(() => {
     setSuggestState(null);
   }, []);
 
   useEffect(() => {
-    if (isLocked || !autoSuggestEnabled) {
+    if (isLocked || !autoSuggestEnabled || !isEditingActive) {
       setSuggestState(null);
     }
-  }, [isLocked, autoSuggestEnabled]);
+  }, [isLocked, autoSuggestEnabled, isEditingActive]);
 
-  const runAutoSuggest = (
-    textarea: HTMLTextAreaElement,
-    targetValue: string,
-    caretPos: number,
-    manual: boolean
-  ) => {
-    if (isLocked || !autoSuggestEnabled) {
-      setSuggestState(null);
-      return;
-    }
-    if (!manual && suggestDismissedRef.current) {
-      return;
-    }
-    const { items, token } = computeAutoSuggestions({
-      source: segment.source,
-      target: targetValue,
-      caretPos,
-      glossary: autoSuggestGlossary,
-      manual,
-    });
-    if (items.length === 0) {
-      setSuggestState(null);
-      return;
-    }
-    const coords = getTextareaCaretCoords(textarea, caretPos);
-    setSuggestState({
-      items,
-      token,
-      activeIndex: 0,
-      coords,
-    });
-  };
+  const handleRegisterLocalHandle = useCallback(
+    (handle: TargetEditorHandle | null) => {
+      localHandleRef.current = handle;
+      registerEditorHandle(segment.id, handle);
+    },
+    [registerEditorHandle, segment.id]
+  );
 
-  const applySuggestion = (item: AutoSuggestItem) => {
-    if (isLocked || !suggestState) return;
-    const { token } = suggestState;
-    const currentVal = segment.target;
-    const safeStart = Math.max(0, Math.min(token.start, currentVal.length));
-    const safeEnd = Math.max(safeStart, Math.min(token.end, currentVal.length));
-    const nextVal =
-      currentVal.slice(0, safeStart) + item.text + currentVal.slice(safeEnd);
-    const nextCaret = safeStart + item.text.length;
-
-    onSegmentTargetChange(segment.id, nextVal);
-    suggestDismissedRef.current = false;
-    setSuggestState(null);
-
-    requestAnimationFrame(() => {
-      const el = localTextareaRef.current;
-      if (el) {
-        el.focus();
-        el.setSelectionRange(nextCaret, nextCaret);
-        onRecordCursor(segment.id, el);
-      }
-    });
-  };
-
-  const handleTextareaKeyDown = (
-    e: React.KeyboardEvent<HTMLTextAreaElement>
-  ) => {
-    const isCtrlOrMeta = e.ctrlKey || e.metaKey;
-
-    // Manual AutoSuggest trigger (profile-driven, default Ctrl+Space)
-    if (
-      !isLocked &&
-      autoSuggestEnabled &&
-      shortcutBindings.auto_suggest &&
-      matchesShortcut(e.nativeEvent, shortcutBindings.auto_suggest)
-    ) {
-      e.preventDefault();
-      e.stopPropagation();
-      suggestDismissedRef.current = false;
-      const ta = e.currentTarget;
-      const caretPos = ta.selectionStart ?? ta.value.length;
-      runAutoSuggest(ta, ta.value, caretPos, true);
-      return;
-    }
-
-    if (suggestState && suggestState.items.length > 0) {
-      if (!isCtrlOrMeta && !e.altKey) {
-        if (e.key === 'ArrowDown') {
-          e.preventDefault();
-          e.stopPropagation();
-          setSuggestState((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  activeIndex: (prev.activeIndex + 1) % prev.items.length,
-                }
-              : null
-          );
-          return;
-        }
-        if (e.key === 'ArrowUp') {
-          e.preventDefault();
-          e.stopPropagation();
-          setSuggestState((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  activeIndex:
-                    (prev.activeIndex - 1 + prev.items.length) %
-                    prev.items.length,
-                }
-              : null
-          );
-          return;
-        }
-        if ((e.key === 'Tab' || e.key === 'Enter') && !e.shiftKey) {
-          e.preventDefault();
-          e.stopPropagation();
-          const chosen =
-            suggestState.items[suggestState.activeIndex] ??
-            suggestState.items[0];
-          if (chosen) {
-            applySuggestion(chosen);
-          }
-          return;
-        }
-        if (e.key === 'Escape') {
-          e.preventDefault();
-          e.stopPropagation();
-          suggestDismissedRef.current = true;
-          setSuggestState(null);
-          return;
-        }
-      }
-
-      if (isCtrlOrMeta || e.altKey) {
+  const runAutoSuggest = useCallback(
+    (targetValue: string, caretPos: number, manual: boolean) => {
+      if (isLocked || !autoSuggestEnabled) {
         setSuggestState(null);
+        return;
       }
-    }
+      if (!manual && suggestDismissedRef.current) {
+        return;
+      }
+      const { items, token } = computeAutoSuggestions({
+        source: segment.source,
+        target: targetValue,
+        caretPos,
+        glossary: autoSuggestGlossary,
+        manual,
+      });
+      if (items.length === 0) {
+        setSuggestState(null);
+        return;
+      }
+      const coords = localHandleRef.current?.getCaretCoords(caretPos);
+      if (!coords) {
+        setSuggestState(null);
+        return;
+      }
+      setSuggestState({
+        items,
+        token,
+        activeIndex: 0,
+        coords,
+      });
+    },
+    [isLocked, autoSuggestEnabled, segment.source, autoSuggestGlossary]
+  );
 
-    // Ghost AGT suggestion keyboard controls: Tab accepts (when target empty), Esc dismisses
-    if (pendingSuggestion && !isLocked && !isCtrlOrMeta && !e.altKey) {
+  const applySuggestion = useCallback(
+    (item: AutoSuggestItem) => {
+      if (isLocked || !suggestState) return;
+      const { token } = suggestState;
+      const currentVal = localHandleRef.current?.getValue() ?? segment.target;
+      const safeStart = Math.max(0, Math.min(token.start, currentVal.length));
+      const safeEnd = Math.max(
+        safeStart,
+        Math.min(token.end, currentVal.length)
+      );
+      const nextCaret = safeStart + item.text.length;
+
+      suggestDismissedRef.current = false;
+      setSuggestState(null);
+
+      if (localHandleRef.current && localHandleRef.current.isConnected()) {
+        localHandleRef.current.insertTextAtCursor(item.text, safeStart, safeEnd);
+        onRecordCursor(segment.id, nextCaret, nextCaret);
+      } else {
+        const nextVal =
+          currentVal.slice(0, safeStart) + item.text + currentVal.slice(safeEnd);
+        onSegmentTargetChange(segment.id, nextVal);
+        onRecordCursor(segment.id, nextCaret, nextCaret);
+      }
+    },
+    [
+      isLocked,
+      suggestState,
+      segment.id,
+      segment.target,
+      onRecordCursor,
+      onSegmentTargetChange,
+    ]
+  );
+
+  const handleCodeMirrorKeyDown = useCallback(
+    (nativeEvent: KeyboardEvent, view: EditorView): boolean => {
+      const isCtrlOrMeta = nativeEvent.ctrlKey || nativeEvent.metaKey;
+
+      // 1. Manual AutoSuggest trigger (profile-driven, default Ctrl+Space)
       if (
-        e.key === 'Tab' &&
-        !e.shiftKey &&
-        segment.target.trim().length === 0 &&
-        onAcceptPendingSuggestion
+        !isLocked &&
+        autoSuggestEnabled &&
+        shortcutBindings.auto_suggest &&
+        matchesShortcut(nativeEvent, shortcutBindings.auto_suggest)
       ) {
-        e.preventDefault();
-        e.stopPropagation();
-        onAcceptPendingSuggestion(segment.id);
-        return;
+        nativeEvent.preventDefault();
+        nativeEvent.stopPropagation();
+        suggestDismissedRef.current = false;
+        const docText = view.state.doc.toString();
+        const caretPos = view.state.selection.main.head;
+        runAutoSuggest(docText, caretPos, true);
+        return true;
       }
-      if (e.key === 'Escape' && onDismissPendingSuggestion) {
-        e.preventDefault();
-        e.stopPropagation();
-        onDismissPendingSuggestion(segment.id);
-        return;
-      }
-    }
 
-    onKeyDown(e, segment.id, visibleIdx);
-  };
+      // 2. Active AutoSuggest popover navigation
+      if (suggestState && suggestState.items.length > 0) {
+        if (!isCtrlOrMeta && !nativeEvent.altKey) {
+          if (nativeEvent.key === 'ArrowDown') {
+            nativeEvent.preventDefault();
+            nativeEvent.stopPropagation();
+            setSuggestState((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    activeIndex: (prev.activeIndex + 1) % prev.items.length,
+                  }
+                : null
+            );
+            return true;
+          }
+          if (nativeEvent.key === 'ArrowUp') {
+            nativeEvent.preventDefault();
+            nativeEvent.stopPropagation();
+            setSuggestState((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    activeIndex:
+                      (prev.activeIndex - 1 + prev.items.length) %
+                      prev.items.length,
+                  }
+                : null
+            );
+            return true;
+          }
+          if (
+            (nativeEvent.key === 'Tab' || nativeEvent.key === 'Enter') &&
+            !nativeEvent.shiftKey
+          ) {
+            nativeEvent.preventDefault();
+            nativeEvent.stopPropagation();
+            const chosen =
+              suggestState.items[suggestState.activeIndex] ??
+              suggestState.items[0];
+            if (chosen) {
+              applySuggestion(chosen);
+            }
+            return true;
+          }
+          if (nativeEvent.key === 'Escape') {
+            nativeEvent.preventDefault();
+            nativeEvent.stopPropagation();
+            suggestDismissedRef.current = true;
+            setSuggestState(null);
+            return true;
+          }
+          if (
+            nativeEvent.key === 'ArrowLeft' ||
+            nativeEvent.key === 'ArrowRight' ||
+            nativeEvent.key === 'Home' ||
+            nativeEvent.key === 'End'
+          ) {
+            setSuggestState(null);
+          }
+        }
+
+        if (isCtrlOrMeta || nativeEvent.altKey) {
+          setSuggestState(null);
+        }
+      }
+
+      // 3. Ghost AGT suggestion keyboard controls: Tab accepts (when target empty), Esc dismisses
+      if (pendingSuggestion && !isLocked && !isCtrlOrMeta && !nativeEvent.altKey) {
+        const currentText = view.state.doc.toString();
+        if (
+          nativeEvent.key === 'Tab' &&
+          !nativeEvent.shiftKey &&
+          currentText.trim().length === 0 &&
+          onAcceptPendingSuggestion
+        ) {
+          nativeEvent.preventDefault();
+          nativeEvent.stopPropagation();
+          onAcceptPendingSuggestion(segment.id);
+          return true;
+        }
+        if (nativeEvent.key === 'Escape' && onDismissPendingSuggestion) {
+          nativeEvent.preventDefault();
+          nativeEvent.stopPropagation();
+          onDismissPendingSuggestion(segment.id);
+          return true;
+        }
+      }
+
+      // 4. Profile-driven CAT shortcuts (Hermes / Trados / memoQ)
+      return onKeyDown(nativeEvent, segment.id, visibleIdx);
+    },
+    [
+      isLocked,
+      autoSuggestEnabled,
+      shortcutBindings.auto_suggest,
+      suggestState,
+      pendingSuggestion,
+      onAcceptPendingSuggestion,
+      onDismissPendingSuggestion,
+      onKeyDown,
+      segment.id,
+      visibleIdx,
+      runAutoSuggest,
+      applySuggestion,
+    ]
+  );
 
   const openCommentEditor = () => {
     setCommentDraft(comment);
@@ -355,7 +393,7 @@ export const SegmentRow = memo(function SegmentRow({
   const showCharFooter =
     charMetrics !== null ||
     isHighlighted ||
-    isTextareaFocused ||
+    isEditorFocused ||
     limitEditorOpen;
   const displayCharCount = charMetrics
     ? charMetrics.charCount
@@ -364,7 +402,7 @@ export const SegmentRow = memo(function SegmentRow({
       : 0;
 
   const targetInvisibleSummary =
-    showInvisibles && isTextareaFocused && segment.target.length > 0
+    showInvisibles && isEditorFocused && segment.target.length > 0
       ? summarizeInvisibleChars(segment.target)
       : null;
 
@@ -375,17 +413,45 @@ export const SegmentRow = memo(function SegmentRow({
   );
   const isMachineDraft = segmentStatus === 'machine_draft';
   const showRowActions =
-    isHighlighted || isTextareaFocused || commentOpen || isTranslatingThis;
+    isHighlighted || isEditorFocused || commentOpen || isTranslatingThis;
 
   const targetSurfaceClass = isLocked
-    ? 'cursor-default border-dashed border-warning-border/60 bg-input-readonly/60 pr-24 text-fg-muted opacity-90 placeholder:text-fg-subtle focus:border-warning-border focus:ring-warning-ring'
+    ? 'cursor-default border-dashed border-warning-border/60 bg-input-readonly/60 pr-24 text-fg-muted opacity-90 focus-within:border-warning-border focus-within:ring-warning-ring'
     : isQaFlagged || isCharLimitExceeded
-      ? 'border-qa-flagged-border bg-qa-flagged-bg text-fg placeholder:text-qa-flagged-placeholder focus:border-danger-solid focus:ring-danger-ring'
+      ? 'border-qa-flagged-border bg-qa-flagged-bg text-fg focus-within:border-danger-solid focus-within:ring-danger-ring'
       : hasSubtitleAlert || charMetrics?.status === 'warning'
-        ? 'border-warning-border bg-warning-soft/30 text-fg focus:border-warning-solid focus:ring-warning-ring'
-        : isHighlighted
-          ? 'border-line-subtle bg-input text-fg placeholder:text-fg-subtle focus:border-accent focus:ring-accent-ring'
-          : 'border-transparent bg-transparent text-fg placeholder:text-fg-subtle/75 hover:border-line-subtle hover:bg-input/70 focus:border-accent focus:bg-input focus:ring-accent-ring';
+        ? 'border-warning-border bg-warning-soft/30 text-fg focus-within:border-warning-solid focus-within:ring-warning-ring'
+        : isHighlighted || isEditingActive
+          ? 'border-line-subtle bg-input text-fg focus-within:border-accent focus-within:ring-accent-ring'
+          : 'border-transparent bg-transparent text-fg hover:border-line-subtle hover:bg-input/70 focus-within:border-accent focus-within:bg-input focus-within:ring-accent-ring';
+
+  const activePlaceholder = isLocked
+    ? `Kilitli segment — düzenlemek için kilidi açın${
+        shortcutBindings.toggle_lock
+          ? ` (${shortcutBindings.toggle_lock})`
+          : ''
+      }`
+    : isSubtitleMode
+      ? 'Altyazı çevirisini buraya yazın (satır kırmak için Enter)...'
+      : isQaFlagged && isEmptyTarget
+        ? `Çeviri eksik — yazın${
+            shortcutBindings.ai_translate
+              ? ` veya ${shortcutBindings.ai_translate} ile AI Çevir kullanın`
+              : ''
+          }...`
+        : `Çevirinizi buraya yazın${
+            shortcutBindings.ai_translate
+              ? ` veya ${shortcutBindings.ai_translate} ile AI Çevir kullanın`
+              : ''
+          }...`;
+
+  const passivePlaceholder = isLocked
+    ? ''
+    : isEmptyTarget
+      ? isQaFlagged
+        ? 'Çeviri eksik...'
+        : 'Çeviri...'
+      : '';
 
   return (
     <div
@@ -526,25 +592,43 @@ export const SegmentRow = memo(function SegmentRow({
           data-segment-source-id={segment.id}
           className="min-w-0 break-words px-1 py-1.5 text-[14.5px] font-normal leading-[var(--lg-editor-line-height)] text-fg"
         >
-          {segment.meta?.keyPath && (
-            <div className="mb-1.5 inline-flex items-center gap-1 rounded-xs border border-warning-border bg-warning-soft px-1.5 py-0.5 font-mono text-xs text-warning-fg">
-              <KeyRound className="h-3 w-3" />
-              {segment.meta.keyPath}
-            </div>
-          )}
-          {segment.meta?.unitId && (
-            <div className="mb-1.5 inline-flex items-center gap-1 rounded-xs border border-success-border bg-success-soft px-1.5 py-0.5 font-mono text-xs text-success-fg">
-              <FileCode2 className="h-3 w-3" />
-              {segment.meta.unitId}
+          <div className="mb-1 flex flex-wrap items-center gap-1.5">
+            {segment.meta?.keyPath && (
+              <span className="inline-flex items-center gap-1 rounded-xs border border-warning-border bg-warning-soft px-1.5 py-0.5 font-mono text-xs text-warning-fg">
+                <KeyRound className="h-3 w-3" />
+                {segment.meta.keyPath}
+              </span>
+            )}
+            {segment.meta?.unitId && (
+              <span className="inline-flex items-center gap-1 rounded-xs border border-success-border bg-success-soft px-1.5 py-0.5 font-mono text-xs text-success-fg">
+                <FileCode2 className="h-3 w-3" />
+                {segment.meta.unitId}
+              </span>
+            )}
+            {segment.meta?.poPluralIndex !== undefined && (
+              <span className="inline-flex items-center rounded-xs border border-accent-border bg-accent-soft px-1.5 py-0.5 font-mono text-[11px] font-semibold text-accent-fg">
+                Çoğul [{segment.meta.poPluralIndex}]
+              </span>
+            )}
+          </div>
+          {segment.meta?.poDeveloperComment && (
+            <div
+              title="Geliştirici bağlam notu (.po / .pot — salt-okunur)"
+              className="mb-1.5 rounded-xs border border-info-border bg-info-soft/70 px-2 py-1 text-xs leading-snug text-info-fg"
+            >
+              <span className="font-semibold">Geliştirici notu:</span>{' '}
+              {segment.meta.poDeveloperComment}
             </div>
           )}
           <div>
             {segment.source ? (
               <HighlightedSourceText
                 text={segment.source}
+                targetText={segment.target}
                 compiledGlossary={compiledGlossary}
                 segmentId={segment.id}
                 showInvisibles={showInvisibles}
+                compactTags={compactTags}
                 onInsertTerm={onInsertTerm}
                 onInsertTag={onInsertTag}
               />
@@ -578,103 +662,60 @@ export const SegmentRow = memo(function SegmentRow({
               </span>
             )}
 
-            {showPassiveInvisibles && (
-              <div
-                aria-hidden="true"
-                className={`min-h-[56px] w-full whitespace-pre-wrap break-words rounded-control border px-3 py-1.5 text-[14.5px] font-normal leading-[var(--lg-editor-line-height)] transition ${targetSurfaceClass}`}
-              >
-                <InvisibleText text={segment.target} />
-              </div>
+            {isEditingActive ? (
+              <AtomicTargetEditor
+                segmentId={segment.id}
+                value={segment.target}
+                sourceText={segment.source}
+                readOnly={isLocked}
+                spellCheck={spellCheckEnabled}
+                lang={spellCheckEnabled ? targetLangIso : undefined}
+                placeholder={activePlaceholder}
+                compactTags={compactTags}
+                showInvisibles={showInvisibles}
+                ariaLabel={`Hedef segment ${segment.index}`}
+                ariaAutocomplete={
+                  autoSuggestEnabled && !isLocked ? 'list' : 'none'
+                }
+                surfaceClassName={targetSurfaceClass}
+                autoFocus
+                initialClickCoords={initialClickCoords}
+                initialSelection={initialSelection}
+                onChange={(nextVal, caretPos) => {
+                  if (isLocked) return;
+                  onSegmentTargetChange(segment.id, nextVal);
+                  onRecordCursor(segment.id, caretPos, caretPos);
+                  suggestDismissedRef.current = false;
+                  runAutoSuggest(nextVal, caretPos, false);
+                }}
+                onSelectionChange={(start, end) => {
+                  onRecordCursor(segment.id, start, end);
+                }}
+                onFocus={() => {
+                  setIsEditorFocused(true);
+                  onSelectSegment(segment.id);
+                }}
+                onBlur={() => {
+                  setIsEditorFocused(false);
+                  setSuggestState(null);
+                }}
+                onKeyDown={handleCodeMirrorKeyDown}
+                onRegisterHandle={handleRegisterLocalHandle}
+              />
+            ) : (
+              <PassiveTargetDisplay
+                segmentId={segment.id}
+                segmentIndex={segment.index}
+                targetText={segment.target}
+                sourceText={segment.source}
+                placeholder={passivePlaceholder}
+                compactTags={compactTags}
+                showInvisibles={showInvisibles}
+                isLocked={isLocked}
+                surfaceClassName={targetSurfaceClass}
+                onActivate={(coords) => onActivateEdit(segment.id, coords)}
+              />
             )}
-
-            <textarea
-              data-segment-target-id={segment.id}
-              ref={(el) => {
-                localTextareaRef.current = el;
-                registerTextareaRef(segment.id, el);
-              }}
-              aria-label={`Hedef segment ${segment.index}`}
-              aria-readonly={isLocked}
-              aria-autocomplete={autoSuggestEnabled && !isLocked ? 'list' : 'none'}
-              readOnly={isLocked}
-              spellCheck={spellCheckEnabled}
-              lang={spellCheckEnabled ? targetLangIso : undefined}
-              value={segment.target}
-              onChange={(e) => {
-                if (isLocked) return;
-                const nextVal = e.target.value;
-                const caretPos = e.target.selectionStart ?? nextVal.length;
-                onSegmentTargetChange(segment.id, nextVal);
-                onRecordCursor(segment.id, e.target);
-                suggestDismissedRef.current = false;
-                runAutoSuggest(e.target, nextVal, caretPos, false);
-              }}
-              onFocus={(e) => {
-                setIsTextareaFocused(true);
-                onSelectSegment(segment.id);
-                onRecordCursor(segment.id, e.currentTarget);
-              }}
-              onSelect={(e) => onRecordCursor(segment.id, e.currentTarget)}
-              onKeyUp={(e) => {
-                onRecordCursor(segment.id, e.currentTarget);
-                if (
-                  suggestState &&
-                  (e.key === 'ArrowLeft' ||
-                    e.key === 'ArrowRight' ||
-                    e.key === 'Home' ||
-                    e.key === 'End')
-                ) {
-                  setSuggestState(null);
-                }
-              }}
-              onClick={(e) => {
-                onRecordCursor(segment.id, e.currentTarget);
-                if (suggestState) {
-                  setSuggestState(null);
-                }
-              }}
-              onBlur={(e) => {
-                setIsTextareaFocused(false);
-                onRecordCursor(segment.id, e.currentTarget);
-                setSuggestState(null);
-              }}
-              onKeyDown={handleTextareaKeyDown}
-              rows={2}
-              placeholder={
-                isLocked
-                  ? isTextareaFocused
-                    ? `Kilitli segment — düzenlemek için kilidi açın${
-                        shortcutBindings.toggle_lock
-                          ? ` (${shortcutBindings.toggle_lock})`
-                          : ''
-                      }`
-                    : ''
-                  : isTextareaFocused
-                    ? isSubtitleMode
-                      ? 'Altyazı çevirisini buraya yazın (satır kırmak için Enter)...'
-                      : isQaFlagged && isEmptyTarget
-                        ? `Çeviri eksik — yazın${
-                            shortcutBindings.ai_translate
-                              ? ` veya ${shortcutBindings.ai_translate} ile AI Çevir kullanın`
-                              : ''
-                          }...`
-                        : `Çevirinizi buraya yazın${
-                            shortcutBindings.ai_translate
-                              ? ` veya ${shortcutBindings.ai_translate} ile AI Çevir kullanın`
-                              : ''
-                          }...`
-                    : isEmptyTarget
-                      ? isQaFlagged
-                        ? 'Çeviri eksik...'
-                        : 'Çeviri...'
-                      : ''
-              }
-              className={
-                showPassiveInvisibles
-                  ? 'absolute inset-0 z-[1] h-full w-full resize-none overflow-hidden opacity-0'
-                  : `w-full overflow-hidden resize-none rounded-control border px-3 py-1.5 text-[14.5px] font-normal leading-[var(--lg-editor-line-height)] transition focus:outline-none focus:ring-2 ${targetSurfaceClass}`
-              }
-            />
 
             {suggestState && (
               <AutoSuggestPopover

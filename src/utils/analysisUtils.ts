@@ -252,7 +252,12 @@ export function buildContextRecordsFromSegments(
       source: seg.source,
       prevSource: i > 0 ? segments[i - 1].source : undefined,
       nextSource: i + 1 < segments.length ? segments[i + 1].source : undefined,
-      keyId: seg.meta?.keyPath || seg.meta?.unitId || seg.meta?.poMsgId,
+      keyId:
+        seg.meta?.keyPath ||
+        seg.meta?.unitId ||
+        (seg.meta?.poContext
+          ? `${seg.meta.poContext}::${seg.meta.poMsgId ?? ''}`
+          : seg.meta?.poMsgId),
     });
   }
   return records;
@@ -389,7 +394,9 @@ export async function analyzeProjectSegments(
     const segKeyId = (
       seg.meta?.keyPath ||
       seg.meta?.unitId ||
-      seg.meta?.poMsgId ||
+      (seg.meta?.poContext
+        ? `${seg.meta.poContext}::${seg.meta.poMsgId ?? ''}`
+        : seg.meta?.poMsgId) ||
       ''
     ).trim();
 

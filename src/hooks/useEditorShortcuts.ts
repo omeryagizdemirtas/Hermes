@@ -1,4 +1,5 @@
 import { useCallback, useEffect, type RefObject } from 'react';
+import type { TargetEditorHandle } from '../components/editor/AtomicTargetEditor';
 import type { Segment, TmMatch } from '../types/qa';
 import {
   resolveShortcutAction,
@@ -28,12 +29,15 @@ function hasOpenModalDialog(): boolean {
   );
 }
 
+function isTargetSegmentEditorElement(el: Element | null): boolean {
+  if (!el) return false;
+  if (el.hasAttribute('data-segment-target-id')) return true;
+  return Boolean(el.closest('[data-segment-target-id]'));
+}
+
 function isOtherEditableElement(el: Element | null): boolean {
   if (!el) return false;
-  if (
-    el instanceof HTMLTextAreaElement &&
-    el.hasAttribute('data-segment-target-id')
-  ) {
+  if (isTargetSegmentEditorElement(el)) {
     return false;
   }
   if (
@@ -57,9 +61,7 @@ export function getSelectedTextWithOrigin(): SelectedTextInfo {
     if (end > start) {
       const text = activeEl.value.slice(start, end).trim();
       if (text) {
-        const isTarget =
-          activeEl instanceof HTMLTextAreaElement &&
-          activeEl.hasAttribute('data-segment-target-id');
+        const isTarget = isTargetSegmentEditorElement(activeEl);
         return { text, origin: isTarget ? 'target' : 'other' };
       }
     }
@@ -73,6 +75,9 @@ export function getSelectedTextWithOrigin(): SelectedTextInfo {
       anchorNode instanceof Element ? anchorNode : anchorNode?.parentElement;
     if (anchorEl?.closest('[data-segment-source-id]')) {
       return { text: selText, origin: 'source' };
+    }
+    if (anchorEl?.closest('[data-segment-target-id]')) {
+      return { text: selText, origin: 'target' };
     }
     return { text: selText, origin: 'other' };
   }
@@ -203,19 +208,20 @@ export function useGlobalEditorShortcuts({
               `%${match.score} TM (${comboLabel})`
             );
             requestAnimationFrame(() => {
-              const el = document.querySelector<HTMLTextAreaElement>(
-                `textarea[data-segment-target-id="${CSS.escape(activeSegment.id)}"]`
+              const targetRoot = document.querySelector<HTMLElement>(
+                `[data-segment-target-id="${CSS.escape(activeSegment.id)}"]`
               );
-              if (el && !el.readOnly) {
-                el.focus();
-                const len = el.value.length;
-                el.setSelectionRange(len, len);
+              const cmContent =
+                targetRoot?.querySelector<HTMLElement>('.cm-content') ??
+                targetRoot;
+              if (
+                cmContent &&
+                cmContent.getAttribute('aria-readonly') !== 'true'
+              ) {
+                cmContent.focus({ preventScroll: true });
               }
             });
-          } else if (
-            document.activeElement instanceof HTMLTextAreaElement &&
-            document.activeElement.hasAttribute('data-segment-target-id')
-          ) {
+          } else if (isTargetSegmentEditorElement(document.activeElement)) {
             e.preventDefault();
             onNotify?.(
               `${matchIdx + 1}. sırada uygulanacak TM eşleşmesi yok.`,
@@ -252,7 +258,7 @@ export interface UseSegmentEditorShortcutsOptions {
   visibleSegmentsRef: RefObject<Segment[]>;
   confirmedSegmentIdsRef: RefObject<Record<string, boolean>>;
   segmentRefs: RefObject<Record<string, HTMLDivElement | null>>;
-  textareaRefs: RefObject<Record<string, HTMLTextAreaElement | null>>;
+  editorHandlesRef: RefObject<Record<string, TargetEditorHandle | null>>;
   onOpenFind: (showReplace: boolean) => void;
   onOpenGoToSegment: () => void;
   onOpenQuickAddTerm: (prefill: { source: string; target: string }) => void;
@@ -283,7 +289,7 @@ export function useSegmentEditorShortcuts({
   visibleSegmentsRef,
   confirmedSegmentIdsRef,
   segmentRefs,
-  textareaRefs,
+  editorHandlesRef,
   onOpenFind,
   onOpenGoToSegment,
   onOpenQuickAddTerm,
@@ -307,11 +313,11 @@ export function useSegmentEditorShortcuts({
       }
       onSelectSegment(segmentId);
       requestAnimationFrame(() => {
-        const nextTextarea = textareaRefs.current?.[segmentId];
-        if (nextTextarea) {
-          nextTextarea.focus();
-          const len = nextTextarea.value.length;
-          nextTextarea.setSelectionRange(len, len);
+        const nextHandle = editorHandlesRef.current?.[segmentId];
+        if (nextHandle) {
+          nextHandle.focus({ preventScroll: true });
+          const len = nextHandle.getValue().length;
+          nextHandle.setSelectionRange(len, len);
         }
         const nextRow = segmentRefs.current?.[segmentId];
         if (nextRow) {
@@ -319,7 +325,7 @@ export function useSegmentEditorShortcuts({
         }
       });
     },
-    [onScrollAndFocusSegment, onSelectSegment, segmentRefs, textareaRefs]
+    [onScrollAndFocusSegment, onSelectSegment, segmentRefs, editorHandlesRef]
   );
 
   const advanceToNextUnconfirmed = useCallback(
@@ -512,13 +518,11 @@ export function useSegmentEditorShortcuts({
 
   const handleSegmentKeyDown = useCallback(
     (
-      e: React.KeyboardEvent<HTMLTextAreaElement>,
+      nativeEvent: KeyboardEvent,
       segmentId: string,
       visibleIdx: number
-    ) => {
-      if (isModalBlocking || isShortcutCaptureActive()) return;
-
-      const nativeEvent = e.nativeEvent;
+    ): boolean => {
+      if (isModalBlocking || isShortcutCaptureActive()) return false;
 
       const modalAction = resolveShortcutAction(
         nativeEvent,
@@ -526,9 +530,9 @@ export function useSegmentEditorShortcuts({
         EDITOR_MODAL_ACTIONS
       );
       if (modalAction && executeEditorModalAction(modalAction)) {
-        e.preventDefault();
-        e.stopPropagation();
-        return;
+        nativeEvent.preventDefault();
+        nativeEvent.stopPropagation();
+        return true;
       }
 
       const segAction = resolveShortcutAction(
@@ -537,9 +541,12 @@ export function useSegmentEditorShortcuts({
         SEGMENT_ACTIONS
       );
       if (segAction && executeSegmentAction(segAction, segmentId, visibleIdx)) {
-        e.preventDefault();
-        e.stopPropagation();
+        nativeEvent.preventDefault();
+        nativeEvent.stopPropagation();
+        return true;
       }
+
+      return false;
     },
     [bindings, isModalBlocking, executeEditorModalAction, executeSegmentAction]
   );

@@ -12,6 +12,8 @@ export const PROJECT_STORAGE_KEYS = {
 
 const DOCX_MIME_TYPE =
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const XLSX_MIME_TYPE =
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 interface LoadedProjectsPayload {
   projects_json: string[];
@@ -52,9 +54,10 @@ export function deleteDocxBinaryBuffer(assetKey: string): void {
   persistedBlobAssetKeys.delete(assetKey);
 }
 
-function stripDocxPayloadForJson(project: Project): Project {
+function stripBinaryOfficePayloadForJson(project: Project): Project {
   if (
-    project.importedFile?.format === 'docx' &&
+    (project.importedFile?.format === 'docx' ||
+      project.importedFile?.format === 'xlsx') &&
     project.importedFile.originalPayload !== undefined
   ) {
     const { originalPayload: _omitted, ...restFile } = project.importedFile;
@@ -128,9 +131,14 @@ export async function saveProjectToStorage(
   let blobMimeType: string | null = null;
   let assetKeyToMark: string | null = null;
 
-  const isDocx = project.importedFile?.format === 'docx';
-  if (isDocx && project.importedFile) {
-    const assetKey = project.importedFile.docxAssetKey;
+  const isBinaryOffice =
+    project.importedFile?.format === 'docx' ||
+    project.importedFile?.format === 'xlsx';
+  if (isBinaryOffice && project.importedFile) {
+    const assetKey =
+      project.importedFile.xlsxAssetKey ?? project.importedFile.docxAssetKey;
+    const officeMime =
+      project.importedFile.format === 'xlsx' ? XLSX_MIME_TYPE : DOCX_MIME_TYPE;
     if (
       assetKey &&
       !persistedBlobAssetKeys.has(assetKey) &&
@@ -139,18 +147,18 @@ export async function saveProjectToStorage(
       const buf = docxBinaryMemoryStore.get(assetKey)!;
       blobBase64 = arrayBufferToBase64(buf);
       blobFileName = project.importedFile.fileName;
-      blobMimeType = DOCX_MIME_TYPE;
+      blobMimeType = officeMime;
       assetKeyToMark = assetKey;
     } else if (project.importedFile.originalPayload) {
       blobBase64 = project.importedFile.originalPayload;
       blobFileName = project.importedFile.fileName;
-      blobMimeType = DOCX_MIME_TYPE;
+      blobMimeType = officeMime;
       if (assetKey) assetKeyToMark = assetKey;
     }
   }
 
-  const serializable = stripDocxPayloadForJson(project);
-  const clearBlob = !isDocx;
+  const serializable = stripBinaryOfficePayloadForJson(project);
+  const clearBlob = !isBinaryOffice;
 
   await invoke('save_project', {
     id: serializable.id,
@@ -245,7 +253,7 @@ export async function loadAllProjectsFromStorage(
     for (let i = 0; i < legacy.projects.length; i++) {
       const proj = legacy.projects[i];
       await saveProjectToStorage(proj, i);
-      cleanedProjects.push(stripDocxPayloadForJson(proj));
+      cleanedProjects.push(stripBinaryOfficePayloadForJson(proj));
     }
 
     await saveProjectsOrderToStorage(

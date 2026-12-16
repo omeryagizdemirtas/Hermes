@@ -135,7 +135,7 @@ export function useExportWorkflow({
         emptyCount,
         totalCount: segments.length,
         formatLabel: `.${fmt}`,
-        isXliff: fmt === 'xliff',
+        isXliff: fmt === 'xliff' || fmt === 'sdlxliff' || fmt === 'mqxliff',
       });
       return;
     }

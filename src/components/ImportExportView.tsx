@@ -117,17 +117,18 @@ export function ImportExportView({
               </h3>
               <p className="mt-1 text-[13px] text-fg-muted">
                 Desteklenen formatlar:{' '}
-                <span className="font-mono text-xs font-medium text-cyan-fg">.docx</span> (Word),{' '}
-                <span className="font-mono text-xs font-medium text-accent-fg">.txt</span> (Düz Metin),{' '}
-                <span className="font-mono text-xs font-medium text-fuchsia-fg">.srt</span>{' '}
-                (Altyazı),{' '}
-                <span className="font-mono text-xs font-medium text-warning-fg">.json</span>{' '}
-                (Yerelleştirme),{' '}
+                <span className="font-mono text-xs font-medium text-cyan-fg">.docx</span>,{' '}
+                <span className="font-mono text-xs font-medium text-success-fg">.xlsx</span>,{' '}
+                <span className="font-mono text-xs font-medium text-accent-fg">.txt</span>,{' '}
+                <span className="font-mono text-xs font-medium text-accent-fg">.md</span>,{' '}
+                <span className="font-mono text-xs font-medium text-fuchsia-fg">.srt</span>,{' '}
+                <span className="font-mono text-xs font-medium text-warning-fg">.json</span>,{' '}
+                <span className="font-mono text-xs font-medium text-warning-fg">.yaml / .yml</span>,{' '}
+                <span className="font-mono text-xs font-medium text-info-fg">.po / .pot</span>,{' '}
                 <span className="font-mono text-xs font-medium text-success-fg">
-                  .xliff / .xlf
-                </span>{' '}
-                (CAT). Dosya yüklendiğinde otomatik olarak Editör sekmesine
-                geçilir.
+                  .xliff / .sdlxliff / .mqxliff
+                </span>
+                . Dosya yüklendiğinde otomatik olarak Editör sekmesine geçilir.
               </p>
 
               {/* Default TXT Import Mode Selector */}

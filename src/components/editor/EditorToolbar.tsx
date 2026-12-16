@@ -38,6 +38,8 @@ export interface EditorToolbarProps {
   onRequestClear: (action: ClearAction) => void;
   showInvisibles: boolean;
   onToggleShowInvisibles: () => void;
+  compactTags: boolean;
+  onToggleCompactTags: () => void;
   annotationMode?: boolean;
   onToggleAnnotationMode?: () => void;
   errorSpanCount?: number;
@@ -89,6 +91,8 @@ export function EditorToolbar({
   onRequestClear,
   showInvisibles,
   onToggleShowInvisibles,
+  compactTags,
+  onToggleCompactTags,
   annotationMode = false,
   onToggleAnnotationMode,
   errorSpanCount = 0,
@@ -303,6 +307,28 @@ export function EditorToolbar({
                   }`}
                 >
                   ¶
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onToggleCompactTags}
+                  aria-pressed={compactTags}
+                  aria-label="Kısa numaralı etiket modunu aç veya kapat"
+                  title={
+                    compactTags
+                      ? 'Kısa Etiketler (<1>) açık — ham etiketleri göstermek için tıklayın'
+                      : 'Tam Etiketler açık — uzun etiketleri kompakt <1> çiplerine daraltmak için tıklayın'
+                  }
+                  className={`inline-flex items-center gap-1 rounded-control border px-2 py-1.5 text-xs font-semibold transition ${
+                    compactTags
+                      ? 'border-accent-border bg-accent-soft text-accent-fg'
+                      : 'border-line bg-surface text-fg-secondary hover:bg-subtle'
+                  }`}
+                >
+                  <span className="font-mono text-[11px] leading-none">
+                    &lt;1&gt;
+                  </span>
+                  <span className="hidden xl:inline">Kısa Etiket</span>
                 </button>
 
                 {onToggleAnnotationMode && (

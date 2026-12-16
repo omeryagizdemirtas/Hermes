@@ -10,6 +10,11 @@ import {
   importTranslationFile,
   parseTxtContent,
 } from '../utils/fileFormats';
+import {
+  inspectXlsxFile,
+  type XlsxImportOptions,
+  type XlsxWorkbookPreview,
+} from '../utils/formats/xlsxFormat';
 import type { NotifyFn } from './useAppSettings';
 import { createProject } from './useProjects';
 
@@ -17,6 +22,11 @@ export interface PendingTxtImport {
   file: File;
   paragraphCount: number;
   sentenceCount: number;
+}
+
+export interface PendingXlsxImport {
+  file: File;
+  preview: XlsxWorkbookPreview;
 }
 
 export interface UseFileImportOptions {
@@ -52,20 +62,29 @@ export function useFileImport({
     useState<TxtSegmentationMode>('paragraph');
   const [pendingTxtImport, setPendingTxtImport] =
     useState<PendingTxtImport | null>(null);
+  const [pendingXlsxImport, setPendingXlsxImport] =
+    useState<PendingXlsxImport | null>(null);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const dragDepthRef = useRef(0);
   const fileImportInputRef = useRef<HTMLInputElement | null>(null);
 
   const performTranslationFileImport = useCallback(
-    async (file: File, chosenTxtMode?: TxtSegmentationMode) => {
+    async (
+      file: File,
+      chosenTxtMode?: TxtSegmentationMode,
+      xlsxOptions?: XlsxImportOptions
+    ) => {
       try {
         const payload = await importTranslationFile(file, {
           txtMode: chosenTxtMode ?? txtImportMode,
+          sourceLang,
+          xlsxOptions,
         });
         const currentIsEmpty =
           !activeProject.importedFile &&
           activeProject.sourceText.trim().length === 0 &&
           activeProject.targetText.trim().length === 0;
+        const importedConfirmed = payload.confirmedSegmentIds ?? {};
 
         if (currentIsEmpty) {
           updateActiveProject((p) => ({
@@ -75,7 +94,7 @@ export function useFileImport({
             targetText: payload.targetText,
             importedFile: payload.importedFile,
             structuredSegments: payload.segments,
-            confirmedSegmentIds: {},
+            confirmedSegmentIds: importedConfirmed,
             aiTranslatedSegmentIds: {},
             lockedSegmentIds: {},
             segmentComments: {},
@@ -94,6 +113,7 @@ export function useFileImport({
             targetText: payload.targetText,
             importedFile: payload.importedFile,
             structuredSegments: payload.segments,
+            confirmedSegmentIds: importedConfirmed,
           };
           appendAndSelectProject(newProj);
         }
@@ -130,7 +150,8 @@ export function useFileImport({
 
   const handleImportTranslationFile = useCallback(
     async (file: File) => {
-      if (detectFileFormat(file.name) === 'txt') {
+      const detected = detectFileFormat(file.name);
+      if (detected === 'txt') {
         try {
           if (file.size === 0) {
             showToast(
@@ -140,8 +161,8 @@ export function useFileImport({
             return;
           }
           const raw = await file.text();
-          const paragraphRes = parseTxtContent(raw, 'paragraph');
-          const sentenceRes = parseTxtContent(raw, 'sentence');
+          const paragraphRes = parseTxtContent(raw, 'paragraph', sourceLang);
+          const sentenceRes = parseTxtContent(raw, 'sentence', sourceLang);
           setPendingTxtImport({
             file,
             paragraphCount: paragraphRes.segments.length,
@@ -157,9 +178,30 @@ export function useFileImport({
         }
         return;
       }
+      if (detected === 'xlsx') {
+        try {
+          if (file.size === 0) {
+            showToast(
+              `Yüklenen "${file.name}" dosyası boş (0 bayt).`,
+              'error'
+            );
+            return;
+          }
+          const preview = await inspectXlsxFile(file);
+          setPendingXlsxImport({ file, preview });
+        } catch (err) {
+          showToast(
+            err instanceof Error
+              ? err.message
+              : 'Excel (.xlsx) dosyası incelenemedi.',
+            'error'
+          );
+        }
+        return;
+      }
       await performTranslationFileImport(file);
     },
-    [performTranslationFileImport, showToast]
+    [performTranslationFileImport, sourceLang, showToast]
   );
 
   const handleConfirmTxtImport = useCallback(
@@ -176,6 +218,21 @@ export function useFileImport({
 
   const cancelTxtImport = useCallback(() => {
     setPendingTxtImport(null);
+  }, []);
+
+  const handleConfirmXlsxImport = useCallback(
+    (options: XlsxImportOptions) => {
+      const pending = pendingXlsxImport;
+      setPendingXlsxImport(null);
+      if (pending) {
+        void performTranslationFileImport(pending.file, undefined, options);
+      }
+    },
+    [pendingXlsxImport, performTranslationFileImport]
+  );
+
+  const cancelXlsxImport = useCallback(() => {
+    setPendingXlsxImport(null);
   }, []);
 
   const handleFileInputChange = useCallback(
@@ -235,6 +292,9 @@ export function useFileImport({
     setTxtImportMode,
     pendingTxtImport,
     cancelTxtImport,
+    pendingXlsxImport,
+    handleConfirmXlsxImport,
+    cancelXlsxImport,
     isDraggingFile,
     fileImportInputRef,
     triggerFileImport,

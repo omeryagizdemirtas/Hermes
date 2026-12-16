@@ -1,129 +1,16 @@
 import type { Segment, SegmentationMode } from '../types/qa';
-
-const ABBREVIATIONS = new Set([
-  'mr',
-  'mrs',
-  'ms',
-  'dr',
-  'prof',
-  'sr',
-  'jr',
-  'vs',
-  'etc',
-  'eg',
-  'ie',
-  'e.g',
-  'i.e',
-  'fig',
-  'no',
-  'inc',
-  'ltd',
-  'st',
-  'co',
-  'corp',
-  'dept',
-  'est',
-  'approx',
-  'vb',
-  'bkz',
-  'örn',
-  'yy',
-  'av',
-  'doç',
-  'yrd',
-]);
+import { segmentTextWithSrx } from './srxSegmentation';
 
 /**
- * Splits a single line into sentences while avoiding false splits on
- * common abbreviations, decimal/version numbers, and domain names.
+ * Splits a single line into sentences via the active SRX 2.0 segmentation
+ * engine (with built-in Turkish/English abbreviation non-break rules or a
+ * user-imported custom `.srx` XML ruleset).
  */
-export function splitLineIntoSentences(line: string): string[] {
-  const trimmed = line.trim();
-  if (!trimmed) return [];
-
-  const sentences: string[] = [];
-  let start = 0;
-
-  for (let i = 0; i < trimmed.length; i++) {
-    const ch = trimmed[i];
-    if (ch !== '.' && ch !== '!' && ch !== '?') continue;
-
-    // Handle ellipsis ("...") or repeated punctuation ("?!")
-    let endPunct = i;
-    while (
-      endPunct + 1 < trimmed.length &&
-      (trimmed[endPunct + 1] === '.' ||
-        trimmed[endPunct + 1] === '!' ||
-        trimmed[endPunct + 1] === '?')
-    ) {
-      endPunct++;
-    }
-
-    // Consume closing quote/parenthesis right after punctuation
-    let afterPunct = endPunct + 1;
-    while (
-      afterPunct < trimmed.length &&
-      ['"', "'", '”', '’', ')', ']'].includes(trimmed[afterPunct])
-    ) {
-      afterPunct++;
-    }
-
-    // Sentence boundary must be followed by end-of-string or whitespace
-    if (afterPunct < trimmed.length && !/\s/.test(trimmed[afterPunct])) {
-      i = endPunct;
-      continue;
-    }
-
-    // Check if the dot belongs to an abbreviation or number
-    if (ch === '.' && endPunct === i) {
-      const before = trimmed.slice(start, i);
-      const lastTokenMatch = before.match(/([A-Za-zÇĞİÖŞÜçğıöşü0-9.]+)$/);
-      const lastToken = lastTokenMatch ? lastTokenMatch[1] : '';
-
-      // Single-letter initials like "A." or "U.S."
-      if (/^[A-Za-zÇĞİÖŞÜçğıöşü]$/.test(lastToken)) {
-        i = endPunct;
-        continue;
-      }
-
-      // Known abbreviations
-      if (ABBREVIATIONS.has(lastToken.toLocaleLowerCase('tr-TR'))) {
-        i = endPunct;
-        continue;
-      }
-
-      // Ordinal numbers in Turkish like "1. madde" or "20. yüzyıl" when followed by lowercase word
-      if (/^\d+$/.test(lastToken)) {
-        const rest = trimmed.slice(afterPunct).trimStart();
-        if (rest.length > 0 && /^[a-zçğıöşü]/.test(rest)) {
-          i = endPunct;
-          continue;
-        }
-      }
-    }
-
-    const segmentText = trimmed.slice(start, afterPunct).trim();
-    if (segmentText) {
-      sentences.push(segmentText);
-    }
-
-    // Advance start past whitespace
-    let nextStart = afterPunct;
-    while (nextStart < trimmed.length && /\s/.test(trimmed[nextStart])) {
-      nextStart++;
-    }
-    start = nextStart;
-    i = Math.max(i, nextStart - 1);
-  }
-
-  if (start < trimmed.length) {
-    const tail = trimmed.slice(start).trim();
-    if (tail) {
-      sentences.push(tail);
-    }
-  }
-
-  return sentences;
+export function splitLineIntoSentences(
+  line: string,
+  langCode = 'auto'
+): string[] {
+  return segmentTextWithSrx(line, langCode);
 }
 
 function splitLinesTrimTrailing(text: string): string[] {
@@ -179,8 +66,12 @@ export function buildSegments(
     (targetLines.length === 1 && sourceLines.length > 1);
 
   if (oneSideSingleLine) {
-    const srcSentences = sourceLines.flatMap(splitLineIntoSentences);
-    const tgtSentences = targetLines.flatMap(splitLineIntoSentences);
+    const srcSentences = sourceLines.flatMap((line) =>
+      splitLineIntoSentences(line)
+    );
+    const tgtSentences = targetLines.flatMap((line) =>
+      splitLineIntoSentences(line)
+    );
     const maxLen = Math.max(srcSentences.length, tgtSentences.length);
     for (let i = 0; i < maxLen; i++) {
       segments.push({

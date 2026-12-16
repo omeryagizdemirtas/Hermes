@@ -13,6 +13,7 @@ import type {
 import type { CompiledAutoSuggestGlossary } from '../../utils/autoSuggest';
 import type { ShortcutBindings } from '../../utils/shortcutProfiles';
 import type { CompiledGlossaryHighlighter } from '../HighlightedSourceText';
+import type { TargetEditorHandle } from './AtomicTargetEditor';
 
 export type SegmentFilter =
   | 'all'
@@ -63,6 +64,8 @@ export interface SideBySideEditorProps {
   shortcutBindings: ShortcutBindings;
   showInvisibles: boolean;
   onToggleShowInvisibles: () => void;
+  compactTags: boolean;
+  onToggleCompactTags: () => void;
   defaultMaxChars?: number;
   onSetProjectDefaultMaxChars: (maxChars: number | undefined) => void;
   onSetSegmentMaxChars: (segmentId: string, maxChars: number | undefined) => void;
@@ -128,6 +131,7 @@ export interface SegmentRowProps {
   autoSuggestEnabled: boolean;
   spellCheckEnabled: boolean;
   showInvisibles: boolean;
+  compactTags: boolean;
   defaultMaxChars?: number;
   targetLangIso: string;
   shortcutBindings: ShortcutBindings;
@@ -135,6 +139,9 @@ export interface SegmentRowProps {
   hasRunQa: boolean;
   layoutEpoch: number;
   isHighlighted: boolean;
+  isEditingActive: boolean;
+  initialClickCoords?: { x: number; y: number } | null;
+  initialSelection?: { start: number; end: number } | null;
   isConfirmed: boolean;
   isAiDraft: boolean;
   pendingSuggestion?: PendingAiSuggestion | null;
@@ -155,6 +162,10 @@ export interface SegmentRowProps {
   canMergeNext: boolean;
   mergeDisabledReason?: string;
   onSelectSegment: (segmentId: string) => void;
+  onActivateEdit: (
+    segmentId: string,
+    clickCoords?: { x: number; y: number }
+  ) => void;
   onSegmentTargetChange: (segmentId: string, newTarget: string) => void;
   onToggleConfirmSegment: (segmentId: string) => void;
   onPreTranslateSegment: (segmentId: string) => void;
@@ -166,14 +177,14 @@ export interface SegmentRowProps {
   onInsertTerm: (segmentId: string, targetTerm: string) => void;
   onInsertTag: (segmentId: string, tag: string) => void;
   onKeyDown: (
-    e: React.KeyboardEvent<HTMLTextAreaElement>,
+    event: KeyboardEvent,
     segmentId: string,
     visibleIdx: number
-  ) => void;
-  onRecordCursor: (segmentId: string, el: HTMLTextAreaElement) => void;
+  ) => boolean;
+  onRecordCursor: (segmentId: string, start: number, end: number) => void;
   registerRowRef: (segmentId: string, el: HTMLDivElement | null) => void;
-  registerTextareaRef: (
+  registerEditorHandle: (
     segmentId: string,
-    el: HTMLTextAreaElement | null
+    handle: TargetEditorHandle | null
   ) => void;
 }

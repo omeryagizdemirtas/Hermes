@@ -1,3 +1,5 @@
+import { findNextMissingAtomicTag } from './atomicTags';
+
 export interface TagMatch {
   tag: string;
   start: number;
@@ -180,24 +182,7 @@ export function findNextMissingTag(
   source: string,
   target: string
 ): string | null {
-  const sourceTags = extractTags(source);
-  if (sourceTags.length === 0) return null;
-
-  const targetCounts = new Map<string, number>();
-  for (const t of extractTags(target)) {
-    targetCounts.set(t.tag, (targetCounts.get(t.tag) ?? 0) + 1);
-  }
-
-  for (const s of sourceTags) {
-    const remaining = targetCounts.get(s.tag) ?? 0;
-    if (remaining > 0) {
-      targetCounts.set(s.tag, remaining - 1);
-    } else {
-      return s.tag;
-    }
-  }
-
-  return null;
+  return findNextMissingAtomicTag(source, target);
 }
 
 export type CharLimitStatus = 'neutral' | 'warning' | 'exceeded';
