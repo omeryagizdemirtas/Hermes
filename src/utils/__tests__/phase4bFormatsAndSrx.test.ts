@@ -317,6 +317,145 @@ describe('Phase 4B — Agency & Localization File Formats + SRX 2.0 Engine', () 
     expect(tus[1].getAttribute('mq:locked')).toBe('true');
   });
 
+  it('preserves escaped XML text (&lt;b&gt;x&lt;/b&gt;), real inline tags, and unchanged segments in .sdlxliff and .mqxliff round-trips', async () => {
+    // 1. SDLXLIFF round-trip
+    const sdlXml = `<?xml version="1.0" encoding="utf-8"?>
+<xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:sdl="http://sdl.com/FileTypes/SdlXliff/1.0" version="1.2">
+  <file original="escaped.docx" source-language="en-US" target-language="tr-TR" datatype="x-sdlfilterframework2">
+    <body>
+      <trans-unit id="tu-1">
+        <source>&lt;b&gt;x&lt;/b&gt; &lt;b&gt;x&lt;/b&gt; Use &lt;b&gt;x&lt;/b&gt; with Save</source>
+        <seg-source>
+          <mrk mtype="seg" mid="1">&lt;b&gt;x&lt;/b&gt;</mrk>
+          <mrk mtype="seg" mid="2">&lt;b&gt;x&lt;/b&gt;</mrk>
+          <mrk mtype="seg" mid="3">Use &lt;b&gt;x&lt;/b&gt; with <g id="1">Save</g></mrk>
+        </seg-source>
+        <target>
+          <mrk mtype="seg" mid="1">&lt;b&gt;x&lt;/b&gt;</mrk>
+          <mrk mtype="seg" mid="2"/>
+          <mrk mtype="seg" mid="3"/>
+        </target>
+        <sdl:seg-defs>
+          <sdl:seg id="1" conf="Draft" origin="tm"/>
+          <sdl:seg id="2" conf="Unspecified"/>
+          <sdl:seg id="3" conf="Unspecified"/>
+        </sdl:seg-defs>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>`;
+
+    const sdlImported = await importTranslationFile(
+      makeTextFile(sdlXml, 'escaped.sdlxliff', 'application/xml')
+    );
+    expect(sdlImported.segments).toHaveLength(3);
+    expect(sdlImported.segments[0].source).toBe('&lt;b&gt;x&lt;/b&gt;');
+    expect(sdlImported.segments[0].target).toBe('&lt;b&gt;x&lt;/b&gt;');
+    expect(sdlImported.segments[1].source).toBe('&lt;b&gt;x&lt;/b&gt;');
+    expect(sdlImported.segments[2].source).toBe(
+      'Use &lt;b&gt;x&lt;/b&gt; with <g id="1">Save</g>'
+    );
+
+    const sdlSegments: Segment[] = [
+      sdlImported.segments[0], // untouched
+      sdlImported.segments[1], // untranslated -> fallback-source writes escaped text
+      {
+        ...sdlImported.segments[2],
+        target: 'Metin &lt;b&gt;x&lt;/b&gt; ve <g id="1">Kaydet</g>',
+      },
+    ];
+
+    await exportOriginalFormat(
+      makeProject(sdlImported, sdlSegments),
+      sdlSegments,
+      { emptySegmentPolicy: 'fallback-source' }
+    );
+
+    const sdlOut = String(capturedExports[0].content);
+    const sdlParsed = new DOMParser().parseFromString(sdlOut, 'application/xml');
+    expect(sdlParsed.querySelector('parsererror')).toBeNull();
+    const sdlTarget = sdlParsed.getElementsByTagNameNS('*', 'target')[0];
+    const sdlMrks = Array.from(sdlTarget.getElementsByTagNameNS('*', 'mrk'));
+    expect(sdlMrks).toHaveLength(3);
+
+    // mid="1" (untouched): escaped text must NOT turn into <b> element
+    expect(sdlMrks[0].getElementsByTagNameNS('*', 'b')).toHaveLength(0);
+    expect(sdlMrks[0].textContent).toBe('<b>x</b>');
+    // mid="2" (fallback-source): escaped text must NOT turn into <b> element
+    expect(sdlMrks[1].getElementsByTagNameNS('*', 'b')).toHaveLength(0);
+    expect(sdlMrks[1].textContent).toBe('<b>x</b>');
+    // mid="3" (mixed): &lt;b&gt;x&lt;/b&gt; stays text, <g id="1"> stays real XML element
+    expect(sdlMrks[2].getElementsByTagNameNS('*', 'b')).toHaveLength(0);
+    expect(sdlMrks[2].getElementsByTagNameNS('*', 'g')).toHaveLength(1);
+    expect(sdlMrks[2].textContent).toBe('Metin <b>x</b> ve Kaydet');
+    expect(sdlOut).not.toContain('<b>x</b>');
+
+    // 2. MQXLIFF round-trip
+    capturedExports.length = 0;
+    const mqXml = `<?xml version="1.0" encoding="utf-8"?>
+<xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:mq="MQXliff" version="1.2">
+  <file original="escaped.docx" source-language="en-US" target-language="tr-TR" datatype="x-memoq">
+    <body>
+      <trans-unit id="1" mq:status="PreTranslated">
+        <source>&lt;b&gt;x&lt;/b&gt;</source>
+        <target>&lt;b&gt;x&lt;/b&gt;</target>
+      </trans-unit>
+      <trans-unit id="2" mq:status="NotStarted">
+        <source>&lt;b&gt;x&lt;/b&gt;</source>
+        <target/>
+      </trans-unit>
+      <trans-unit id="3" mq:status="NotStarted">
+        <source>Keep &lt;b&gt;x&lt;/b&gt; and <ph id="1">{v}</ph></source>
+        <target/>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>`;
+
+    const mqImported = await importTranslationFile(
+      makeTextFile(mqXml, 'escaped.mqxliff', 'application/xml')
+    );
+    expect(mqImported.segments).toHaveLength(3);
+    expect(mqImported.segments[0].source).toBe('&lt;b&gt;x&lt;/b&gt;');
+    expect(mqImported.segments[0].target).toBe('&lt;b&gt;x&lt;/b&gt;');
+
+    const mqSegments: Segment[] = [
+      mqImported.segments[0], // untouched -> keeps text AND mq:status="PreTranslated"
+      mqImported.segments[1], // untranslated -> fallback-source
+      {
+        ...mqImported.segments[2],
+        target: '&lt;b&gt;x&lt;/b&gt; ve <ph id="1">{v}</ph> koru',
+      },
+    ];
+
+    await exportOriginalFormat(
+      makeProject(mqImported, mqSegments),
+      mqSegments,
+      { emptySegmentPolicy: 'fallback-source' }
+    );
+
+    const mqOut = String(capturedExports[0].content);
+    const mqParsed = new DOMParser().parseFromString(mqOut, 'application/xml');
+    expect(mqParsed.querySelector('parsererror')).toBeNull();
+    const mqTus = Array.from(mqParsed.getElementsByTagNameNS('*', 'trans-unit'));
+    const mqTargets = mqTus.map(
+      (tu) => tu.getElementsByTagNameNS('*', 'target')[0]
+    );
+
+    // TU 1 (untouched): escaped text preserved & mq:status untouched
+    expect(mqTargets[0].getElementsByTagNameNS('*', 'b')).toHaveLength(0);
+    expect(mqTargets[0].textContent).toBe('<b>x</b>');
+    expect(mqTus[0].getAttribute('mq:status')).toBe('PreTranslated');
+    // TU 2 (fallback-source): escaped text preserved
+    expect(mqTargets[1].getElementsByTagNameNS('*', 'b')).toHaveLength(0);
+    expect(mqTargets[1].textContent).toBe('<b>x</b>');
+    // TU 3 (mixed): escaped text + real <ph>
+    expect(mqTargets[2].getElementsByTagNameNS('*', 'b')).toHaveLength(0);
+    expect(mqTargets[2].getElementsByTagNameNS('*', 'ph')).toHaveLength(1);
+    expect(mqTargets[2].textContent).toBe('<b>x</b> ve {v} koru');
+    expect(mqOut).not.toContain('<b>x</b>');
+  });
+
   it('round-trips GNU Gettext .po preserving headers, msgctxt, developer comments, plurals, and multiline escapes', async () => {
     const rawPo = [
       'msgid ""',

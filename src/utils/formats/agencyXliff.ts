@@ -7,6 +7,8 @@ import type {
 import { saveExportedFile, type SaveFileResult } from '../downloadUtils';
 
 const XML_LIKE_TAG_RE = /<\/?[a-zA-Z_][\w:.-]*(?:\s[^<>]*)?\/?>/;
+const XML_ENTITY_RE = /&(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);/;
+const CDATA_RE = /<!\[CDATA\[[\s\S]*?\]\]>/;
 
 const SDL_CONFIRMED_STATES = new Set([
   'translated',
@@ -120,13 +122,6 @@ function buildRootXmlnsDecls(rootEl: Element): string {
   return decls.length > 0 ? ` ${decls.join(' ')}` : '';
 }
 
-function elementHasChildElements(el: Element): boolean {
-  for (const child of Array.from(el.childNodes)) {
-    if (child.nodeType === Node.ELEMENT_NODE) return true;
-  }
-  return false;
-}
-
 function serializeXmlNode(
   node: Node,
   inheritedDefaultNs: string | null
@@ -168,9 +163,6 @@ function extractInnerXml(
   rootNs: string | null
 ): string {
   if (!el) return '';
-  if (!elementHasChildElements(el)) {
-    return (el.textContent ?? '').trim();
-  }
   let out = '';
   for (const child of Array.from(el.childNodes)) {
     out += serializeXmlNode(child, rootNs);
@@ -190,13 +182,21 @@ function populateXmlContainer(
   }
   if (text.length === 0) return { fallbackUsed: false };
 
-  if (!XML_LIKE_TAG_RE.test(text)) {
+  const hasTags = XML_LIKE_TAG_RE.test(text);
+  const hasCdata = CDATA_RE.test(text);
+  const hasEntities = XML_ENTITY_RE.test(text);
+
+  if (!hasTags && !hasCdata && !hasEntities) {
     targetEl.textContent = text;
     return { fallbackUsed: false };
   }
 
-  const sanitized = sanitizeBareAmpersands(text);
-  const wrapperXml = `<__hermes_target__${rootXmlnsDecls}>${sanitized}</__hermes_target__>`;
+  let fragment = sanitizeBareAmpersands(text);
+  if (!hasTags && !hasCdata) {
+    fragment = fragment.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  const wrapperXml = `<__hermes_target__${rootXmlnsDecls}>${fragment}</__hermes_target__>`;
   const fragDoc = parser.parseFromString(wrapperXml, 'application/xml');
   const hasError =
     fragDoc.querySelector('parsererror') !== null ||
@@ -423,6 +423,7 @@ export async function exportSdlXliffProject(
     const finalText = getEffectiveText(group, emptySegmentPolicy);
 
     let targetEl = getDirectChildByLocalName(tu, 'target');
+    const targetElWasCreated = !targetEl;
     if (!targetEl) {
       targetEl = ns
         ? doc.createElementNS(ns, targetTagName)
@@ -443,10 +444,14 @@ export async function exportSdlXliffProject(
       }
     }
 
+    const desiredText =
+      isUntranslated && emptySegmentPolicy === 'keep-empty' ? '' : finalText;
+
     if (mid) {
       let tgtMrk = getSegMrkElements(targetEl).find(
         (m) => m.getAttribute('mid') === mid
       );
+      const tgtMrkExisted = !targetElWasCreated && Boolean(tgtMrk);
       if (!tgtMrk) {
         tgtMrk = ns
           ? doc.createElementNS(ns, prefix ? `${prefix}:mrk` : 'mrk')
@@ -456,13 +461,14 @@ export async function exportSdlXliffProject(
         targetEl.appendChild(tgtMrk);
       }
 
-      if (isUntranslated && emptySegmentPolicy === 'keep-empty') {
-        populateXmlContainer(doc, tgtMrk, '', parser, rootXmlnsDecls);
-      } else {
+      const contentUnchanged =
+        tgtMrkExisted && extractInnerXml(tgtMrk, ns) === desiredText;
+
+      if (!contentUnchanged) {
         const { fallbackUsed } = populateXmlContainer(
           doc,
           tgtMrk,
-          finalText,
+          desiredText,
           parser,
           rootXmlnsDecls
         );
@@ -476,14 +482,20 @@ export async function exportSdlXliffProject(
           (el) => el.getAttribute('id') === mid
         );
         if (sdlSeg) {
+          const existingConf = sdlSeg.getAttribute('conf') ?? '';
+          const wasConfirmed = SDL_CONFIRMED_STATES.has(
+            existingConf.toLowerCase()
+          );
+
           if (isUntranslated && emptySegmentPolicy === 'keep-empty') {
-            sdlSeg.setAttribute('conf', 'Unspecified');
+            if (!contentUnchanged || wasConfirmed) {
+              sdlSeg.setAttribute('conf', 'Unspecified');
+            }
           } else if (isConfirmed) {
-            const existingConf = sdlSeg.getAttribute('conf') ?? '';
-            if (!SDL_CONFIRMED_STATES.has(existingConf.toLowerCase())) {
+            if (!wasConfirmed) {
               sdlSeg.setAttribute('conf', 'Translated');
             }
-          } else {
+          } else if (!contentUnchanged || wasConfirmed) {
             sdlSeg.setAttribute('conf', 'Draft');
           }
 
@@ -495,13 +507,13 @@ export async function exportSdlXliffProject(
         }
       }
     } else {
-      if (isUntranslated && emptySegmentPolicy === 'keep-empty') {
-        populateXmlContainer(doc, targetEl, '', parser, rootXmlnsDecls);
-      } else {
+      const contentUnchanged =
+        !targetElWasCreated && extractInnerXml(targetEl, ns) === desiredText;
+      if (!contentUnchanged) {
         const { fallbackUsed } = populateXmlContainer(
           doc,
           targetEl,
-          finalText,
+          desiredText,
           parser,
           rootXmlnsDecls
         );
@@ -668,6 +680,7 @@ export async function exportMqXliffProject(
     const finalText = getEffectiveText(group, emptySegmentPolicy);
 
     let targetEl = getDirectChildByLocalName(tu, 'target');
+    const targetElExisted = Boolean(targetEl);
     if (!targetEl) {
       targetEl = ns
         ? doc.createElementNS(ns, targetTagName)
@@ -680,27 +693,35 @@ export async function exportMqXliffProject(
       }
     }
 
-    if (isUntranslated && emptySegmentPolicy === 'keep-empty') {
-      populateXmlContainer(doc, targetEl, '', parser, rootXmlnsDecls);
-      setNamespacedAttr(tu, 'mq', mqNsUri, 'status', 'NotStarted');
-    } else {
+    const desiredText =
+      isUntranslated && emptySegmentPolicy === 'keep-empty' ? '' : finalText;
+    const contentUnchanged =
+      targetElExisted && extractInnerXml(targetEl, ns) === desiredText;
+
+    if (!contentUnchanged) {
       const { fallbackUsed } = populateXmlContainer(
         doc,
         targetEl,
-        finalText,
+        desiredText,
         parser,
         rootXmlnsDecls
       );
       if (fallbackUsed) malformedIndices.push(group[0].index);
+    }
 
-      if (isConfirmed) {
-        const curStatus = getAttrByLocalName(tu, 'status') ?? '';
-        if (!MQ_CONFIRMED_STATES.has(curStatus.toLowerCase())) {
-          setNamespacedAttr(tu, 'mq', mqNsUri, 'status', 'ManuallyConfirmed');
-        }
-      } else {
-        setNamespacedAttr(tu, 'mq', mqNsUri, 'status', 'Edited');
+    const curStatus = getAttrByLocalName(tu, 'status') ?? '';
+    const wasConfirmed = MQ_CONFIRMED_STATES.has(curStatus.toLowerCase());
+
+    if (isUntranslated && emptySegmentPolicy === 'keep-empty') {
+      if (!contentUnchanged || wasConfirmed) {
+        setNamespacedAttr(tu, 'mq', mqNsUri, 'status', 'NotStarted');
       }
+    } else if (isConfirmed) {
+      if (!wasConfirmed) {
+        setNamespacedAttr(tu, 'mq', mqNsUri, 'status', 'ManuallyConfirmed');
+      }
+    } else if (!contentUnchanged || wasConfirmed) {
+      setNamespacedAttr(tu, 'mq', mqNsUri, 'status', 'Edited');
     }
 
     if (isLocked) {
