@@ -1,7 +1,10 @@
 import type {
+  AiToneProfile,
+  ErrorSpanAnnotation,
   GlossaryTerm,
   ImportedFileInfo,
   LanguageCode,
+  PendingAiSuggestion,
   QaEditorSettings,
   QaIssue,
   Segment,
@@ -63,6 +66,17 @@ export interface SideBySideEditorProps {
   defaultMaxChars?: number;
   onSetProjectDefaultMaxChars: (maxChars: number | undefined) => void;
   onSetSegmentMaxChars: (segmentId: string, maxChars: number | undefined) => void;
+  toneProfile: AiToneProfile;
+  onToneProfileChange: (tone: AiToneProfile) => void;
+  pendingSuggestions?: Record<string, PendingAiSuggestion>;
+  onAcceptPendingSuggestion?: (segmentId: string) => void;
+  onDismissPendingSuggestion?: (segmentId: string) => void;
+  // v1.5.0 Faz 3B — Error Span Annotation Mode
+  annotationMode?: boolean;
+  onToggleAnnotationMode?: () => void;
+  errorSpans?: ErrorSpanAnnotation[];
+  onAddErrorSpan?: (span: ErrorSpanAnnotation) => void;
+  onDeleteErrorSpan?: (spanId: string) => void;
   sourceLang?: LanguageCode;
   targetLang?: LanguageCode;
   targetLangIso?: string;
@@ -123,6 +137,13 @@ export interface SegmentRowProps {
   isHighlighted: boolean;
   isConfirmed: boolean;
   isAiDraft: boolean;
+  pendingSuggestion?: PendingAiSuggestion | null;
+  onAcceptPendingSuggestion?: (segmentId: string) => void;
+  onDismissPendingSuggestion?: (segmentId: string) => void;
+  annotationMode?: boolean;
+  segmentErrorSpans?: ErrorSpanAnnotation[];
+  onAddErrorSpan?: (span: ErrorSpanAnnotation) => void;
+  onDeleteErrorSpan?: (spanId: string) => void;
   isTranslatingThis: boolean;
   isBatchRunning: boolean;
   hasSearchMatch: boolean;

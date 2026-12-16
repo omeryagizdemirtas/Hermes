@@ -216,12 +216,16 @@ function buildGuideSections(bindings: ShortcutBindings): GuideSectionConfig[] {
           keys: comboToKeys(bindings.run_qa),
         },
         {
-          title: 'MQM Ceza Puanı ve Geçme Eşikleri',
-          body: 'Açık bulgular MQM standart ağırlıklarıyla puanlanır: Kritik = ×5, Uyarı = ×2, Öneri = ×0.5 ceza puanı (en az 100 kelime tabanı). 95 ve üzeri Geçti, 85–94.9 Revizyon, 85 altı Kaldı olarak derecelendirilir.',
+          title: 'ISO 5060 / MQM 2.0 Kalibreli Puanlama ve LQA Profilleri',
+          body: 'Açık bulgular ve LQA Error Span işaretleri 7 MQM boyutunda Neutral=0, Minor=1, Major=5, Critical=25 çarpanlarıyla hesaplanır (APT, RQS, NPT, CQS). Genel, Hukuk/Tıp, Pazarlama/Kreatif veya Yazılım/UI profili seçebilir; Tek Critical = FAIL ve tekrarlanan hataları Nötr (0) sayma kurallarını açabilirsiniz.',
+        },
+        {
+          title: 'Hızlı Error Span Annotation (LQA İşaretle) Modu',
+          body: 'Editör araç çubuğundaki LQA İşaretle anahtarını açıp hedef metinde hatalı kelime veya öbeği seçerek tek tıkla Minor / Major / Critical ve isteğe bağlı kısa not ekleyebilirsiniz. İşaretler proje ile kaydedilir ve MQM 2.0 skoruna otomatik yansır.',
         },
         {
           title: 'Raporlama ve Yazdırılabilir PDF Sertifika',
-          body: 'QA sonuçlarını Markdown (.md), Excel uyumlu UTF-8 BOM CSV (.csv) veya monokrom Hermes başlıklı MQM Kalite Kontrol Sertifikası (.html) olarak indirebilir; HTML raporunu tek tıkla PDF olarak yazdırabilirsiniz.',
+          body: 'QA sonuçlarını filtrelenebilir ISO 5060 / MQM 2.0 HTML/PDF sertifikası (.html), Excel uyumlu UTF-8 BOM CSV (.csv), yapısal XML (.xml) veya Markdown (.md) olarak dışa aktarabilirsiniz.',
         },
       ],
     },

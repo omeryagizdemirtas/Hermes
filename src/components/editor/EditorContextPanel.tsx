@@ -1,8 +1,11 @@
 import type { RefObject } from 'react';
-import { Database, PanelRightClose, ShieldAlert } from 'lucide-react';
+import { Bot, Check, Database, PanelRightClose, ShieldAlert, X } from 'lucide-react';
 import type {
   AiProvider,
+  ErrorSpanAnnotation,
   LanguageCode,
+  PendingAiSuggestion,
+  ProjectMqmConfig,
   QaIssue,
   Segment,
   TmEntry,
@@ -20,6 +23,10 @@ export interface EditorContextPanelProps {
   // QA props
   segments: Segment[];
   qaIssues: QaIssue[];
+  mqmConfig?: ProjectMqmConfig;
+  onUpdateMqmConfig?: (next: ProjectMqmConfig) => void;
+  errorSpans?: ErrorSpanAnnotation[];
+  onDeleteErrorSpan?: (spanId: string) => void;
   hasRunQa: boolean;
   openQaCount: number;
   isAiLoading: boolean;
@@ -32,9 +39,16 @@ export interface EditorContextPanelProps {
   onSelectIssue: (issue: QaIssue) => void;
   onFocusSegment: (segmentId: string) => void;
   onApplyFix: (issue: QaIssue, customFix?: string) => void;
-  onExportMqmHtml: () => void;
+  onToggleIgnoreIssue?: (fingerprint: string) => void;
+  onExportMqmHtml: (filteredIssues?: QaIssue[]) => void;
+  onExportCsv?: (filteredIssues?: QaIssue[]) => void;
+  onExportXml?: (filteredIssues?: QaIssue[]) => void;
   onOpenAiSettings: () => void;
   onEnableAi: () => void;
+  // Pending AGT ghost suggestion for active segment (optional side-panel view)
+  activePendingSuggestion?: PendingAiSuggestion | null;
+  onAcceptPendingSuggestion?: (segmentId: string) => void;
+  onDismissPendingSuggestion?: (segmentId: string) => void;
   // TM & Concordance props
   tmCount: number;
   activeSegment: Segment | null;
@@ -64,6 +78,10 @@ export function EditorContextPanel({
   onCollapse,
   segments,
   qaIssues,
+  mqmConfig,
+  onUpdateMqmConfig,
+  errorSpans,
+  onDeleteErrorSpan,
   hasRunQa,
   openQaCount,
   isAiLoading,
@@ -76,9 +94,15 @@ export function EditorContextPanel({
   onSelectIssue,
   onFocusSegment,
   onApplyFix,
+  onToggleIgnoreIssue,
   onExportMqmHtml,
+  onExportCsv,
+  onExportXml,
   onOpenAiSettings,
   onEnableAi,
+  activePendingSuggestion,
+  onAcceptPendingSuggestion,
+  onDismissPendingSuggestion,
   tmCount,
   activeSegment,
   sourceLang,
@@ -161,11 +185,57 @@ export function EditorContextPanel({
           </button>
         </div>
 
+        {/* Optional Side-Panel AGT Suggestion Card (anti-MT-speak ghost mode) */}
+        {activePendingSuggestion && activeSegment && (
+          <div className="border-b border-ai-border bg-ai-soft/60 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ai-fg">
+                <Bot className="h-3.5 w-3.5 text-ai-icon" />
+                AGT Önerisi (#{activeSegment.index})
+              </span>
+              <div className="flex items-center gap-1">
+                {onAcceptPendingSuggestion && (
+                  <button
+                    type="button"
+                    onClick={() => onAcceptPendingSuggestion(activeSegment.id)}
+                    className="inline-flex items-center gap-1 rounded-xs bg-accent px-2 py-0.5 text-xs font-semibold text-on-accent hover:bg-accent-hover"
+                  >
+                    <Check className="h-3 w-3" />
+                    Uygula
+                  </button>
+                )}
+                {onDismissPendingSuggestion && (
+                  <button
+                    type="button"
+                    onClick={() => onDismissPendingSuggestion(activeSegment.id)}
+                    aria-label="Öneriyi kapat"
+                    className="rounded-xs p-0.5 text-fg-muted hover:bg-surface hover:text-fg"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+            <p className="mt-1.5 rounded-control border border-ai-border/70 bg-surface p-2 text-[13px] leading-relaxed text-fg">
+              {activePendingSuggestion.translation}
+            </p>
+            <p className="mt-1 text-[11px] text-fg-muted">
+              {activePendingSuggestion.tmMatchCount} TM •{' '}
+              {activePendingSuggestion.glossaryTermCount} sözlükçe terimi ile
+              üretildi
+            </p>
+          </div>
+        )}
+
         {activeTab === 'qa' ? (
           <QaReportPanel
             embedded
             segments={segments}
             issues={qaIssues}
+            mqmConfig={mqmConfig}
+            onUpdateMqmConfig={onUpdateMqmConfig}
+            errorSpans={errorSpans}
+            onDeleteErrorSpan={onDeleteErrorSpan}
             hasRunQa={hasRunQa}
             isAiLoading={isAiLoading}
             aiError={aiError}
@@ -177,7 +247,10 @@ export function EditorContextPanel({
             onSelectIssue={onSelectIssue}
             onFocusSegment={onFocusSegment}
             onApplyFix={onApplyFix}
+            onToggleIgnoreIssue={onToggleIgnoreIssue}
             onExportMqmHtml={onExportMqmHtml}
+            onExportCsv={onExportCsv}
+            onExportXml={onExportXml}
             onOpenSettings={onOpenAiSettings}
             onEnableAi={onEnableAi}
           />

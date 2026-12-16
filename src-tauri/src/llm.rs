@@ -719,6 +719,8 @@ fn parse_qa_issues_from_value(val: &Value) -> Vec<RawAiQaIssue> {
     out
 }
 
+const AGT_TRANSLATE_SYSTEM_PROMPT: &str = "Sen Adaptive Generative Translation (AGT) ilkeleriyle çalışan profesyonel bir çevirmen ve yerelleştirme uzmanısın. Verilen Çeviri Belleği (TM) eşleşmelerine, zorunlu sözlükçe terimlerine, ton/resmiyet profiline ve satır içi etiket koruma kurallarına (<g>, <x/>, {0}, %s, [1] vb.) eksiksiz uy; yasaklı terimleri asla kullanma. Yanıtını yalnızca geçerli JSON biçiminde döndür: {\"translation\": \"...\"}. Ek açıklama veya markdown ekleme.";
+
 pub async fn execute_translate(
     client: &Client,
     req: LlmTranslateRequest,
@@ -730,6 +732,9 @@ pub async fn execute_translate(
     match req.provider {
         LlmProvider::Gemini => {
             let body = json!({
+                "systemInstruction": {
+                    "parts": [{ "text": AGT_TRANSLATE_SYSTEM_PROMPT }]
+                },
                 "contents": [{ "role": "user", "parts": [{ "text": req.prompt }] }],
                 "generationConfig": {
                     "temperature": 0.2,
@@ -770,12 +775,11 @@ pub async fn execute_translate(
                 "Geçersiz Yerel LLM sunucu yapılandırması.".to_string()
             })?;
 
-            let system_prompt = "Sen profesyonel bir çevirmen ve yerelleştirme uzmanısın. Yanıtını yalnızca geçerli JSON biçiminde döndür: {\"translation\": \"...\"}. Ek açıklama veya markdown ekleme.";
             let raw = request_local_chat_completion(
                 client,
                 &base_url,
                 &req.model,
-                system_prompt,
+                AGT_TRANSLATE_SYSTEM_PROMPT,
                 &req.prompt,
                 0.2,
                 120,

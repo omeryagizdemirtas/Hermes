@@ -8,11 +8,17 @@ import {
 import { isTauriRuntime } from '../services/tmService';
 import {
   LANGUAGE_OPTIONS,
+  resolveSegmentStatus,
+  type AiToneProfile,
+  type ErrorSpanAnnotation,
   type GlossaryTerm,
   type LanguageCode,
   type Project,
+  type ProjectMqmConfig,
+  type QaChecklistRule,
   type QaEditorSettings,
   type Segment,
+  type SegmentStatus,
 } from '../types/qa';
 import {
   resolveProjectGlossary,
@@ -288,8 +294,13 @@ export function useProjects({
   const derivedSegmentCacheRef = useRef<Map<string, Segment>>(new Map());
 
   const segments = useMemo(() => {
+    const confirmed = activeProject.confirmedSegmentIds ?? {};
+    const aiDrafts = activeProject.aiTranslatedSegmentIds ?? {};
     if (Array.isArray(activeProject.structuredSegments)) {
-      return activeProject.structuredSegments;
+      return activeProject.structuredSegments.map((seg) => {
+        const status = resolveSegmentStatus(seg, confirmed, aiDrafts);
+        return seg.status === status ? seg : { ...seg, status };
+      });
     }
     const built = buildSegments(
       activeProject.sourceText,
@@ -309,6 +320,7 @@ export function useProjects({
         maxCharsMap[seg.id] && maxCharsMap[seg.id] > 0
           ? maxCharsMap[seg.id]
           : undefined;
+      const status = resolveSegmentStatus(seg, confirmed, aiDrafts);
       const prev = prevCache.get(seg.id);
       const reusable =
         prev !== undefined &&
@@ -318,11 +330,13 @@ export function useProjects({
         prev.target === seg.target &&
         prev.locked === locked &&
         prev.comment === comment &&
-        prev.maxChars === maxChars;
+        prev.maxChars === maxChars &&
+        prev.status === status;
       const finalSeg: Segment = reusable
         ? prev
         : {
             ...seg,
+            status,
             ...(locked ? { locked } : {}),
             ...(comment ? { comment } : {}),
             ...(maxChars !== undefined ? { maxChars } : {}),
@@ -339,6 +353,8 @@ export function useProjects({
     activeProject.sourceText,
     activeProject.targetText,
     activeProject.segmentationMode,
+    activeProject.confirmedSegmentIds,
+    activeProject.aiTranslatedSegmentIds,
     activeProject.lockedSegmentIds,
     activeProject.segmentComments,
     activeProject.maxCharsBySegmentId,
@@ -484,16 +500,111 @@ export function useProjects({
     );
   }, [activeProject.localOnlyPolicy, updateActiveProject, showToast]);
 
+  const handleSetProjectToneProfile = useCallback(
+    (toneProfile: AiToneProfile) => {
+      updateActiveProject((p) => ({
+        ...p,
+        toneProfile,
+      }));
+    },
+    [updateActiveProject]
+  );
+
+  const handleToggleIgnoreQaFingerprint = useEventCallback(
+    (fingerprint: string) => {
+      if (!fingerprint) return;
+      let nextIgnored = false;
+      updateActiveProject((p) => {
+        const nextMap = { ...(p.ignoredQaFingerprints ?? {}) };
+        if (nextMap[fingerprint]) {
+          delete nextMap[fingerprint];
+          nextIgnored = false;
+        } else {
+          nextMap[fingerprint] = true;
+          nextIgnored = true;
+        }
+        return { ...p, ignoredQaFingerprints: nextMap };
+      });
+      showToast(
+        nextIgnored
+          ? 'Bulgu yanlış pozitif olarak yoksayıldı — sonraki denetimlerde gizlenecek.'
+          : 'Yoksayma kaldırıldı — bulgu tekrar aktif.',
+        'info'
+      );
+    }
+  );
+
+  const handleSaveProjectChecklistRules = useCallback(
+    (rules: QaChecklistRule[]) => {
+      const normalized = rules.map((r) => ({
+        ...r,
+        scope: 'project' as const,
+      }));
+      updateActiveProject((p) => ({
+        ...p,
+        qaChecklistRules: normalized,
+      }));
+    },
+    [updateActiveProject]
+  );
+
+  const handleUpdateMqmConfig = useCallback(
+    (nextConfig: ProjectMqmConfig) => {
+      updateActiveProject((p) => ({
+        ...p,
+        mqmConfig: nextConfig,
+      }));
+    },
+    [updateActiveProject]
+  );
+
+  const handleAddErrorSpan = useEventCallback((span: ErrorSpanAnnotation) => {
+    updateActiveProject((p) => ({
+      ...p,
+      errorSpans: [...(p.errorSpans ?? []), span],
+    }));
+    showToast(
+      `Hata işareti eklendi (${span.severity.toUpperCase()}): "${span.selectedText.slice(0, 32)}"`,
+      'info'
+    );
+  });
+
+  const handleDeleteErrorSpan = useEventCallback((spanId: string) => {
+    updateActiveProject((p) => ({
+      ...p,
+      errorSpans: (p.errorSpans ?? []).filter((s) => s.id !== spanId),
+    }));
+  });
+
   // Stable identity (useEventCallback) so memoized rows are not invalidated on every keystroke.
   const handleSegmentTargetChange = useEventCallback(
     (segmentId: string, newTarget: string) => {
       const current = segments.find((s) => s.id === segmentId);
       if (!current || current.locked) return;
 
-      const updatedSegments = segments.map((seg) =>
-        seg.id === segmentId ? { ...seg, target: newTarget } : seg
-      );
-      updateActiveProject((p) => applySegmentsToProject(p, updatedSegments));
+      const isNowEmpty = newTarget.trim().length === 0;
+      const updatedSegments = segments.map((seg) => {
+        if (seg.id !== segmentId) return seg;
+        // Preserve `machine_draft` until confirmed unless user clears the target completely
+        const nextStatus: SegmentStatus = isNowEmpty
+          ? 'empty'
+          : seg.status === 'machine_draft'
+            ? 'machine_draft'
+            : seg.status === 'confirmed'
+              ? 'confirmed'
+              : 'draft';
+        return { ...seg, target: newTarget, status: nextStatus };
+      });
+      updateActiveProject((p) => {
+        const nextAiMap = { ...(p.aiTranslatedSegmentIds ?? {}) };
+        if (isNowEmpty) {
+          delete nextAiMap[segmentId];
+        }
+        return {
+          ...applySegmentsToProject(p, updatedSegments),
+          aiTranslatedSegmentIds: nextAiMap,
+        };
+      });
     }
   );
 
@@ -511,7 +622,13 @@ export function useProjects({
   const applyAiTranslatedTarget = useCallback(
     (segmentId: string, translatedText: string, baseSegments: Segment[]) => {
       const updatedSegments = baseSegments.map((seg) =>
-        seg.id === segmentId ? { ...seg, target: translatedText } : seg
+        seg.id === segmentId
+          ? {
+              ...seg,
+              target: translatedText,
+              status: 'machine_draft' as const,
+            }
+          : seg
       );
       updateActiveProject((p) => {
         const nextConfirmed = { ...p.confirmedSegmentIds };
@@ -583,10 +700,21 @@ export function useProjects({
 
       updateActiveProject((p) => {
         const nextConfirmed = { ...p.confirmedSegmentIds, [segmentId]: true };
-        if (!updatedSegments) {
-          return { ...p, confirmedSegmentIds: nextConfirmed };
-        }
         const nextAiMap = { ...(p.aiTranslatedSegmentIds ?? {}) };
+        delete nextAiMap[segmentId];
+        if (!updatedSegments) {
+          const confirmedSegs = Array.isArray(p.structuredSegments)
+            ? p.structuredSegments.map((s) =>
+                s.id === segmentId ? { ...s, status: 'confirmed' as const } : s
+              )
+            : undefined;
+          return {
+            ...p,
+            ...(confirmedSegs ? { structuredSegments: confirmedSegs } : {}),
+            confirmedSegmentIds: nextConfirmed,
+            aiTranslatedSegmentIds: nextAiMap,
+          };
+        }
         for (const id of propagatedIds) {
           delete nextAiMap[id];
           if (propagateConfirm) {
@@ -595,8 +723,20 @@ export function useProjects({
             delete nextConfirmed[id];
           }
         }
+        const finalSegs = updatedSegments.map((s) => {
+          if (s.id === segmentId) return { ...s, status: 'confirmed' as const };
+          if (propagatedIds.has(s.id)) {
+            return {
+              ...s,
+              status: propagateConfirm
+                ? ('confirmed' as const)
+                : ('draft' as const),
+            };
+          }
+          return s;
+        });
         return {
-          ...applySegmentsToProject(p, updatedSegments),
+          ...applySegmentsToProject(p, finalSegs),
           confirmedSegmentIds: nextConfirmed,
           aiTranslatedSegmentIds: nextAiMap,
         };
@@ -623,8 +763,14 @@ export function useProjects({
       const nextConfirmed = { ...p.confirmedSegmentIds, [segmentId]: true };
       const nextAiMap = { ...(p.aiTranslatedSegmentIds ?? {}) };
       delete nextAiMap[segmentId];
+      const confirmedSegs = Array.isArray(p.structuredSegments)
+        ? p.structuredSegments.map((s) =>
+            s.id === segmentId ? { ...s, status: 'confirmed' as const } : s
+          )
+        : undefined;
       return {
         ...p,
+        ...(confirmedSegs ? { structuredSegments: confirmedSegs } : {}),
         confirmedSegmentIds: nextConfirmed,
         aiTranslatedSegmentIds: nextAiMap,
       };
@@ -950,6 +1096,7 @@ export function useProjects({
         ...applySegmentsToProject(p, updatedSegments),
         confirmedSegmentIds: nextConfirmed,
         aiTranslatedSegmentIds: nextAiMap,
+        errorSpans: (p.errorSpans ?? []).filter((s) => !clearIds.has(s.segmentId)),
       };
     });
     onResetQa();
@@ -979,6 +1126,7 @@ export function useProjects({
         segmentComments: {},
         maxCharsBySegmentId: {},
         defaultMaxChars: undefined,
+        errorSpans: [],
       }));
       onResetQa();
       setHighlightedSegmentId(null);
@@ -1002,6 +1150,7 @@ export function useProjects({
         segmentComments: {},
         maxCharsBySegmentId: {},
         defaultMaxChars: undefined,
+        errorSpans: [],
       }));
       onResetQa();
       setHighlightedSegmentId(null);
@@ -1035,6 +1184,12 @@ export function useProjects({
     handleRenameProject,
     handleDeleteProject,
     handleToggleLocalOnlyPolicy,
+    handleSetProjectToneProfile,
+    handleToggleIgnoreQaFingerprint,
+    handleSaveProjectChecklistRules,
+    handleUpdateMqmConfig,
+    handleAddErrorSpan,
+    handleDeleteErrorSpan,
     handleSegmentTargetChange,
     handleBulkUpdateTargets,
     applyAiTranslatedTarget,

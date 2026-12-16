@@ -3,11 +3,20 @@ import { searchTmFuzzy } from '../services/tmService';
 import {
   LANGUAGE_OPTIONS,
   type AiSettings,
+  type AiToneProfile,
   type GlossaryTerm,
   type LanguageCode,
   type Segment,
+  type TmMatch,
 } from '../types/qa';
 import { extractTags } from '../utils/tagUtils';
+import { matchGlossaryTermsForSource } from '../utils/turkishMorph';
+
+export interface AgtTmExample {
+  source_text: string;
+  target_text: string;
+  score: number;
+}
 
 export interface PreTranslateContextOptions {
   segments: Segment[];
@@ -16,39 +25,92 @@ export interface PreTranslateContextOptions {
   settings: AiSettings;
   sourceLang: LanguageCode;
   targetLang: LanguageCode;
+  toneProfile?: AiToneProfile;
   localOnlyPolicy?: boolean;
   signal?: AbortSignal;
 }
 
+export interface PreTranslateResult {
+  translation: string;
+  tmMatchCount: number;
+  glossaryTermCount: number;
+  toneProfile: AiToneProfile;
+}
+
 export interface BuildPreTranslatePromptInput {
   current: Segment;
-  prevSeg: Segment | null;
-  nextSeg: Segment | null;
+  /** Up to 2 preceding segments for document coherence (preferred AGT field). */
+  prevSegments?: Segment[];
+  /** Legacy single preceding segment fallback. */
+  prevSeg?: Segment | null;
+  /** Next 1 following segment for discourse coherence. */
+  nextSeg?: Segment | null;
   glossaryTerms: GlossaryTerm[];
+  /** Top 3-5 fuzzy TM matches retrieved from SQLite FTS5. */
+  tmMatches?: AgtTmExample[];
+  toneProfile?: AiToneProfile;
   srcLangLabel: string;
   tgtLangLabel: string;
+  sourceLang?: LanguageCode;
+  /** Optional custom TM block override for backward compatibility. */
   tmHintBlock?: string;
 }
 
+const TONE_DIRECTIVES: Record<AiToneProfile, { label: string; guidance: string }> = {
+  default: {
+    label: 'Varsayılan',
+    guidance:
+      'Doğal, akıcı, bağlama sadık ve dengeli profesyonel yerelleştirme üslubu kullan.',
+  },
+  formal: {
+    label: 'Resmi',
+    guidance:
+      'Resmi ve kurumsal üslup kullan; Türkçe hitaplarda daima "siz" dili, mesafeli ve özenli ifade tercih et.',
+  },
+  casual: {
+    label: 'Samimi',
+    guidance:
+      'Sıcak, doğal ve kullanıcı dostu bir üslup kullan; hitaplarda samimi "sen" dili ve akıcı günlük ifadeler tercih et.',
+  },
+  technical: {
+    label: 'Teknik',
+    guidance:
+      'Kısa, açık, belirsizlikten uzak ve terminolojiye birebir sadık teknik dokümantasyon/yazılım arayüzü dili kullan.',
+  },
+};
+
+/**
+ * Adaptive Generative Translation (AGT) prompt builder.
+ * Automatically injects:
+ * 1. Top 3-5 fuzzy TM examples (source + target + similarity %)
+ * 2. Active-segment matched mandatory glossary terms & forbidden terms
+ * 3. Neighboring document context (previous 2 + next 1 segments)
+ * 4. Project / session tone & formality profile
+ * 5. Strict inline tag preservation directives
+ */
 export function buildPreTranslatePrompt({
   current,
+  prevSegments,
   prevSeg,
   nextSeg,
   glossaryTerms,
+  tmMatches,
+  toneProfile = 'default',
   srcLangLabel,
   tgtLangLabel,
+  sourceLang,
   tmHintBlock = '',
 }: BuildPreTranslatePromptInput): string {
-  const approvedTerms = glossaryTerms.filter(
-    (t) => !t.forbidden && t.source.trim() && t.target.trim()
-  );
-  const forbiddenTerms = glossaryTerms.filter(
-    (t) => t.forbidden && t.target.trim()
+  // 1. Active-segment matched glossary & forbidden terms (morphology-aware)
+  const { matchedApproved, matchedForbidden } = matchGlossaryTermsForSource(
+    current.source,
+    glossaryTerms,
+    sourceLang
   );
 
   const glossaryBlock =
-    approvedTerms.length > 0
-      ? `\nZorunlu Terimce (Termbase) Karşılıkları:\n${approvedTerms
+    matchedApproved.length > 0
+      ? `\nZorunlu Sözlükçe Terimleri (Aktif segmentle eşleşen — BİREBİR UYGULA):\n${matchedApproved
           .map(
             (t) =>
               `- [${t.domain}] "${t.source}" => "${t.target}"${
@@ -59,8 +121,8 @@ export function buildPreTranslatePrompt({
       : '';
 
   const forbiddenBlock =
-    forbiddenTerms.length > 0
-      ? `\nYASAKLI TERİMLER (Hedef çeviride KESİNLİKLE KULLANMA):\n${forbiddenTerms
+    matchedForbidden.length > 0
+      ? `\nYASAKLI TERİMLER (Hedef çeviride KESİNLİKLE KULLANMA):\n${matchedForbidden
           .map(
             (t) =>
               `- "${t.target}"${t.source ? ` (Kaynak: "${t.source}")` : ''}${
@@ -70,32 +132,60 @@ export function buildPreTranslatePrompt({
           .join('\n')}\n`
       : '';
 
+  // 2. Top 3-5 Fuzzy TM matches block
+  const effectiveTmMatches = (tmMatches ?? []).slice(0, 5);
+  const computedTmBlock =
+    effectiveTmMatches.length > 0
+      ? `\nÇeviri Belleği (TM) Benzer Eşleşmeleri (terminoloji ve üslup referansı — en yüksek ${effectiveTmMatches.length} eşleşme):\n${effectiveTmMatches
+          .map(
+            (m, i) =>
+              `${i + 1}. [%${m.score}] Kaynak: "${m.source_text}" => Hedef: "${m.target_text}"`
+          )
+          .join('\n')}\n`
+      : tmHintBlock;
+
+  // 3. Neighboring context: previous 2 + next 1 segments
+  const resolvedPrev: Segment[] =
+    prevSegments && prevSegments.length > 0
+      ? prevSegments.slice(-2)
+      : prevSeg
+        ? [prevSeg]
+        : [];
+
+  const contextLines: string[] = [];
+  resolvedPrev.forEach((seg, idx) => {
+    if (!seg.source.trim()) return;
+    const offset = resolvedPrev.length - idx;
+    contextLines.push(
+      `- Önceki Segment (-${offset}) Kaynak: "${seg.source}"${
+        seg.target.trim() ? ` | Hedef: "${seg.target}"` : ''
+      }`
+    );
+  });
+  if (nextSeg && nextSeg.source.trim()) {
+    contextLines.push(`- Sonraki Segment (+1) Kaynak: "${nextSeg.source}"`);
+  }
+
+  const contextBlock =
+    contextLines.length > 0
+      ? `\nKomşu Segment Bağlamı (önceki ${resolvedPrev.length} + sonraki ${
+          nextSeg && nextSeg.source.trim() ? 1 : 0
+        } segment — belge tutarlılığı için):\n${contextLines.join('\n')}\n`
+      : '';
+
+  // 4. Tone & Formality profile directive
+  const toneInfo = TONE_DIRECTIVES[toneProfile] ?? TONE_DIRECTIVES.default;
+  const toneBlock = `\nTon ve Resmiyet Profili (${toneInfo.label}):\n- ${toneInfo.guidance}\n`;
+
+  // 5. Strict inline tag preservation rule
   const tags = extractTags(current.source).map((t) => t.tag);
   const tagsBlock =
     tags.length > 0
-      ? `\nKRİTİK ETİKET KORUMA KURALI: Kaynak metinde şu etiketler/yer tutucular var: ${tags
+      ? `\nKRİTİK ETİKET KORUMA KURALI: Kaynak metinde şu satır içi etiketler/yer tutucular var: ${tags
           .map((t) => `"${t}"`)
           .join(
             ', '
-          )}. Bu etiketlerin TAMAMINI hiçbir karakterini değiştirmeden, çevirmeden ve eksiltmeden hedef çeviride doğru konumda koru!\n`
-      : '';
-
-  const contextLines: string[] = [];
-  if (prevSeg && prevSeg.source.trim()) {
-    contextLines.push(
-      `- Önceki Segment Kaynak: "${prevSeg.source}"${
-        prevSeg.target.trim() ? ` | Önceki Hedef: "${prevSeg.target}"` : ''
-      }`
-    );
-  }
-  if (nextSeg && nextSeg.source.trim()) {
-    contextLines.push(`- Sonraki Segment Kaynak: "${nextSeg.source}"`);
-  }
-  const contextBlock =
-    contextLines.length > 0
-      ? `\nKomşu Segment Bağlamı (üslup ve anlam tutarlılığı için):\n${contextLines.join(
-          '\n'
-        )}\n`
+          )}. Bu etiketlerin TAMAMINI hiçbir karakterini değiştirmeden, çevirmeden, birleştirmeden veya eksiltmeden hedef çeviride doğru konumda koru!\n`
       : '';
 
   const trimmedComment = current.comment?.trim() ?? '';
@@ -104,14 +194,20 @@ export function buildPreTranslatePrompt({
       ? `\nÇevirmen Notu / Bağlam: ${trimmedComment}\n`
       : '';
 
-  return `Sen profesyonel bir çevirmen ve yerelleştirme uzmanısın.
-Aşağıdaki kaynak metni ${srcLangLabel} dilinden ${tgtLangLabel} diline doğal, doğru ve bağlama uygun şekilde çevir.
+  const charLimitBlock =
+    current.maxChars && current.maxChars > 0
+      ? `\nKarakter Limiti: Etiketsiz hedef metin mümkünse ${current.maxChars} karakteri aşmamalıdır.\n`
+      : '';
 
-Kurallar:
-- Yalnızca hedef çeviriyi üret; açıklama, tırnak veya ekstra not ekleme.
-- Kaynak metindeki tüm etiketleri/yer tutucuları ([1], [/1], {name}, {{var}}, %s, <b>, <i>, \\n vb.) birebir koru.
-- Terimce kurallarına uy ve yasaklı terimleri kesinlikle kullanma.
-${contextBlock}${commentBlock}${glossaryBlock}${forbiddenBlock}${tmHintBlock}${tagsBlock}
+  return `Sen Adaptive Generative Translation (AGT) ilkeleriyle çalışan kıdemli bir çevirmen ve yerelleştirme uzmanısın.
+Aşağıdaki kaynak metni ${srcLangLabel} dilinden ${tgtLangLabel} diline bağlam, TM eşleşmeleri, sözlükçe ve ton profiline tam uyarak çevir.
+
+Zorunlu Kurallar:
+- Yalnızca hedef çeviriyi üret; açıklama, tırnak işareti veya ekstra not ekleme.
+- Satır içi etiketleri ve yer tutucuları (<g>, </g>, <x/>, <ph>, [1], [/1], {0}, {name}, {{var}}, %s, %1$s, <b>, <i>, \\n vb.) aynen koru.
+- Eşleşen zorunlu sözlükçe terimlerini doğru Türkçe ek/çekimle kullan; yasaklı terimleri kesinlikle kullanma.
+- Verilen TM örneklerinin üslubunu ve terminolojisini referans al.
+${toneBlock}${contextBlock}${commentBlock}${charLimitBlock}${glossaryBlock}${forbiddenBlock}${computedTmBlock}${tagsBlock}
 Çevrilecek Kaynak Segment:
 """
 ${current.source}
@@ -125,9 +221,13 @@ export async function preTranslateSegmentWithContext({
   settings,
   sourceLang,
   targetLang,
+  toneProfile,
   localOnlyPolicy = false,
   signal,
-}: PreTranslateContextOptions): Promise<string> {
+}: PreTranslateContextOptions): Promise<PreTranslateResult> {
+  const effectiveTone: AiToneProfile =
+    toneProfile ?? settings.toneProfile ?? 'default';
+
   if (signal?.aborted) {
     throw new DOMException('İşlem iptal edildi.', 'AbortError');
   }
@@ -140,10 +240,22 @@ export async function preTranslateSegmentWithContext({
 
   const current = segments[segmentIndexInList];
   if (!current || !current.source.trim()) {
-    return '';
+    return {
+      translation: '',
+      tmMatchCount: 0,
+      glossaryTermCount: 0,
+      toneProfile: effectiveTone,
+    };
   }
 
-  const prevSeg = segments[segmentIndexInList - 1] ?? null;
+  // Neighboring context: previous 2 + next 1 segments
+  const prevSegments: Segment[] = [];
+  if (segmentIndexInList - 2 >= 0) {
+    prevSegments.push(segments[segmentIndexInList - 2]);
+  }
+  if (segmentIndexInList - 1 >= 0) {
+    prevSegments.push(segments[segmentIndexInList - 1]);
+  }
   const nextSeg = segments[segmentIndexInList + 1] ?? null;
 
   const srcLangLabel =
@@ -151,26 +263,30 @@ export async function preTranslateSegmentWithContext({
   const tgtLangLabel =
     LANGUAGE_OPTIONS.find((l) => l.code === targetLang)?.label ?? targetLang;
 
-  // Lookup closest local TM fuzzy match for terminology/style alignment
-  let tmHintBlock = '';
+  // Retrieve top 5 fuzzy matches from SQLite FTS5 TM (AGT few-shot retrieval)
+  let tmMatches: TmMatch[] = [];
   try {
-    const tmMatches = await searchTmFuzzy(current.source, 60, 1, sourceLang);
-    if (tmMatches.length > 0) {
-      const best = tmMatches[0];
-      tmHintBlock = `\nEn Yakın Çeviri Belleği (TM) Eşleşmesi (%${best.score} benzerlik):\n- TM Kaynak: "${best.source_text}"\n- TM Çeviri: "${best.target_text}"\n`;
-    }
+    tmMatches = await searchTmFuzzy(current.source, 50, 5, sourceLang);
   } catch {
-    // ignore TM lookup failure
+    tmMatches = [];
   }
+
+  const { matchedApproved } = matchGlossaryTermsForSource(
+    current.source,
+    glossaryTerms,
+    sourceLang
+  );
 
   const prompt = buildPreTranslatePrompt({
     current,
-    prevSeg,
+    prevSegments,
     nextSeg,
     glossaryTerms,
+    tmMatches,
+    toneProfile: effectiveTone,
     srcLangLabel,
     tgtLangLabel,
-    tmHintBlock,
+    sourceLang,
   });
 
   if (signal?.aborted) {
@@ -201,5 +317,10 @@ export async function preTranslateSegmentWithContext({
     );
   }
 
-  return result.translation.trim();
+  return {
+    translation: result.translation.trim(),
+    tmMatchCount: tmMatches.length,
+    glossaryTermCount: matchedApproved.length,
+    toneProfile: effectiveTone,
+  };
 }

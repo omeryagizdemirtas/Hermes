@@ -10,6 +10,7 @@ import {
   FileCode2,
   FileSpreadsheet,
   FileText,
+  FileType2,
   Loader2,
   Lock,
   Play,
@@ -48,6 +49,7 @@ interface HeaderProps {
   onDownloadTxt: () => void;
   onDownloadMarkdown: () => void;
   onDownloadCsv: () => void;
+  onDownloadXml: () => void;
   onDownloadMqmHtml: () => void;
 }
 
@@ -83,6 +85,7 @@ export function Header({
   onDownloadTxt,
   onDownloadMarkdown,
   onDownloadCsv,
+  onDownloadXml,
   onDownloadMqmHtml,
 }: HeaderProps) {
   const [exportOpen, setExportOpen] = useState(false);
@@ -362,6 +365,19 @@ export function Header({
                 >
                   <FileSpreadsheet className="h-3.5 w-3.5 text-warning-icon" />
                   <span>QA Raporunu İndir (.csv)</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={!hasQaReport}
+                  onClick={() => {
+                    onDownloadXml();
+                    setExportOpen(false);
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-control px-2.5 py-2 text-left text-[13px] text-fg-secondary transition hover:bg-subtle hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <FileType2 className="h-3.5 w-3.5 text-cyan-icon" />
+                  <span>QA Raporunu İndir (.xml)</span>
                 </button>
                 <button
                   type="button"

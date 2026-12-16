@@ -1,5 +1,6 @@
 import {
   SEVERITY_LABELS,
+  type LanguageCode,
   type Project,
   type QaIssue,
   type Segment,
@@ -9,6 +10,7 @@ import {
   slugifyFileName,
   type SaveFileResult,
 } from './downloadUtils';
+import { calculateMqmScore } from './mqmUtils';
 
 export async function copyTargetToClipboard(targetText: string): Promise<void> {
   if (navigator.clipboard && window.isSecureContext) {
@@ -53,7 +55,7 @@ export async function downloadQaReportAsMarkdown(
       ? Math.round((confirmedCount / segments.length) * 100)
       : 0;
 
-  const openIssues = issues.filter((i) => !i.applied);
+  const openIssues = issues.filter((i) => !i.applied && !i.ignored);
   const criticalCount = openIssues.filter(
     (i) => i.severity === 'critical'
   ).length;
@@ -90,8 +92,8 @@ export async function downloadQaReportAsMarkdown(
       lines.push(
         `| #${issue.segmentIndex} | ${SEVERITY_LABELS[issue.severity]} | ${escMd(
           issue.categoryLabel
-        )} | ${issue.engine === 'ai' ? 'Gemini AI' : 'Kural'} | ${
-          issue.applied ? 'Uygulandı' : 'Açık'
+        )} | ${issue.engine === 'ai' ? 'AI' : 'Kural'} | ${
+          issue.ignored ? 'Yoksayıldı' : issue.applied ? 'Uygulandı' : 'Açık'
         } | ${escMd(issue.title)} | ${escMd(issue.description)} | ${escMd(
           issue.suggestedFix ?? '—'
         )} |`
@@ -108,11 +110,17 @@ export async function downloadQaReportAsMarkdown(
 
 export async function downloadQaReportAsCsv(
   projectName: string,
-  issues: QaIssue[]
+  issues: QaIssue[],
+  segments?: Segment[]
 ): Promise<SaveFileResult> {
   const slug = slugifyFileName(projectName);
   const escCsv = (val: string) =>
     `"${val.replace(/"/g, '""').replace(/\r?\n/g, ' ')}"`;
+
+  const segById = new Map<string, Segment>();
+  if (segments) {
+    for (const s of segments) segById.set(s.id, s);
+  }
 
   const headers = [
     'Segment',
@@ -122,23 +130,33 @@ export async function downloadQaReportAsCsv(
     'Durum',
     'Başlık',
     'Açıklama',
+    'Kaynak',
+    'Hedef',
     'Düzeltme Önerisi',
   ];
 
-  const rows = issues.map((issue) =>
-    [
+  const rows = issues.map((issue) => {
+    const seg = segById.get(issue.segmentId);
+    const statusLabel = issue.ignored
+      ? 'Yoksayıldı'
+      : issue.applied
+        ? 'Uygulandı'
+        : 'Açık';
+    return [
       `#${issue.segmentIndex}`,
       SEVERITY_LABELS[issue.severity],
       issue.categoryLabel,
-      issue.engine === 'ai' ? 'Gemini AI' : 'Kural',
-      issue.applied ? 'Uygulandı' : 'Açık',
+      issue.engine === 'ai' ? 'AI' : 'Kural',
+      statusLabel,
       issue.title,
       issue.description,
+      seg?.source ?? '',
+      seg?.target ?? '',
       issue.suggestedFix ?? '',
     ]
       .map(escCsv)
-      .join(',')
-  );
+      .join(',');
+  });
 
   // Prefix UTF-8 BOM so Turkish characters open cleanly in Microsoft Excel
   const csvContent =
@@ -147,5 +165,91 @@ export async function downloadQaReportAsCsv(
     `${slug}-qa-raporu.csv`,
     csvContent,
     'text/csv;charset=utf-8'
+  );
+}
+
+function escapeXmlAttr(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function escapeXmlText(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+/**
+ * Builds a structured, tool-interoperable XML QA report (`hermesQaReport`).
+ */
+export function buildQaReportXml(
+  project: Project,
+  segments: Segment[],
+  issues: QaIssue[],
+  sourceLang: LanguageCode,
+  targetLang: LanguageCode
+): string {
+  const mqm = calculateMqmScore(segments, issues, {
+    config: project.mqmConfig,
+    errorSpans: project.errorSpans,
+  });
+  const segById = new Map<string, Segment>();
+  for (const s of segments) segById.set(s.id, s);
+
+  const generatedAt = new Date().toISOString();
+  const lines: string[] = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    `<hermesQaReport version="1.5" generatedAt="${escapeXmlAttr(generatedAt)}" project="${escapeXmlAttr(project.name)}" sourceLang="${escapeXmlAttr(sourceLang)}" targetLang="${escapeXmlAttr(targetLang)}">`,
+    `  <summary totalSegments="${segments.length}" totalIssues="${issues.length}" errorSpans="${mqm.errorSpanCount}" openCritical="${mqm.criticalCount}" openWarning="${mqm.warningCount}" openSuggestion="${mqm.suggestionCount}" mqmProfile="${escapeXmlAttr(mqm.profileId)}" mqmScore="${mqm.score}" mqmCqs="${mqm.cqs}" mqmRqs="${mqm.rqs}" mqmNpt="${mqm.npt}" mqmApt="${mqm.apt}" mqmVerdict="${escapeXmlAttr(mqm.verdict)}" />`,
+    '  <issues>',
+  ];
+
+  for (const issue of issues) {
+    const seg = segById.get(issue.segmentId);
+    const status = issue.ignored
+      ? 'ignored'
+      : issue.applied
+        ? 'applied'
+        : 'open';
+    lines.push(
+      `    <issue id="${escapeXmlAttr(issue.id)}" segmentId="${escapeXmlAttr(issue.segmentId)}" segmentIndex="${issue.segmentIndex}" severity="${escapeXmlAttr(issue.severity)}" category="${escapeXmlAttr(issue.category)}" engine="${escapeXmlAttr(issue.engine)}" status="${status}">`
+    );
+    lines.push(`      <categoryLabel>${escapeXmlText(issue.categoryLabel)}</categoryLabel>`);
+    lines.push(`      <title>${escapeXmlText(issue.title)}</title>`);
+    lines.push(`      <description>${escapeXmlText(issue.description)}</description>`);
+    if (seg) {
+      lines.push(`      <source>${escapeXmlText(seg.source)}</source>`);
+      lines.push(`      <target>${escapeXmlText(seg.target)}</target>`);
+    }
+    if (issue.suggestedFix) {
+      lines.push(
+        `      <suggestedFix>${escapeXmlText(issue.suggestedFix)}</suggestedFix>`
+      );
+    }
+    lines.push('    </issue>');
+  }
+
+  lines.push('  </issues>');
+  lines.push('</hermesQaReport>');
+  return lines.join('\n') + '\n';
+}
+
+export async function downloadQaReportAsXml(
+  project: Project,
+  segments: Segment[],
+  issues: QaIssue[],
+  sourceLang: LanguageCode,
+  targetLang: LanguageCode
+): Promise<SaveFileResult> {
+  const xml = buildQaReportXml(project, segments, issues, sourceLang, targetLang);
+  return saveExportedFile(
+    `${slugifyFileName(project.name)}-qa-raporu.xml`,
+    xml,
+    'application/xml;charset=utf-8'
   );
 }

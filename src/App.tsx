@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { AnalysisView } from './components/AnalysisView';
 import { AppOverlays } from './components/AppOverlays';
 import { EmptySegmentsExportModal } from './components/EmptySegmentsExportModal';
@@ -23,6 +23,11 @@ import { getLangIso, useProjects } from './hooks/useProjects';
 import { useQaAndAi, useToast } from './hooks/useQaAndAi';
 import { useTmAndGlossary } from './hooks/useTmAndGlossary';
 import type { SegmentationMode, SettingsTab } from './types/qa';
+import {
+  buildContextRecordsFromSegments,
+  type TmContextRecord,
+} from './utils/analysisUtils';
+import { buildSegments } from './utils/segmenter';
 
 export default function App() {
   // Navigation & layout shell state
@@ -30,6 +35,7 @@ export default function App() {
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(false);
   const [isRightPanelCollapsed, setIsRightPanelCollapsed] = useState(false);
   const [rightTab, setRightTab] = useState<RightPanelTab>('qa');
+  const [annotationMode, setAnnotationMode] = useState(false);
 
   const { toastState, showToast, dismissToast } = useToast();
   const settings = useAppSettings({ showToast });
@@ -70,6 +76,7 @@ export default function App() {
     aiSettings: settings.aiSettings,
     geminiKeyStatus: settings.geminiKeyStatus,
     qaEditorSettings: settings.qaEditorSettings,
+    globalChecklistRules: settings.globalChecklistRules,
     onSaveAiSettings: settings.handleSaveAiSettings,
     updateActiveProject: proj.updateActiveProject,
     applyAiTranslatedTarget: proj.applyAiTranslatedTarget,
@@ -213,6 +220,20 @@ export default function App() {
     proj.activeProject.targetText.trim().length > 0 ||
     proj.segments.some((s) => s.target.trim().length > 0);
 
+  // Build context/key reference records from sibling workspace projects for CAT Grid %103 & %101–102 matching
+  const siblingContextRecords = useMemo<TmContextRecord[]>(() => {
+    if (activeSection !== 'analysis') return [];
+    const records: TmContextRecord[] = [];
+    for (const p of proj.projects) {
+      if (p.id === proj.activeProject.id) continue;
+      const segs = Array.isArray(p.structuredSegments)
+        ? p.structuredSegments
+        : buildSegments(p.sourceText, p.targetText, p.segmentationMode);
+      records.push(...buildContextRecordsFromSegments(segs));
+    }
+    return records;
+  }, [activeSection, proj.projects, proj.activeProject.id]);
+
   return (
     <div
       className="relative min-h-screen bg-canvas text-fg"
@@ -256,6 +277,7 @@ export default function App() {
         onDownloadTxt={() => void exportFlow.handleDownloadTxt()}
         onDownloadMarkdown={() => void exportFlow.handleDownloadMarkdown()}
         onDownloadCsv={() => void exportFlow.handleDownloadCsv()}
+        onDownloadXml={() => void exportFlow.handleDownloadXml()}
         onDownloadMqmHtml={() => void exportFlow.handleExportMqmHtml()}
       />
 
@@ -310,6 +332,18 @@ export default function App() {
                       proj.handleSetProjectDefaultMaxChars
                     }
                     onSetSegmentMaxChars={proj.handleSetSegmentMaxChars}
+                    toneProfile={qa.effectiveToneProfile}
+                    onToneProfileChange={proj.handleSetProjectToneProfile}
+                    pendingSuggestions={qa.pendingSuggestions}
+                    onAcceptPendingSuggestion={qa.handleAcceptPendingSuggestion}
+                    onDismissPendingSuggestion={qa.handleDismissPendingSuggestion}
+                    annotationMode={annotationMode}
+                    onToggleAnnotationMode={() =>
+                      setAnnotationMode((prev) => !prev)
+                    }
+                    errorSpans={proj.activeProject.errorSpans ?? []}
+                    onAddErrorSpan={proj.handleAddErrorSpan}
+                    onDeleteErrorSpan={proj.handleDeleteErrorSpan}
                     sourceLang={proj.sourceLang}
                     targetLang={proj.targetLang}
                     targetLangIso={getLangIso(proj.targetLang)}
@@ -372,6 +406,10 @@ export default function App() {
                     onCollapse={() => setIsRightPanelCollapsed(true)}
                     segments={proj.segments}
                     qaIssues={qa.activeQa.issues}
+                    mqmConfig={proj.activeProject.mqmConfig}
+                    onUpdateMqmConfig={proj.handleUpdateMqmConfig}
+                    errorSpans={proj.activeProject.errorSpans ?? []}
+                    onDeleteErrorSpan={proj.handleDeleteErrorSpan}
                     hasRunQa={qa.activeQa.hasRunQa}
                     openQaCount={qa.openQaCount}
                     isAiLoading={qa.isAiLoading}
@@ -384,7 +422,23 @@ export default function App() {
                     onSelectIssue={qa.handleSelectIssue}
                     onFocusSegment={proj.handleFocusSegment}
                     onApplyFix={qa.handleApplyFix}
-                    onExportMqmHtml={() => void exportFlow.handleExportMqmHtml()}
+                    onToggleIgnoreIssue={proj.handleToggleIgnoreQaFingerprint}
+                    onExportMqmHtml={(list) =>
+                      void exportFlow.handleExportMqmHtml(list)
+                    }
+                    onExportCsv={(list) =>
+                      void exportFlow.handleDownloadCsv(list)
+                    }
+                    onExportXml={(list) =>
+                      void exportFlow.handleDownloadXml(list)
+                    }
+                    activePendingSuggestion={
+                      proj.activeSegment
+                        ? (qa.pendingSuggestions[proj.activeSegment.id] ?? null)
+                        : null
+                    }
+                    onAcceptPendingSuggestion={qa.handleAcceptPendingSuggestion}
+                    onDismissPendingSuggestion={qa.handleDismissPendingSuggestion}
                     onOpenAiSettings={() => openSettingsAtTab('ai-api')}
                     onEnableAi={() => {
                       settings.handleSaveAiSettings({
@@ -505,6 +559,7 @@ export default function App() {
                 targetLang={proj.targetLang}
                 segments={proj.segments}
                 tmVersion={tm.tmVersion}
+                siblingContextRecords={siblingContextRecords}
                 onNotify={showToast}
               />
             )}
@@ -528,7 +583,10 @@ export default function App() {
                 geminiKeyStatus={settings.geminiKeyStatus}
                 localTokenStatus={settings.localTokenStatus}
                 activeProjectLocalOnly={proj.activeLocalOnly}
+                activeProjectName={proj.activeProject.name}
                 qaEditorSettings={settings.qaEditorSettings}
+                globalChecklistRules={settings.globalChecklistRules}
+                projectChecklistRules={proj.activeProject.qaChecklistRules ?? []}
                 shortcutConfig={settings.shortcutConfig}
                 shortcutBindings={settings.shortcutBindings}
                 shortcutConflicts={settings.shortcutConflicts}
@@ -537,6 +595,8 @@ export default function App() {
                 onSaveApiKey={settings.handleSaveApiKey}
                 onDeleteApiKey={settings.handleDeleteApiKey}
                 onSaveQaEditor={settings.handleSaveQaEditorSettings}
+                onSaveGlobalChecklistRules={settings.handleSaveGlobalChecklistRules}
+                onSaveProjectChecklistRules={proj.handleSaveProjectChecklistRules}
                 onSelectShortcutProfile={settings.handleSelectShortcutProfile}
                 onUpdateShortcutOverride={settings.handleUpdateShortcutOverride}
                 onResetShortcuts={settings.handleResetShortcuts}

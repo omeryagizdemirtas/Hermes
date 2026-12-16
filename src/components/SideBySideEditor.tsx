@@ -3,7 +3,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { useEditorCursorInsert } from '../hooks/useEditorCursorInsert';
 import { useEditorFindReplace } from '../hooks/useEditorFindReplace';
 import { useSegmentEditorShortcuts } from '../hooks/useEditorShortcuts';
-import type { Segment } from '../types/qa';
+import type { ErrorSpanAnnotation, Segment } from '../types/qa';
 import { compileAutoSuggestGlossary } from '../utils/autoSuggest';
 import {
   canMergeWithNext,
@@ -50,6 +50,16 @@ export function SideBySideEditor({
   defaultMaxChars,
   onSetProjectDefaultMaxChars,
   onSetSegmentMaxChars,
+  toneProfile,
+  onToneProfileChange,
+  pendingSuggestions,
+  onAcceptPendingSuggestion,
+  onDismissPendingSuggestion,
+  annotationMode = false,
+  onToggleAnnotationMode,
+  errorSpans,
+  onAddErrorSpan,
+  onDeleteErrorSpan,
   sourceLang,
   targetLang,
   targetLangIso = 'tr-TR',
@@ -147,7 +157,7 @@ export function SideBySideEditor({
   const issuesBySegment = useMemo(() => {
     const map = new Map<string, SegmentIssueCounts>();
     for (const issue of issues) {
-      if (issue.applied) continue;
+      if (issue.applied || issue.ignored) continue;
       const entry = map.get(issue.segmentId) ?? {
         critical: 0,
         warning: 0,
@@ -158,6 +168,17 @@ export function SideBySideEditor({
     }
     return map;
   }, [issues]);
+
+  const errorSpansBySegment = useMemo(() => {
+    const map = new Map<string, ErrorSpanAnnotation[]>();
+    if (!errorSpans || errorSpans.length === 0) return map;
+    for (const span of errorSpans) {
+      const arr = map.get(span.segmentId);
+      if (arr) arr.push(span);
+      else map.set(span.segmentId, [span]);
+    }
+    return map;
+  }, [errorSpans]);
 
   const filterCounts = useMemo<FilterCounts>(() => {
     let unconfirmed = 0;
@@ -259,12 +280,12 @@ export function SideBySideEditor({
     overscan: 8,
   });
 
-  // Re-measure cached row heights cleanly when container width changes
+  // Re-measure cached row heights cleanly when container width or surface mode changes
   useEffect(() => {
-    if (effectiveLayoutEpoch > 0) {
+    if (effectiveLayoutEpoch > 0 || annotationMode) {
       rowVirtualizer.measure();
     }
-  }, [effectiveLayoutEpoch, showInvisibles, rowVirtualizer]);
+  }, [effectiveLayoutEpoch, showInvisibles, annotationMode, rowVirtualizer]);
 
   /**
    * Reliable programmatic scroll + focus transfer for virtualized rows:
@@ -644,8 +665,13 @@ export function SideBySideEditor({
         onRequestClear={setPendingClear}
         showInvisibles={showInvisibles}
         onToggleShowInvisibles={onToggleShowInvisibles}
+        annotationMode={annotationMode}
+        onToggleAnnotationMode={onToggleAnnotationMode}
+        errorSpanCount={errorSpans?.length ?? 0}
         defaultMaxChars={defaultMaxChars}
         onSetProjectDefaultMaxChars={onSetProjectDefaultMaxChars}
+        toneProfile={toneProfile}
+        onToneProfileChange={onToneProfileChange}
         isRightPanelCollapsed={isRightPanelCollapsed}
         onToggleRightPanel={onToggleRightPanel}
         rightPanelBadgeCount={rightPanelBadgeCount}
@@ -748,6 +774,13 @@ export function SideBySideEditor({
                       isHighlighted={highlightedSegmentId === segment.id}
                       isConfirmed={Boolean(confirmedSegmentIds[segment.id])}
                       isAiDraft={Boolean(aiTranslatedSegmentIds[segment.id])}
+                      pendingSuggestion={pendingSuggestions?.[segment.id] ?? null}
+                      onAcceptPendingSuggestion={onAcceptPendingSuggestion}
+                      onDismissPendingSuggestion={onDismissPendingSuggestion}
+                      annotationMode={annotationMode}
+                      segmentErrorSpans={errorSpansBySegment.get(segment.id)}
+                      onAddErrorSpan={onAddErrorSpan}
+                      onDeleteErrorSpan={onDeleteErrorSpan}
                       isTranslatingThis={translatingSegmentId === segment.id}
                       isBatchRunning={isBatchRunning}
                       hasSearchMatch={

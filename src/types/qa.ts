@@ -4,6 +4,50 @@ export type SettingsTab = 'qa-editor' | 'shortcuts' | 'ai-api';
 
 export type Severity = 'critical' | 'warning' | 'suggestion';
 
+// v1.5.0 Faz 3B — ISO 5060 / MQM Core 2.0 taxonomy & severities
+export type MqmSeverity = 'neutral' | 'minor' | 'major' | 'critical';
+
+export type MqmDimension =
+  | 'terminology'
+  | 'accuracy'
+  | 'linguistic_conventions'
+  | 'style'
+  | 'locale_conventions'
+  | 'audience_appropriateness'
+  | 'design_and_markup';
+
+export type MqmProfileId =
+  | 'general'
+  | 'legal_medical'
+  | 'marketing_creative'
+  | 'software_ui';
+
+export interface ProjectMqmConfig {
+  profileId: MqmProfileId;
+  /** Acceptable Penalty Points per 1,000 words (ISO 5060 APP, default 20). */
+  app: number;
+  /** Designated Passing Interval (ISO 5060 DPI, default 15 => pass at 85, SF = 0.75). */
+  dpi: number;
+  /** When true, any single Critical error forces FAIL regardless of CQS. */
+  failOnCritical: boolean;
+  /** When true, repeated errors across other segments score as Neutral (0). */
+  deduplicateRepeatedErrors: boolean;
+  /** Optional per-dimension weight overrides (defaults come from profileId). */
+  dimensionWeights?: Partial<Record<MqmDimension, number>>;
+}
+
+export interface ErrorSpanAnnotation {
+  id: string;
+  segmentId: string;
+  start: number;
+  end: number;
+  selectedText: string;
+  severity: Exclude<MqmSeverity, 'neutral'>;
+  dimension?: MqmDimension;
+  note?: string;
+  createdAt: number;
+}
+
 export type IssueEngine = 'deterministic' | 'ai';
 
 export type LanguageCode = 'EN' | 'TR' | 'JA' | 'DE' | 'FR' | 'ES';
@@ -44,18 +88,88 @@ export type CurrencyCode = 'TRY' | 'USD' | 'EUR';
 
 export type IssueCategory =
   | 'missing_translation'
+  | 'identical_source_target'
   | 'number_date_mismatch'
+  | 'url_email_mismatch'
+  | 'alphanumeric_mismatch'
+  | 'unpaired_brackets'
+  | 'unpaired_quotes'
+  | 'repeated_words'
+  | 'whitespace_unicode'
   | 'length_anomaly'
   | 'glossary_violation'
   | 'forbidden_term'
   | 'tag_mismatch'
   | 'subtitle_limit'
   | 'char_limit_exceeded'
+  | 'unmatched_camelcase'
+  | 'unmatched_allcaps'
+  | 'checklist_violation'
   | 'source_to_target_inconsistency'
   | 'target_to_source_inconsistency'
   | 'mistranslation'
   | 'register_inconsistency'
   | 'unnatural_phrasing';
+
+export type SegmentStatus = 'empty' | 'draft' | 'machine_draft' | 'confirmed';
+
+export type AiToneProfile = 'default' | 'formal' | 'casual' | 'technical';
+
+export type AiSuggestionMode = 'direct' | 'ghost';
+
+export interface AiToneProfileOption {
+  id: AiToneProfile;
+  label: string;
+  description: string;
+}
+
+export const AI_TONE_PROFILES: AiToneProfileOption[] = [
+  {
+    id: 'default',
+    label: 'Varsayılan',
+    description: 'Doğal, akıcı ve dengeli yerelleştirme üslubu',
+  },
+  {
+    id: 'formal',
+    label: 'Resmi',
+    description: 'Siz dili, kurumsal ve hukuki resmiyet',
+  },
+  {
+    id: 'casual',
+    label: 'Samimi',
+    description: 'Sen dili, sıcak ve kullanıcı dostu günlük anlatım',
+  },
+  {
+    id: 'technical',
+    label: 'Teknik',
+    description: 'Kısa, kesin ve terminoloji odaklı yazılım/mühendislik dili',
+  },
+];
+
+export interface QaChecklistRule {
+  id: string;
+  name: string;
+  /** Optional condition on source; if set, rule only fires when source matches. */
+  sourcePattern?: string;
+  /** Pattern checked against target. */
+  targetPattern: string;
+  /** `'must_not_match'` (default): flags if target matches; `'must_match'`: flags if target does NOT match. */
+  mode: 'must_not_match' | 'must_match';
+  isRegex: boolean;
+  caseSensitive?: boolean;
+  severity: Severity;
+  enabled: boolean;
+  scope?: 'global' | 'project';
+}
+
+export interface PendingAiSuggestion {
+  segmentId: string;
+  translation: string;
+  toneProfile: AiToneProfile;
+  tmMatchCount: number;
+  glossaryTermCount: number;
+  createdAt: number;
+}
 
 export type ImportedFileFormat = 'docx' | 'txt' | 'srt' | 'json' | 'xliff';
 
@@ -124,6 +238,8 @@ export interface Segment {
   comment?: string;
   // v1.4.0 — optional segment-level character limit (auto-imported from XLIFF maxwidth or set manually)
   maxChars?: number;
+  // v1.5.0 — explicit workflow status (`machine_draft` preserved until confirmed)
+  status?: SegmentStatus;
 }
 
 export interface GlossaryTerm {
@@ -160,6 +276,13 @@ export interface QaIssue {
   applyButtonLabel?: string;
   conflictingSegments?: ConflictingSegmentPreview[];
   applied?: boolean;
+  // v1.5.0 — deterministic fingerprint for persistent false-positive ignore memory
+  fingerprint?: string;
+  ignored?: boolean;
+  // v1.5.0 Faz 3B — optional explicit ISO 5060 / MQM 2.0 metadata
+  mqmDimension?: MqmDimension;
+  mqmSubType?: string;
+  mqmSeverity?: MqmSeverity;
 }
 
 export type AiProvider = 'gemini' | 'local';
@@ -175,6 +298,9 @@ export interface AiSettings {
   geminiModel: string;
   localBaseUrl: string;
   localModel: string;
+  // v1.5.0 — AGT tone/formality default & ghost-text suggestion mode
+  toneProfile: AiToneProfile;
+  suggestionMode: AiSuggestionMode;
 }
 
 export const DEFAULT_LOCAL_LLM_BASE_URL = 'http://localhost:11434/v1';
@@ -186,6 +312,8 @@ export const DEFAULT_AI_SETTINGS: AiSettings = {
   geminiModel: 'gemini-2.5-flash',
   localBaseUrl: DEFAULT_LOCAL_LLM_BASE_URL,
   localModel: 'qwen3:14b',
+  toneProfile: 'default',
+  suggestionMode: 'direct',
 };
 
 export interface QaEditorSettings {
@@ -198,6 +326,17 @@ export interface QaEditorSettings {
   checkGlossary: boolean;
   checkTags: boolean;
   checkInconsistency: boolean;
+  // v1.5.0 — Xbench 17 deterministic QA toggles
+  checkIdenticalSourceTarget: boolean; // default false
+  checkUrlsAndEmails: boolean; // default true
+  checkAlphanumericCodes: boolean; // default true
+  checkUnpairedBrackets: boolean; // default true
+  checkUnpairedQuotes: boolean; // default true
+  checkRepeatedWords: boolean; // default true
+  checkWhitespaceAndUnicode: boolean; // default true
+  checkCamelCase: boolean; // default false
+  checkAllCaps: boolean; // default false
+  checkChecklist: boolean; // default true
   autoSaveToTmOnConfirm: boolean;
   // v1.1.0 — Auto-Propagation of confirmed translations to repeated source segments
   autoPropagation: boolean;
@@ -219,6 +358,16 @@ export const DEFAULT_QA_EDITOR_SETTINGS: QaEditorSettings = {
   checkGlossary: true,
   checkTags: true,
   checkInconsistency: true,
+  checkIdenticalSourceTarget: false,
+  checkUrlsAndEmails: true,
+  checkAlphanumericCodes: true,
+  checkUnpairedBrackets: true,
+  checkUnpairedQuotes: true,
+  checkRepeatedWords: true,
+  checkWhitespaceAndUnicode: true,
+  checkCamelCase: false,
+  checkAllCaps: false,
+  checkChecklist: true,
   autoSaveToTmOnConfirm: true,
   autoPropagation: true,
   autoPropagationOverwriteConfirmed: false,
@@ -250,6 +399,13 @@ export interface Project {
   structuredSegments?: Segment[];
   // v1.3.0 — Project-level NDA / Local-Only lock (enforced in Rust network layer)
   localOnlyPolicy?: boolean;
+  // v1.5.0 — Project AGT tone profile, persistent QA ignore memory & custom checklist rules
+  toneProfile?: AiToneProfile;
+  ignoredQaFingerprints?: Record<string, boolean>;
+  qaChecklistRules?: QaChecklistRule[];
+  // v1.5.0 Faz 3B — ISO 5060 / MQM 2.0 calibration profile & reviewer Error Span Annotations
+  mqmConfig?: ProjectMqmConfig;
+  errorSpans?: ErrorSpanAnnotation[];
   updatedAt: number;
 }
 
@@ -284,19 +440,54 @@ export interface TmUpsertInput {
 
 export const CATEGORY_LABELS: Record<IssueCategory, string> = {
   missing_translation: 'Eksik Çeviri',
+  identical_source_target: 'Kaynakla Aynı Hedef',
   number_date_mismatch: 'Sayı / Tarih Uyuşmazlığı',
+  url_email_mismatch: 'URL / E-posta Uyuşmazlığı',
+  alphanumeric_mismatch: 'Alfasayısal Kod Uyuşmazlığı',
+  unpaired_brackets: 'Eşleşmemiş Parantez',
+  unpaired_quotes: 'Eşleşmemiş Tırnak',
+  repeated_words: 'Ardışık Tekrarlanan Kelime',
+  whitespace_unicode: 'Boşluk / Gizli Unicode',
   length_anomaly: 'Uzunluk Anomalisi',
   glossary_violation: 'Terimce İhlali',
   forbidden_term: 'Yasaklı Terim Kullanımı',
   tag_mismatch: 'Etiket (Tag) Uyuşmazlığı',
   subtitle_limit: 'Altyazı Kısıtı (CPS / Satır)',
   char_limit_exceeded: 'Karakter Limiti Aşımı',
+  unmatched_camelcase: 'Karşılıksız CamelCase',
+  unmatched_allcaps: 'Karşılıksız Büyük Harf',
+  checklist_violation: 'Özel Kontrol Listesi',
   source_to_target_inconsistency: 'Kaynak → Hedef Tutarsızlığı',
   target_to_source_inconsistency: 'Hedef → Kaynak Tutarsızlığı',
   mistranslation: 'Anlam Kayması',
   register_inconsistency: 'Üslup / Register Tutarsızlığı',
   unnatural_phrasing: 'Çeviri Kokusu',
 };
+
+/**
+ * Resolves the canonical workflow status of a segment, ensuring backward
+ * compatibility with legacy projects that tracked confirmation & AI drafts
+ * via project-level maps.
+ */
+export function resolveSegmentStatus(
+  segment: Segment,
+  confirmedMap?: Record<string, boolean>,
+  aiDraftMap?: Record<string, boolean>
+): SegmentStatus {
+  if (confirmedMap?.[segment.id] || segment.status === 'confirmed') {
+    return 'confirmed';
+  }
+  if (
+    segment.target.trim().length > 0 &&
+    (segment.status === 'machine_draft' || Boolean(aiDraftMap?.[segment.id]))
+  ) {
+    return 'machine_draft';
+  }
+  if (segment.target.trim().length > 0) {
+    return 'draft';
+  }
+  return 'empty';
+}
 
 export const SEVERITY_LABELS: Record<Severity, string> = {
   critical: 'Kritik',

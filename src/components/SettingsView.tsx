@@ -31,14 +31,19 @@ import { AVAILABLE_GEMINI_MODELS } from '../engine/geminiQa';
 import { invokeLlmTestConnection } from '../services/llmService';
 import { isTauriRuntime } from '../services/tmService';
 import { HermesLogo } from './HermesLogo';
+import { QaChecklistEditor } from './QaChecklistEditor';
 import { ShortcutSettingsPanel } from './ShortcutSettingsPanel';
 import {
+  AI_TONE_PROFILES,
   DEFAULT_LOCAL_LLM_BASE_URL,
   DEFAULT_QA_EDITOR_SETTINGS,
   LM_STUDIO_BASE_URL,
   type AiProvider,
   type AiSettings,
+  type AiSuggestionMode,
+  type AiToneProfile,
   type ApiKeyStatus,
+  type QaChecklistRule,
   type QaEditorSettings,
   type SettingsTab,
 } from '../types/qa';
@@ -57,7 +62,10 @@ interface SettingsViewProps {
   geminiKeyStatus: ApiKeyStatus;
   localTokenStatus: ApiKeyStatus;
   activeProjectLocalOnly: boolean;
+  activeProjectName: string;
   qaEditorSettings: QaEditorSettings;
+  globalChecklistRules: QaChecklistRule[];
+  projectChecklistRules: QaChecklistRule[];
   shortcutConfig: ShortcutConfig;
   shortcutBindings: ShortcutBindings;
   shortcutConflicts: ShortcutConflict[];
@@ -66,6 +74,8 @@ interface SettingsViewProps {
   onSaveApiKey: (provider: AiProvider, key: string) => Promise<boolean>;
   onDeleteApiKey: (provider: AiProvider) => Promise<void>;
   onSaveQaEditor: (next: QaEditorSettings) => void;
+  onSaveGlobalChecklistRules: (rules: QaChecklistRule[]) => void;
+  onSaveProjectChecklistRules: (rules: QaChecklistRule[]) => void;
   onSelectShortcutProfile: (profileId: ShortcutProfileId) => void;
   onUpdateShortcutOverride: (actionId: ShortcutActionId, combo: string) => void;
   onResetShortcuts: () => void;
@@ -80,7 +90,10 @@ export function SettingsView({
   geminiKeyStatus,
   localTokenStatus,
   activeProjectLocalOnly,
+  activeProjectName,
   qaEditorSettings,
+  globalChecklistRules,
+  projectChecklistRules,
   shortcutConfig,
   shortcutBindings,
   shortcutConflicts,
@@ -89,6 +102,8 @@ export function SettingsView({
   onSaveApiKey,
   onDeleteApiKey,
   onSaveQaEditor,
+  onSaveGlobalChecklistRules,
+  onSaveProjectChecklistRules,
   onSelectShortcutProfile,
   onUpdateShortcutOverride,
   onResetShortcuts,
@@ -103,6 +118,12 @@ export function SettingsView({
   const [geminiModel, setGeminiModel] = useState(aiSettings.geminiModel);
   const [localBaseUrl, setLocalBaseUrl] = useState(aiSettings.localBaseUrl);
   const [localModel, setLocalModel] = useState(aiSettings.localModel);
+  const [toneProfile, setToneProfile] = useState<AiToneProfile>(
+    aiSettings.toneProfile
+  );
+  const [suggestionMode, setSuggestionMode] = useState<AiSuggestionMode>(
+    aiSettings.suggestionMode
+  );
 
   // Transient key entry inputs (cleared immediately once written to OS Keychain)
   const [geminiKeyDraft, setGeminiKeyDraft] = useState('');
@@ -131,6 +152,8 @@ export function SettingsView({
     setGeminiModel(aiSettings.geminiModel);
     setLocalBaseUrl(aiSettings.localBaseUrl);
     setLocalModel(aiSettings.localModel);
+    setToneProfile(aiSettings.toneProfile);
+    setSuggestionMode(aiSettings.suggestionMode);
   }, [aiSettings]);
 
   useEffect(() => {
@@ -163,6 +186,8 @@ export function SettingsView({
             geminiModel,
             localBaseUrl: localBaseUrl.trim() || DEFAULT_LOCAL_LLM_BASE_URL,
             localModel: localModel.trim(),
+            toneProfile,
+            suggestionMode,
           });
         }
       }
@@ -185,6 +210,8 @@ export function SettingsView({
           geminiModel,
           localBaseUrl: localBaseUrl.trim() || DEFAULT_LOCAL_LLM_BASE_URL,
           localModel: localModel.trim(),
+          toneProfile,
+          suggestionMode,
         });
       }
     } finally {
@@ -288,6 +315,8 @@ export function SettingsView({
       geminiModel,
       localBaseUrl: cleanBaseUrl,
       localModel: cleanLocalModel,
+      toneProfile,
+      suggestionMode,
     });
     onSaveQaEditor({
       ...qaDraft,
@@ -519,15 +548,55 @@ export function SettingsView({
                         },
                         {
                           key: 'checkGlossary',
-                          label: 'Terimce & Yasaklı Terim',
+                          label: 'Terimce (TR Kök/Ek) & Yasaklı Terim',
                         },
                         {
                           key: 'checkTags',
-                          label: 'Etiket (Tag) Uyuşmazlığı',
+                          label: 'Etiket (Tag) & Yer Tutucu Uyuşmazlığı',
                         },
                         {
                           key: 'checkInconsistency',
-                          label: 'Tutarsızlık Kontrolü (Xbench)',
+                          label: 'Çift Yönlü Tutarsızlık (Xbench)',
+                        },
+                        {
+                          key: 'checkUrlsAndEmails',
+                          label: 'URL ve E-posta Uyuşmazlığı',
+                        },
+                        {
+                          key: 'checkAlphanumericCodes',
+                          label: 'Alfasayısal Kodlar (ERR-404, SKU92A)',
+                        },
+                        {
+                          key: 'checkUnpairedBrackets',
+                          label: 'Eşleşmemiş Parantezler ((), [], {})',
+                        },
+                        {
+                          key: 'checkUnpairedQuotes',
+                          label: 'Eşleşmemiş Tırnaklar ("", \'\', «»)',
+                        },
+                        {
+                          key: 'checkRepeatedWords',
+                          label: 'Ardışık Tekrarlanan Kelimeler (ve ve)',
+                        },
+                        {
+                          key: 'checkWhitespaceAndUnicode',
+                          label: 'Çift Boşluk / Baş-Son Boşluk / Gizli Unicode',
+                        },
+                        {
+                          key: 'checkChecklist',
+                          label: 'Özel Kontrol Listesi (Genel + Proje)',
+                        },
+                        {
+                          key: 'checkIdenticalSourceTarget',
+                          label: 'Kaynakla Birebir Aynı Hedef (opsiyonel)',
+                        },
+                        {
+                          key: 'checkCamelCase',
+                          label: 'Karşılıksız CamelCase Sözcükler (opsiyonel)',
+                        },
+                        {
+                          key: 'checkAllCaps',
+                          label: 'Karşılıksız TÜMÜ BÜYÜK HARF (opsiyonel)',
                         },
                       ] as const
                     ).map((item) => (
@@ -551,6 +620,16 @@ export function SettingsView({
                     ))}
                   </div>
                 </div>
+
+                {/* v1.5.0 — Personal & Project Custom QA Checklist (Xbench #17) */}
+                <QaChecklistEditor
+                  globalRules={globalChecklistRules}
+                  projectRules={projectChecklistRules}
+                  activeProjectName={activeProjectName}
+                  onSaveGlobalRules={onSaveGlobalChecklistRules}
+                  onSaveProjectRules={onSaveProjectChecklistRules}
+                  onNotify={onNotify}
+                />
 
                 <div className="grid gap-3.5 rounded-card border border-line-subtle bg-subtle p-4 sm:grid-cols-2">
                   <div>
@@ -1365,6 +1444,83 @@ export function SettingsView({
                     </div>
                   </>
                 )}
+
+                {/* v1.5.0 — AGT Tone Profile & Ghost-Text Suggestion Mode */}
+                <div className="space-y-3.5 rounded-card border border-line-subtle bg-subtle p-4">
+                  <div>
+                    <span className="font-heading text-sm font-semibold text-fg">
+                      AGT Ön Çeviri Üslubu ve Öneri Sunumu
+                    </span>
+                    <p className="mt-0.5 text-xs text-fg-muted">
+                      Her AI ön çeviri isteği otomatik olarak en yakın 5 TM
+                      eşleşmesini, aktif sözlükçe terimlerini, komşu segmentleri
+                      ve seçili ton profilini enjekte eder.
+                    </p>
+                  </div>
+
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {AI_TONE_PROFILES.map((opt) => {
+                      const isSelected = toneProfile === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setToneProfile(opt.id)}
+                          className={`rounded-control border p-2.5 text-left transition ${
+                            isSelected
+                              ? 'border-accent bg-accent-soft ring-1 ring-accent-border'
+                              : 'border-line-subtle bg-surface hover:border-line'
+                          }`}
+                        >
+                          <div className="text-xs font-semibold text-fg">
+                            {opt.label}
+                          </div>
+                          <div className="mt-0.5 text-[11px] text-fg-muted">
+                            {opt.description}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 rounded-control border border-line-subtle bg-surface p-3">
+                    <div>
+                      <span className="text-[13px] font-semibold text-fg">
+                        Öneriyi Yan Panelde / Hayalet Metin Olarak Göster
+                      </span>
+                      <p className="mt-0.5 text-xs leading-relaxed text-fg-muted">
+                        Dilsel önyüklemeyi (MT-speak) azaltmak için hedef
+                        kutusuna doğrudan yazmak yerine öneriyi hayalet metin ve
+                        yan panel kartı olarak gösterir; <code>Tab</code> veya
+                        tek tıkla Makine Taslağı olarak kabul edebilirsiniz.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={suggestionMode === 'ghost'}
+                      aria-label="Öneriyi Yan Panelde / Hayalet Metin Olarak Göster"
+                      onClick={() =>
+                        setSuggestionMode((prev) =>
+                          prev === 'ghost' ? 'direct' : 'ghost'
+                        )
+                      }
+                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-control border transition ${
+                        suggestionMode === 'ghost'
+                          ? 'border-accent bg-accent'
+                          : 'border-line bg-muted'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 transform rounded-xs bg-on-accent shadow-xs transition ${
+                          suggestionMode === 'ghost'
+                            ? 'translate-x-5.5'
+                            : 'translate-x-0.5'
+                        }`}
+                      />
+                    </button>
+                  </div>
+                </div>
 
                 {/* Connection Test Feedback Banner */}
                 {connectionResult && (

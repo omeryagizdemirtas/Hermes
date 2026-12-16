@@ -3,6 +3,7 @@ import {
   AlertCircle,
   ChevronDown,
   Eraser,
+  Highlighter,
   Loader2,
   Lock,
   MessageSquare,
@@ -14,6 +15,10 @@ import {
   StopCircle,
   X,
 } from 'lucide-react';
+import {
+  AI_TONE_PROFILES,
+  type AiToneProfile,
+} from '../../types/qa';
 import { FindReplaceBar, type FindScope } from '../FindReplaceBar';
 import type {
   BatchProgress,
@@ -33,8 +38,13 @@ export interface EditorToolbarProps {
   onRequestClear: (action: ClearAction) => void;
   showInvisibles: boolean;
   onToggleShowInvisibles: () => void;
+  annotationMode?: boolean;
+  onToggleAnnotationMode?: () => void;
+  errorSpanCount?: number;
   defaultMaxChars?: number;
   onSetProjectDefaultMaxChars: (maxChars: number | undefined) => void;
+  toneProfile: AiToneProfile;
+  onToneProfileChange: (tone: AiToneProfile) => void;
   isRightPanelCollapsed: boolean;
   onToggleRightPanel?: () => void;
   rightPanelBadgeCount?: number;
@@ -79,8 +89,13 @@ export function EditorToolbar({
   onRequestClear,
   showInvisibles,
   onToggleShowInvisibles,
+  annotationMode = false,
+  onToggleAnnotationMode,
+  errorSpanCount = 0,
   defaultMaxChars,
   onSetProjectDefaultMaxChars,
+  toneProfile,
+  onToneProfileChange,
   isRightPanelCollapsed,
   onToggleRightPanel,
   rightPanelBadgeCount,
@@ -235,6 +250,26 @@ export function EditorToolbar({
           <div className="flex flex-wrap items-center gap-1.5">
             {hasSegments && (
               <>
+                <select
+                  aria-label="AI Ton ve Resmiyet Profili"
+                  value={toneProfile}
+                  onChange={(e) =>
+                    onToneProfileChange(e.target.value as AiToneProfile)
+                  }
+                  title="AGT AI ön-çeviri ton ve resmiyet profili"
+                  className="cursor-pointer rounded-control border border-line bg-surface px-2 py-1.5 text-xs font-medium text-fg-secondary transition hover:border-accent-border focus:border-accent focus:outline-none"
+                >
+                  {AI_TONE_PROFILES.map((opt) => (
+                    <option
+                      key={opt.id}
+                      value={opt.id}
+                      className="bg-elevated text-fg"
+                    >
+                      Ton: {opt.label}
+                    </option>
+                  ))}
+                </select>
+
                 <button
                   type="button"
                   disabled={isBatchRunning || filterCounts.emptyUnlocked === 0}
@@ -269,6 +304,35 @@ export function EditorToolbar({
                 >
                   ¶
                 </button>
+
+                {onToggleAnnotationMode && (
+                  <button
+                    type="button"
+                    onClick={onToggleAnnotationMode}
+                    aria-pressed={annotationMode}
+                    aria-label="Hızlı LQA hata işaretleme (Error Span) modunu aç veya kapat"
+                    title="Hızlı Error Span Annotation modu — hedef metinde hatalı kelime/öbeği seçip tek tıkla Minor / Major / Critical işaretleyin"
+                    className={`inline-flex items-center gap-1 rounded-control border px-2 py-1.5 text-xs font-semibold transition ${
+                      annotationMode
+                        ? 'border-warning-border bg-warning-soft text-warning-fg ring-1 ring-warning-border'
+                        : 'border-line bg-surface text-fg-secondary hover:bg-subtle'
+                    }`}
+                  >
+                    <Highlighter className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">LQA İşaretle</span>
+                    {errorSpanCount > 0 && (
+                      <span
+                        className={`rounded-xs px-1 py-0.5 text-[11px] font-semibold leading-none tabular-nums ${
+                          annotationMode
+                            ? 'bg-counter-active text-current'
+                            : 'bg-muted text-fg-muted'
+                        }`}
+                      >
+                        {errorSpanCount}
+                      </span>
+                    )}
+                  </button>
+                )}
 
                 {/* Project-wide Character Limit Popover */}
                 <div className="relative" ref={limitMenuRef}>
