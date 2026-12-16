@@ -60,7 +60,7 @@ export function AnalysisView({
   const runAnalysis = async () => {
     setIsLoading(true);
     try {
-      const summary = await analyzeProjectSegments(segments);
+      const summary = await analyzeProjectSegments(segments, sourceLang);
       setResult(summary);
     } finally {
       setIsLoading(false);
@@ -70,7 +70,7 @@ export function AnalysisView({
   useEffect(() => {
     void runAnalysis();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [segments, tmVersion]);
+  }, [segments, tmVersion, sourceLang]);
 
   const handleCurrencyChange = (nextCurrency: CurrencyCode) => {
     setCurrency(nextCurrency);

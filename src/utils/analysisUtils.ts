@@ -1,10 +1,14 @@
 import { batchBestTmScores } from '../services/tmService';
-import type { CurrencyCode, Segment } from '../types/qa';
+import type { CurrencyCode, LanguageCode, Segment } from '../types/qa';
 import {
   saveExportedFile,
   slugifyFileName,
   type SaveFileResult,
 } from './downloadUtils';
+import {
+  containsTurkishSpecificChars,
+  normalizeForSearch,
+} from './textNorm';
 
 export type MatchBucketKey =
   | 'repetition'
@@ -51,8 +55,10 @@ const BUCKET_META: Array<{ key: MatchBucketKey; label: string }> = [
   { key: 'no_match', label: 'Yeni Kelimeler (No Match / < %60)' },
 ];
 
-function normalizeForRepetition(text: string): string {
-  return text.trim().replace(/İ/g, 'i').toLowerCase().replace(/\u0307/g, '');
+function normalizeForRepetition(text: string, sourceLang?: LanguageCode): string {
+  const effLang =
+    sourceLang ?? (containsTurkishSpecificChars(text) ? 'TR' : 'EN');
+  return normalizeForSearch(text, effLang);
 }
 
 export function countSourceWords(text: string): number {
@@ -67,7 +73,8 @@ export function countSourceWords(text: string): number {
 }
 
 export async function analyzeProjectSegments(
-  segments: Segment[]
+  segments: Segment[],
+  sourceLang?: LanguageCode
 ): Promise<ProjectAnalysisResult> {
   const counts: Record<MatchBucketKey, { segments: number; words: number }> = {
     repetition: { segments: 0, words: 0 },
@@ -85,7 +92,7 @@ export async function analyzeProjectSegments(
     if (!rawSrc) continue;
 
     const words = countSourceWords(rawSrc);
-    const norm = normalizeForRepetition(rawSrc);
+    const norm = normalizeForRepetition(rawSrc, sourceLang);
 
     if (seenNormalizedSources.has(norm)) {
       counts.repetition.segments += 1;
@@ -100,7 +107,8 @@ export async function analyzeProjectSegments(
   if (uniqueEntries.length > 0) {
     const topScores = await batchBestTmScores(
       uniqueEntries.map((u) => u.rawSrc),
-      60
+      60,
+      sourceLang
     );
 
     for (let i = 0; i < uniqueEntries.length; i++) {

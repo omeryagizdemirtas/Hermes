@@ -1,12 +1,10 @@
-# Hermes
+# Hermes CAT
 
 **Çevirmenler için ücretsiz, hızlı ve tamamen yerel çalışan masaüstü çeviri (CAT) ve kalite kontrol (QA) aracı.**
 
-Abonelik yok, buluta dosya yükleme zorunluluğu yok. Projelerin ve çeviri belleğin kendi bilgisayarında saklanır.
+👉 **[Windows için İndir (v1.3.0)](https://github.com/omeryagizdemirtas/Hermes/releases/latest)**
 
-👉 **[Windows için İndir (v1.2.0)](https://github.com/omeryagizdemirtas/Hermes/releases/latest)**
-
-> *Not: Uygulama açık kaynaklı ve imzasız olduğu için Windows kurulumda uyarı verebilir. Kurmak için **Ek bilgi → Yine de çalıştır** adımlarını izlemeniz yeterlidir.*
+> *Not: Açık kaynaklı ve imzasız bir uygulama olduğu için Windows kurulumda uyarı gösterebilir — devam etmek için **Ek bilgi → Yine de çalıştır** adımlarını izleyin.*
 
 ---
 
@@ -23,31 +21,37 @@ Abonelik yok, buluta dosya yükleme zorunluluğu yok. Projelerin ve çeviri bell
 
 ## Ne İşe Yarar?
 
-* **Yaygın formatları bozmadan çevir:** `.docx`, `.txt`, `.srt`, `.json` ve `.xliff` dosyalarını içe aktar, çevir ve orijinal düzeniyle dışa aktar.
-* **Çeviri Belleği (TM) & Terimce:** Geçmiş çevirilerin yerel SQLite veritabanında tutulur; benzer cümleleri, terimleri ve Türkçe ek uyumlarını yazarken önerir.
-* **Otomatik Kalite Kontrol (QA):** Eksik çeviri, sayı/etiket uyuşmazlığı, tutarsızlık ve altyazı okuma hızı (CPS) hatalarını tek tıkla yakalar; yazdırılabilir HTML/PDF rapor üretir.
-* **İsteğe bağlı yapay zekâ:** Kendi Gemini API anahtarını girersen tek tuşla ön çeviri ve anlamsal denetim yapabilirsin. Anahtar girmezsen uygulama tamamen çevrimdışı ve sıfır maliyetle çalışır.
-* **Sade çalışma alanı:** Açık/Koyu tema, segment bölme/birleştirme, segment kilitleme ve yerleşik kısayol rehberi (`F1`).
+* **Kayıpsız belge ve etiket koruma:** `.docx`, `.txt`, `.srt`, `.json` ve `.xliff` dosyalarını dipnotları, tabloları, bağlantıları ve satır içi etiketleri bozmadan çevirin; dışa aktarmada boş segmentleri kontrol ederek güvenle kaydedin.
+* **Hızlı Çeviri Belleği (TM) & Türkçe uyumu:** Yerel SQLite (WAL + FTS5) çeviri belleği on binlerce kayıt arasında anında benzer öneriler ve kelime farkları sunar; Türkçe ekler ve `İ/i/I/ı` ayrımıyla terimleri eksiksiz eşleştirir.
+* **Otomatik Kalite Kontrol (QA) & MQM Sertifikası:** Eksik çeviri, sayı/tarih/etiket uyuşmazlığı, tutarsızlık ve altyazı okuma hızı (CPS) hatalarını tek tıkla yakalayın; yazdırılabilir HTML/PDF kalite raporu alın.
+* **Güvenli yapay zekâ ve NDA kilidi:** API anahtarları işletim sistemi kasasında (OS Keychain) saklanır. İsterseniz Gemini bulutuyla, isterseniz Ollama / LM Studio üzerinden %100 çevrimdışı yerel modellerle çalışın; gizli projeleri tek tıkla **NDA Modu** ile ağa kapatın.
+* **Ferah ve odaklanmış çalışma alanı:** Açık/Koyu tema, segment bölme/birleştirme, segment kilitleme, çevirmen notları ve yerleşik kısayol rehberi (`F1`).
 
 ---
 
 ## Kurulum
 
-1. [Son sürüm sayfasından](https://github.com/omeryagizdemirtas/Hermes/releases/latest) **`Hermes_1.2.0_x64-setup.exe`** dosyasını indirip çalıştırın.
-2. Kurulum istemiyorsanız tek dosya çalışan **`hermes.exe`** sürümünü indirip doğrudan açabilirsiniz.
+1. [Son sürüm sayfasından](https://github.com/omeryagizdemirtas/Hermes/releases/latest) **`Hermes_1.3.0_x64-setup.exe`** dosyasını indirip kurun.
+2. Kurulum yapmadan kullanmak isterseniz taşınabilir **`hermes.exe`** dosyasını indirip doğrudan çalıştırabilirsiniz.
 
 ---
 
 <details>
-<summary><strong>Geliştiriciler için: Kaynak koddan çalıştırma</strong></summary>
-
-**Teknolojiler:** Tauri v2, Rust, SQLite, React, TypeScript, Vite
+<summary><strong>Geliştiriciler için: Kaynak koddan çalıştırma ve testler</strong></summary>
 
 ```bash
 git clone https://github.com/omeryagizdemirtas/Hermes.git
 cd Hermes
 npm install
 npm run tauri dev
+```
+
+Test ve doğrulama komutları:
+
+```bash
+npx tsc --noEmit
+npm test
+cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
 </details>

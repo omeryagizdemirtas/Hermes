@@ -159,11 +159,31 @@ export interface QaIssue {
   applied?: boolean;
 }
 
-export interface GeminiSettings {
-  apiKey: string;
-  model: string;
-  enabled: boolean;
+export type AiProvider = 'gemini' | 'local';
+
+export interface ApiKeyStatus {
+  hasKey: boolean;
+  maskedHint: string | null;
 }
+
+export interface AiSettings {
+  provider: AiProvider;
+  enabled: boolean;
+  geminiModel: string;
+  localBaseUrl: string;
+  localModel: string;
+}
+
+export const DEFAULT_LOCAL_LLM_BASE_URL = 'http://localhost:11434/v1';
+export const LM_STUDIO_BASE_URL = 'http://localhost:1234/v1';
+
+export const DEFAULT_AI_SETTINGS: AiSettings = {
+  provider: 'gemini',
+  enabled: false,
+  geminiModel: 'gemini-2.5-flash',
+  localBaseUrl: DEFAULT_LOCAL_LLM_BASE_URL,
+  localModel: 'qwen3:14b',
+};
 
 export interface QaEditorSettings {
   minLengthRatioPct: number; // default 45 (%)
@@ -222,6 +242,8 @@ export interface Project {
   segmentComments?: Record<string, string>;
   importedFile?: ImportedFileInfo;
   structuredSegments?: Segment[];
+  // v1.3.0 — Project-level NDA / Local-Only lock (enforced in Rust network layer)
+  localOnlyPolicy?: boolean;
   updatedAt: number;
 }
 
@@ -234,14 +256,24 @@ export interface TmEntry {
   updated_at: number;
 }
 
+export type TmDiffOp = 'equal' | 'insert' | 'delete';
+
+export interface TmDiffPart {
+  op: TmDiffOp;
+  text: string;
+}
+
 export interface TmMatch extends TmEntry {
   score: number;
+  diff?: TmDiffPart[];
 }
 
 export interface TmUpsertInput {
   source_text: string;
   target_text: string;
   project_name: string;
+  source_lang?: string;
+  target_lang?: string;
 }
 
 export const CATEGORY_LABELS: Record<IssueCategory, string> = {

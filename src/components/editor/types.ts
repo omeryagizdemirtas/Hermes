@@ -1,0 +1,145 @@
+import type {
+  GlossaryTerm,
+  ImportedFileInfo,
+  LanguageCode,
+  QaEditorSettings,
+  QaIssue,
+  Segment,
+  SegmentationMode,
+} from '../../types/qa';
+import type { CompiledAutoSuggestGlossary } from '../../utils/autoSuggest';
+import type { CompiledGlossaryHighlighter } from '../HighlightedSourceText';
+
+export type SegmentFilter =
+  | 'all'
+  | 'unconfirmed'
+  | 'empty'
+  | 'qa_errors'
+  | 'ai_translated'
+  | 'locked'
+  | 'commented';
+
+export type ClearAction = 'targets' | 'reset';
+
+export type RightPanelTab = 'qa' | 'tm';
+
+export interface BatchProgress {
+  current: number;
+  total: number;
+}
+
+export interface SegmentIssueCounts {
+  critical: number;
+  warning: number;
+  suggestion: number;
+}
+
+export interface FilterCounts {
+  all: number;
+  unconfirmed: number;
+  empty: number;
+  emptyUnlocked: number;
+  qa_errors: number;
+  ai_translated: number;
+  locked: number;
+  commented: number;
+}
+
+export interface FlatMatch {
+  segmentId: string;
+  field: 'source' | 'target';
+  start: number;
+  end: number;
+}
+
+export interface SideBySideEditorProps {
+  segmentationMode: SegmentationMode;
+  importedFile?: ImportedFileInfo;
+  qaEditorSettings?: QaEditorSettings;
+  sourceLang?: LanguageCode;
+  targetLang?: LanguageCode;
+  targetLangIso?: string;
+  segments: Segment[];
+  glossaryTerms: GlossaryTerm[];
+  confirmedSegmentIds: Record<string, boolean>;
+  aiTranslatedSegmentIds: Record<string, boolean>;
+  translatingSegmentId: string | null;
+  batchProgress: BatchProgress | null;
+  onPreTranslateSegment: (segmentId: string) => void;
+  onPreTranslateEmptySegments: () => void;
+  onCancelBatchPreTranslate: () => void;
+  onToggleConfirmSegment: (segmentId: string) => void;
+  onConfirmSegment: (segmentId: string) => void;
+  onSegmentTargetChange: (segmentId: string, newTarget: string) => void;
+  onBulkUpdateTargets: (updates: Record<string, string>) => void;
+  onToggleLockSegment: (segmentId: string) => void;
+  onSetSegmentComment: (segmentId: string, comment: string) => void;
+  onSplitSegment: (
+    segmentId: string,
+    sourceSplitPos: number,
+    targetSplitPos?: number
+  ) => void;
+  onMergeSegmentWithNext: (segmentId: string) => void;
+  onClearTargets: () => void;
+  onResetProject: () => void;
+  issues: QaIssue[];
+  hasRunQa?: boolean;
+  highlightedSegmentId: string | null;
+  highlightToken: number;
+  isRightPanelCollapsed?: boolean;
+  onToggleRightPanel?: () => void;
+  rightPanelBadgeCount?: number;
+  layoutEpoch?: number;
+  onSelectSegment: (segmentId: string) => void;
+  onLoadSample: () => void;
+  onTriggerFileImport: () => void;
+  onOpenImportView: () => void;
+  onNotify: (msg: string) => void;
+}
+
+export interface SegmentRowProps {
+  segment: Segment;
+  visibleIdx: number;
+  compiledGlossary: CompiledGlossaryHighlighter | null;
+  autoSuggestGlossary: CompiledAutoSuggestGlossary | null;
+  autoSuggestEnabled: boolean;
+  spellCheckEnabled: boolean;
+  targetLangIso: string;
+  issueCounts?: SegmentIssueCounts;
+  hasRunQa: boolean;
+  layoutEpoch: number;
+  isHighlighted: boolean;
+  isConfirmed: boolean;
+  isAiDraft: boolean;
+  isTranslatingThis: boolean;
+  isBatchRunning: boolean;
+  hasSearchMatch: boolean;
+  isSubtitleMode: boolean;
+  maxSubtitleCps: number;
+  maxSubtitleLineLength: number;
+  canSplit: boolean;
+  splitDisabledReason?: string;
+  canMergeNext: boolean;
+  mergeDisabledReason?: string;
+  onSelectSegment: (segmentId: string) => void;
+  onSegmentTargetChange: (segmentId: string, newTarget: string) => void;
+  onToggleConfirmSegment: (segmentId: string) => void;
+  onPreTranslateSegment: (segmentId: string) => void;
+  onToggleLockSegment: (segmentId: string) => void;
+  onSetSegmentComment: (segmentId: string, comment: string) => void;
+  onOpenSplitModal: (segmentId: string) => void;
+  onMergeWithNext: (segmentId: string) => void;
+  onInsertTerm: (segmentId: string, targetTerm: string) => void;
+  onInsertTag: (segmentId: string, tag: string) => void;
+  onKeyDown: (
+    e: React.KeyboardEvent<HTMLTextAreaElement>,
+    segmentId: string,
+    visibleIdx: number
+  ) => void;
+  onRecordCursor: (segmentId: string, el: HTMLTextAreaElement) => void;
+  registerRowRef: (segmentId: string, el: HTMLDivElement | null) => void;
+  registerTextareaRef: (
+    segmentId: string,
+    el: HTMLTextAreaElement | null
+  ) => void;
+}

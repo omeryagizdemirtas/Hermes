@@ -1,26 +1,23 @@
+import { invokeLlmTranslate } from '../services/llmService';
 import { searchTmFuzzy } from '../services/tmService';
 import {
   LANGUAGE_OPTIONS,
-  type GeminiSettings,
+  type AiSettings,
   type GlossaryTerm,
   type LanguageCode,
   type Segment,
 } from '../types/qa';
 import { extractTags } from '../utils/tagUtils';
-import { requestGeminiJson } from './geminiClient';
 
 export interface PreTranslateContextOptions {
   segments: Segment[];
   segmentIndexInList: number;
   glossaryTerms: GlossaryTerm[];
-  settings: GeminiSettings;
+  settings: AiSettings;
   sourceLang: LanguageCode;
   targetLang: LanguageCode;
+  localOnlyPolicy?: boolean;
   signal?: AbortSignal;
-}
-
-interface GeminiTranslationPayload {
-  translation?: string;
 }
 
 export interface BuildPreTranslatePromptInput {
@@ -128,12 +125,16 @@ export async function preTranslateSegmentWithContext({
   settings,
   sourceLang,
   targetLang,
+  localOnlyPolicy = false,
   signal,
 }: PreTranslateContextOptions): Promise<string> {
-  const apiKey = settings.apiKey.trim();
-  if (!apiKey) {
+  if (signal?.aborted) {
+    throw new DOMException('İşlem iptal edildi.', 'AbortError');
+  }
+
+  if (localOnlyPolicy && settings.provider === 'gemini') {
     throw new Error(
-      'AI Ön Çeviri için Ayarlar → AI & API sekmesinden geçerli bir Gemini API anahtarı girin.'
+      'Bu proje NDA / Yalnızca Yerel Modda kilitli; bulut AI kullanılamaz.'
     );
   }
 
@@ -153,7 +154,7 @@ export async function preTranslateSegmentWithContext({
   // Lookup closest local TM fuzzy match for terminology/style alignment
   let tmHintBlock = '';
   try {
-    const tmMatches = await searchTmFuzzy(current.source, 60, 1);
+    const tmMatches = await searchTmFuzzy(current.source, 60, 1, sourceLang);
     if (tmMatches.length > 0) {
       const best = tmMatches[0];
       tmHintBlock = `\nEn Yakın Çeviri Belleği (TM) Eşleşmesi (%${best.score} benzerlik):\n- TM Kaynak: "${best.source_text}"\n- TM Çeviri: "${best.target_text}"\n`;
@@ -172,36 +173,33 @@ export async function preTranslateSegmentWithContext({
     tmHintBlock,
   });
 
-  const requestBody = {
-    contents: [{ role: 'user', parts: [{ text: prompt }] }],
-    generationConfig: {
-      temperature: 0.2,
-      responseMimeType: 'application/json',
-      responseSchema: {
-        type: 'OBJECT',
-        properties: {
-          translation: { type: 'STRING' },
-        },
-        required: ['translation'],
-      },
-    },
-  };
+  if (signal?.aborted) {
+    throw new DOMException('İşlem iptal edildi.', 'AbortError');
+  }
 
-  const parsed = await requestGeminiJson<GeminiTranslationPayload>({
-    apiKey,
-    model: settings.model || 'gemini-2.5-flash',
-    requestBody,
-    timeoutMs: 30_000,
-    maxRetries: 2,
-    signal,
-    contextLabel: 'Gemini Ön Çeviri',
+  const activeModel =
+    settings.provider === 'local'
+      ? settings.localModel.trim()
+      : settings.geminiModel || 'gemini-2.5-flash';
+
+  const result = await invokeLlmTranslate({
+    provider: settings.provider,
+    model: activeModel,
+    localBaseUrl:
+      settings.provider === 'local' ? settings.localBaseUrl : undefined,
+    prompt,
+    localOnly: Boolean(localOnlyPolicy),
   });
 
-  if (typeof parsed?.translation !== 'string' || !parsed.translation.trim()) {
+  if (signal?.aborted) {
+    throw new DOMException('İşlem iptal edildi.', 'AbortError');
+  }
+
+  if (typeof result?.translation !== 'string' || !result.translation.trim()) {
     throw new Error(
-      'Gemini Ön Çeviri geçerli bir çeviri metni üretmedi. Lütfen tekrar deneyin.'
+      'AI Ön Çeviri geçerli bir çeviri metni üretmedi. Lütfen tekrar deneyin.'
     );
   }
 
-  return parsed.translation.trim();
+  return result.translation.trim();
 }

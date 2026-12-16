@@ -4,6 +4,7 @@ import { isTauriRuntime } from '../services/tmService';
 export interface SaveFileResult {
   saved: boolean;
   savedPath?: string;
+  warnings?: string[];
 }
 
 export function slugifyFileName(

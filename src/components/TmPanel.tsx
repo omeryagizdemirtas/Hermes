@@ -9,13 +9,16 @@ import {
   Wand2,
   X,
 } from 'lucide-react';
-import { getTmBackendLabel } from '../services/tmService';
-import type { Segment, TmEntry, TmMatch } from '../types/qa';
-import { computeWordDiff } from '../utils/wordDiff';
+import { getTmBackendLabel, isSqliteTmBackend } from '../services/tmService';
+import type { LanguageCode, Segment, TmEntry, TmMatch } from '../types/qa';
+import { splitTextForHighlight } from '../utils/textNorm';
+import { computeTmDiffParts } from '../utils/wordDiff';
 
 interface TmPanelProps {
   tmCount: number;
   activeSegment: Segment | null;
+  sourceLang?: LanguageCode;
+  targetLang?: LanguageCode;
   fuzzyMatches: TmMatch[];
   isSearchingFuzzy: boolean;
   concordanceQuery: string;
@@ -56,29 +59,27 @@ function formatDateShort(ts: number): string {
 function HighlightQueryText({
   text,
   query,
+  lang,
 }: {
   text: string;
   query: string;
+  lang?: string;
 }) {
-  const trimmed = query.trim();
-  if (!trimmed) return <>{text}</>;
-
-  const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const regex = new RegExp(`(${escaped})`, 'giu');
-  const parts = text.split(regex);
+  const chunks = splitTextForHighlight(text, query, lang);
+  if (chunks.length === 0) return <>{text}</>;
 
   return (
     <>
-      {parts.map((part, i) =>
-        i % 2 === 1 ? (
+      {chunks.map((chunk, i) =>
+        chunk.matched ? (
           <mark
             key={i}
             className="rounded-xs bg-mark-bg px-0.5 font-semibold text-warning-fg"
           >
-            {part}
+            {chunk.text}
           </mark>
         ) : (
-          <span key={i}>{part}</span>
+          <span key={i}>{chunk.text}</span>
         )
       )}
     </>
@@ -88,6 +89,8 @@ function HighlightQueryText({
 export function TmPanel({
   tmCount,
   activeSegment,
+  sourceLang,
+  targetLang,
   fuzzyMatches,
   isSearchingFuzzy,
   concordanceQuery,
@@ -102,6 +105,7 @@ export function TmPanel({
 }: TmPanelProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const backendLabel = getTmBackendLabel();
+  const isSqlite = isSqliteTmBackend();
   const isConcordanceMode = concordanceQuery.trim().length > 0;
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -124,13 +128,13 @@ export function TmPanel({
             </span>
             <span
               className={`rounded-xs px-1.5 py-0.5 text-xs font-medium ${
-                backendLabel === 'SQLite'
+                isSqlite
                   ? 'bg-success-soft text-success-fg'
                   : 'bg-muted text-fg-muted'
               }`}
               title={
-                backendLabel === 'SQLite'
-                  ? 'Yerel SQLite veritabanı aktif (lingoguard_tm.db)'
+                isSqlite
+                  ? 'Yerel SQLite WAL (1W/4R) + FTS5 Trigram motoru aktif (lingoguard_tm.db)'
                   : 'Tarayıcı geliştirme modu (localStorage yedeği)'
               }
             >
@@ -249,12 +253,14 @@ export function TmPanel({
                     <HighlightQueryText
                       text={entry.source_text}
                       query={concordanceQuery}
+                      lang={sourceLang}
                     />
                   </p>
                   <div className="mt-2 rounded-control border border-line-subtle bg-surface p-2.5 text-[13px] leading-relaxed text-fg">
                     <HighlightQueryText
                       text={entry.target_text}
                       query={concordanceQuery}
+                      lang={targetLang ?? 'TR'}
                     />
                   </div>
 
@@ -295,7 +301,7 @@ export function TmPanel({
                 </p>
                 <p className="max-w-xs text-[13px] leading-relaxed text-fg-muted">
                   Soldaki editörde herhangi bir segmente odaklandığınızda,
-                  çeviri belleğindeki %60–%100 benzer eşleşmeler ve kelime
+                  çeviri belleğindeki %50–%100 benzer eşleşmeler ve kelime
                   farkları burada otomatik listelenir.
                 </p>
               </div>
@@ -326,7 +332,7 @@ export function TmPanel({
                 ) : fuzzyMatches.length === 0 ? (
                   <div className="rounded-card border border-line-subtle bg-subtle p-6 text-center">
                     <p className="text-[13px] font-medium text-fg-secondary">
-                      %60 ve üzeri TM eşleşmesi bulunamadı
+                      %50 ve üzeri TM eşleşmesi bulunamadı
                     </p>
                     <p className="mt-1.5 text-xs leading-relaxed text-fg-muted">
                       Segmentleri <code className="text-fg">Ctrl+Enter</code>{' '}
@@ -336,10 +342,14 @@ export function TmPanel({
                   </div>
                 ) : (
                   fuzzyMatches.map((match, idx) => {
-                    const diffTokens = computeWordDiff(
-                      activeSegment.source,
-                      match.source_text
-                    );
+                    const diffParts =
+                      Array.isArray(match.diff) && match.diff.length > 0
+                        ? match.diff
+                        : computeTmDiffParts(
+                            activeSegment.source,
+                            match.source_text,
+                            sourceLang
+                          );
 
                     return (
                       <div
@@ -386,14 +396,14 @@ export function TmPanel({
                           </div>
                         </div>
 
-                        {/* Source Word-Level Diff */}
+                        {/* Source Word-Level Diff (computed by Rust hybrid engine) */}
                         <div className="mt-2.5 rounded-control border border-line-subtle bg-surface p-2.5 text-[13px] leading-relaxed">
                           <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-fg-subtle">
                             Kaynak Farkı (Diff)
                           </div>
                           <div className="flex flex-wrap gap-x-1 gap-y-0.5">
-                            {diffTokens.map((tok, tIdx) => {
-                              if (tok.type === 'removed') {
+                            {diffParts.map((tok, tIdx) => {
+                              if (tok.op === 'delete') {
                                 return (
                                   <span
                                     key={tIdx}
@@ -404,7 +414,7 @@ export function TmPanel({
                                   </span>
                                 );
                               }
-                              if (tok.type === 'added') {
+                              if (tok.op === 'insert') {
                                 return (
                                   <span
                                     key={tIdx}

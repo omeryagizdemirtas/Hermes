@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import {
   SEVERITY_LABELS,
+  type AiProvider,
   type QaIssue,
   type Segment,
   type Severity,
@@ -31,6 +32,8 @@ interface QaReportPanelProps {
   hasRunQa: boolean;
   isAiLoading: boolean;
   aiError: string | null;
+  aiProvider?: AiProvider;
+  localOnlyPolicy?: boolean;
   hasApiKey: boolean;
   isAiEnabled?: boolean;
   highlightedSegmentId: string | null;
@@ -81,6 +84,8 @@ export function QaReportPanel({
   hasRunQa,
   isAiLoading,
   aiError,
+  aiProvider = 'gemini',
+  localOnlyPolicy = false,
   hasApiKey,
   isAiEnabled = true,
   highlightedSegmentId,
@@ -400,50 +405,83 @@ export function QaReportPanel({
           </div>
         )}
 
-        {/* Hint when QA ran with Gemini AI paused */}
-        {hasRunQa && hasApiKey && !isAiEnabled && !isAiLoading && (
+        {/* Hint when QA ran under NDA Local-Only policy while Cloud Gemini is selected */}
+        {hasRunQa && localOnlyPolicy && aiProvider === 'gemini' && !isAiLoading && (
           <div className="flex items-start justify-between gap-2 rounded-control border border-warning-border bg-warning-soft p-3 text-[13px] text-warning-fg">
             <div className="flex items-start gap-2">
               <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-warning-icon" />
               <p className="leading-relaxed">
-                Gemini AI denetimi geçici olarak kapalı. Semantik analiz için{' '}
-                {onEnableAi ? (
-                  <button
-                    type="button"
-                    onClick={onEnableAi}
-                    className="font-semibold underline underline-offset-2 hover:opacity-80"
-                  >
-                    Gemini AI&apos;ı açın
-                  </button>
-                ) : (
-                  'üst çubuktan Gemini AI butonunu açın'
-                )}
-                .
+                Bu proje NDA / Yalnızca Yerel Modda kilitli olduğu için bulut
+                AI denetimi atlandı. Çevrimdışı semantik denetim için{' '}
+                <button
+                  type="button"
+                  onClick={onOpenSettings}
+                  className="font-semibold underline underline-offset-2 hover:opacity-80"
+                >
+                  Yerel LLM (Ollama / LM Studio)
+                </button>{' '}
+                sağlayıcısına geçebilirsiniz.
               </p>
             </div>
           </div>
         )}
 
-        {/* Hint when QA ran without Gemini API key */}
-        {hasRunQa && !hasApiKey && !isAiLoading && (
-          <div className="flex items-start justify-between gap-2 rounded-control border border-line-subtle bg-subtle p-3 text-[13px] text-fg-secondary">
-            <div className="flex items-start gap-2">
-              <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-ai-icon" />
-              <p className="leading-relaxed text-fg-muted">
-                Kural tabanlı denetim tamamlandı. Anlam kayması, üslup ve çeviri
-                kokusu analizi için{' '}
-                <button
-                  type="button"
-                  onClick={onOpenSettings}
-                  className="font-medium text-accent-fg underline underline-offset-2 hover:text-accent"
-                >
-                  Gemini API anahtarı ekleyin
-                </button>
-                .
-              </p>
+        {/* Hint when QA ran with AI paused */}
+        {hasRunQa &&
+          !(localOnlyPolicy && aiProvider === 'gemini') &&
+          hasApiKey &&
+          !isAiEnabled &&
+          !isAiLoading && (
+            <div className="flex items-start justify-between gap-2 rounded-control border border-warning-border bg-warning-soft p-3 text-[13px] text-warning-fg">
+              <div className="flex items-start gap-2">
+                <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-warning-icon" />
+                <p className="leading-relaxed">
+                  {aiProvider === 'local'
+                    ? 'Yerel LLM semantik denetimi geçici olarak kapalı.'
+                    : 'Gemini AI denetimi geçici olarak kapalı.'}{' '}
+                  Semantik analiz için{' '}
+                  {onEnableAi ? (
+                    <button
+                      type="button"
+                      onClick={onEnableAi}
+                      className="font-semibold underline underline-offset-2 hover:opacity-80"
+                    >
+                      {aiProvider === 'local'
+                        ? "Yerel LLM'i açın"
+                        : "Gemini AI'ı açın"}
+                    </button>
+                  ) : (
+                    'üst çubuktan AI butonunu açın'
+                  )}
+                  .
+                </p>
+              </div>
             </div>
-          </div>
-        )}
+          )}
+
+        {/* Hint when QA ran without AI configuration */}
+        {hasRunQa &&
+          !(localOnlyPolicy && aiProvider === 'gemini') &&
+          !hasApiKey &&
+          !isAiLoading && (
+            <div className="flex items-start justify-between gap-2 rounded-control border border-line-subtle bg-subtle p-3 text-[13px] text-fg-secondary">
+              <div className="flex items-start gap-2">
+                <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-ai-icon" />
+                <p className="leading-relaxed text-fg-muted">
+                  Kural tabanlı denetim tamamlandı. Anlam kayması, üslup ve çeviri
+                  kokusu analizi için{' '}
+                  <button
+                    type="button"
+                    onClick={onOpenSettings}
+                    className="font-medium text-accent-fg underline underline-offset-2 hover:text-accent"
+                  >
+                    Gemini veya Yerel LLM yapılandırın
+                  </button>
+                  .
+                </p>
+              </div>
+            </div>
+          )}
 
         {/* Empty Initial State */}
         {!hasRunQa && !isAiLoading && (

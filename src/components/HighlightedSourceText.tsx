@@ -1,9 +1,15 @@
 import { memo, useMemo } from 'react';
 import type { GlossaryTerm } from '../types/qa';
 import { extractTags, type TagMatch } from '../utils/tagUtils';
+import {
+  containsTurkishSpecificChars,
+  findNormalizedWordMatches,
+  normalizeForSearch,
+} from '../utils/textNorm';
 
 export interface CompiledGlossaryHighlighter {
-  regex: RegExp;
+  normalizedTerms: string[];
+  lang: string;
   approvedByKey: Map<string, GlossaryTerm>;
   anyByKey: Map<string, GlossaryTerm>;
   forbiddenByKey: Map<string, string[]>;
@@ -28,24 +34,27 @@ type RenderPart =
     }
   | { type: 'tag'; content: string; kind: TagMatch['kind'] };
 
-function escapeRegex(input: string): string {
-  return input.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
 export function compileGlossaryHighlighter(
-  glossaryTerms: GlossaryTerm[]
+  glossaryTerms: GlossaryTerm[],
+  sourceLang?: string
 ): CompiledGlossaryHighlighter | null {
   if (!glossaryTerms || glossaryTerms.length === 0) return null;
 
   const withSource = glossaryTerms.filter((t) => t.source.trim().length > 0);
   if (withSource.length === 0) return null;
 
+  const hasTurkishSources = withSource.some((t) =>
+    containsTurkishSpecificChars(t.source)
+  );
+  const lang = sourceLang?.trim() || (hasTurkishSources ? 'tr' : 'en');
+
   const approvedByKey = new Map<string, GlossaryTerm>();
   const forbiddenByKey = new Map<string, string[]>();
   const anyByKey = new Map<string, GlossaryTerm>();
 
   for (const term of withSource) {
-    const key = term.source.trim().toLocaleLowerCase('tr-TR');
+    const key = normalizeForSearch(term.source, lang);
+    if (!key) continue;
     if (term.forbidden) {
       const list = forbiddenByKey.get(key) ?? [];
       list.push(term.target);
@@ -57,23 +66,15 @@ export function compileGlossaryHighlighter(
     }
   }
 
-  const uniqueSources = Array.from(anyByKey.values()).sort(
-    (a, b) => b.source.length - a.source.length
+  const normalizedTerms = Array.from(anyByKey.keys()).sort(
+    (a, b) => b.length - a.length
   );
 
-  if (uniqueSources.length === 0) return null;
-
-  const pattern = uniqueSources
-    .map((t) => escapeRegex(t.source.trim()))
-    .join('|');
-
-  const regex = new RegExp(
-    `(?<![\\p{L}\\p{N}])(${pattern})(?![\\p{L}\\p{N}])`,
-    'giu'
-  );
+  if (normalizedTerms.length === 0) return null;
 
   return {
-    regex,
+    normalizedTerms,
+    lang,
     approvedByKey,
     anyByKey,
     forbiddenByKey,
@@ -106,32 +107,37 @@ function splitGlossaryTermsWithCompiled(
   const parts: RenderPart[] = [];
   let lastIndex = 0;
 
-  for (const match of plainText.matchAll(compiled.regex)) {
-    const matchIndex = match.index ?? 0;
-    const matchedText = match[0];
+  const hits = findNormalizedWordMatches(
+    plainText,
+    compiled.normalizedTerms,
+    compiled.lang
+  );
 
-    if (matchIndex > lastIndex) {
+  for (const hit of hits) {
+    if (hit.start > lastIndex) {
       parts.push({
         type: 'text',
-        content: plainText.slice(lastIndex, matchIndex),
+        content: plainText.slice(lastIndex, hit.start),
       });
     }
 
-    const key = matchedText.toLocaleLowerCase('tr-TR');
+    const matchedText = plainText.slice(hit.start, hit.end);
     const chosenTerm =
-      compiled.approvedByKey.get(key) ?? compiled.anyByKey.get(key);
+      compiled.approvedByKey.get(hit.normalizedTerm) ??
+      compiled.anyByKey.get(hit.normalizedTerm);
     if (chosenTerm) {
       parts.push({
         type: 'term',
         content: matchedText,
         term: chosenTerm,
-        forbiddenAlternatives: compiled.forbiddenByKey.get(key) ?? [],
+        forbiddenAlternatives:
+          compiled.forbiddenByKey.get(hit.normalizedTerm) ?? [],
       });
     } else {
       parts.push({ type: 'text', content: matchedText });
     }
 
-    lastIndex = matchIndex + matchedText.length;
+    lastIndex = hit.end;
   }
 
   if (lastIndex < plainText.length) {

@@ -1,0 +1,246 @@
+import { useCallback, useEffect, useState } from 'react';
+import { useTheme } from '../context/ThemeContext';
+import {
+  deleteApiKey,
+  getApiKeyStatus,
+  migrateLegacyGeminiKeyFromLocalStorage,
+  saveApiKey,
+} from '../services/llmService';
+import { isTauriRuntime } from '../services/tmService';
+import {
+  DEFAULT_AI_SETTINGS,
+  DEFAULT_LOCAL_LLM_BASE_URL,
+  DEFAULT_QA_EDITOR_SETTINGS,
+  type AiProvider,
+  type AiSettings,
+  type ApiKeyStatus,
+  type QaEditorSettings,
+  type SettingsTab,
+} from '../types/qa';
+
+export type NotifyFn = (
+  msg: string,
+  variant?: 'success' | 'error' | 'info',
+  action?: { label: string; onClick: () => void }
+) => void;
+
+const STORAGE_KEYS = {
+  aiSettings: 'hermes_ai_settings_v1',
+  legacyApiKey: 'lingoguard_gemini_api_key',
+  legacyModel: 'lingoguard_gemini_model',
+  legacyAiEnabled: 'lingoguard_gemini_enabled',
+  qaEditorSettings: 'lingoguard_qa_editor_settings',
+};
+
+function loadInitialAiSettings(): AiSettings {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.aiSettings);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<AiSettings>;
+      return {
+        provider: parsed.provider === 'local' ? 'local' : 'gemini',
+        enabled: Boolean(parsed.enabled),
+        geminiModel:
+          typeof parsed.geminiModel === 'string' && parsed.geminiModel.trim()
+            ? parsed.geminiModel
+            : DEFAULT_AI_SETTINGS.geminiModel,
+        localBaseUrl:
+          typeof parsed.localBaseUrl === 'string' && parsed.localBaseUrl.trim()
+            ? parsed.localBaseUrl
+            : DEFAULT_LOCAL_LLM_BASE_URL,
+        localModel:
+          typeof parsed.localModel === 'string' ? parsed.localModel : '',
+      };
+    }
+
+    // Fallback for seamless upgrade from v1.2.x (non-secret preferences only)
+    const legacyModel =
+      localStorage.getItem(STORAGE_KEYS.legacyModel) ??
+      DEFAULT_AI_SETTINGS.geminiModel;
+    const savedEnabled = localStorage.getItem(STORAGE_KEYS.legacyAiEnabled);
+    const hasLegacyKey = Boolean(
+      localStorage.getItem(STORAGE_KEYS.legacyApiKey)?.trim()
+    );
+    const enabled =
+      savedEnabled !== null ? savedEnabled === 'true' : hasLegacyKey;
+    return {
+      ...DEFAULT_AI_SETTINGS,
+      geminiModel: legacyModel,
+      enabled,
+    };
+  } catch {
+    return DEFAULT_AI_SETTINGS;
+  }
+}
+
+function loadInitialQaEditorSettings(): QaEditorSettings {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.qaEditorSettings);
+    if (!raw) return DEFAULT_QA_EDITOR_SETTINGS;
+    return {
+      ...DEFAULT_QA_EDITOR_SETTINGS,
+      ...(JSON.parse(raw) as Partial<QaEditorSettings>),
+    };
+  } catch {
+    return DEFAULT_QA_EDITOR_SETTINGS;
+  }
+}
+
+export interface UseAppSettingsOptions {
+  showToast: NotifyFn;
+}
+
+/**
+ * Manages application-wide theme access, AI provider settings, OS Keychain
+ * first-run migration & status hydration, and QA/Editor user preferences.
+ */
+export function useAppSettings({ showToast }: UseAppSettingsOptions) {
+  const { themePreference, resolvedTheme, setThemePreference } = useTheme();
+
+  const [aiSettings, setAiSettings] = useState<AiSettings>(
+    loadInitialAiSettings
+  );
+  const [geminiKeyStatus, setGeminiKeyStatus] = useState<ApiKeyStatus>({
+    hasKey: false,
+    maskedHint: null,
+  });
+  const [localTokenStatus, setLocalTokenStatus] = useState<ApiKeyStatus>({
+    hasKey: false,
+    maskedHint: null,
+  });
+  const [qaEditorSettings, setQaEditorSettings] = useState<QaEditorSettings>(
+    loadInitialQaEditorSettings
+  );
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('qa-editor');
+
+  // One-time safe migration of legacy localStorage Gemini key into OS Keychain
+  // and hydration of OS Keychain status (never loads raw secrets into JS memory).
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    let cancelled = false;
+
+    const initKeychain = async () => {
+      const migration = await migrateLegacyGeminiKeyFromLocalStorage();
+      if (cancelled) return;
+
+      if (migration.migrated && migration.status) {
+        setGeminiKeyStatus(migration.status);
+        showToast(
+          'Gemini API anahtarınız işletim sistemi anahtar kasasına güvenle taşındı.',
+          'info'
+        );
+      } else {
+        if (migration.error) {
+          showToast(migration.error, 'error');
+        }
+        try {
+          const status = await getApiKeyStatus('gemini');
+          if (!cancelled) setGeminiKeyStatus(status);
+        } catch {
+          // Graceful fallback on minimal Linux without D-Bus Secret Service
+        }
+      }
+
+      try {
+        const localStatus = await getApiKeyStatus('local');
+        if (!cancelled) setLocalTokenStatus(localStatus);
+      } catch {
+        // Optional local token; ignore if keychain unavailable
+      }
+    };
+
+    void initKeychain();
+    return () => {
+      cancelled = true;
+    };
+  }, [showToast]);
+
+  const handleSaveAiSettings = useCallback((next: AiSettings) => {
+    const normalized: AiSettings = {
+      provider: next.provider === 'local' ? 'local' : 'gemini',
+      enabled: Boolean(next.enabled),
+      geminiModel: next.geminiModel.trim() || DEFAULT_AI_SETTINGS.geminiModel,
+      localBaseUrl: next.localBaseUrl.trim() || DEFAULT_LOCAL_LLM_BASE_URL,
+      localModel: next.localModel.trim(),
+    };
+    setAiSettings(normalized);
+    try {
+      localStorage.setItem(STORAGE_KEYS.aiSettings, JSON.stringify(normalized));
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const handleSaveApiKey = useCallback(
+    async (provider: AiProvider, key: string): Promise<boolean> => {
+      try {
+        const status = await saveApiKey(provider, key);
+        if (provider === 'gemini') {
+          setGeminiKeyStatus(status);
+          showToast('Gemini API anahtarı OS anahtar kasasına kaydedildi.');
+        } else {
+          setLocalTokenStatus(status);
+          showToast('Yerel LLM erişim token’ı OS anahtar kasasına kaydedildi.');
+        }
+        return true;
+      } catch (err) {
+        showToast(
+          err instanceof Error
+            ? err.message
+            : 'API anahtarı OS kasasına kaydedilemedi.',
+          'error'
+        );
+        return false;
+      }
+    },
+    [showToast]
+  );
+
+  const handleDeleteApiKey = useCallback(
+    async (provider: AiProvider): Promise<void> => {
+      try {
+        const status = await deleteApiKey(provider);
+        if (provider === 'gemini') {
+          setGeminiKeyStatus(status);
+          showToast('Gemini API anahtarı OS kasasından silindi.', 'info');
+        } else {
+          setLocalTokenStatus(status);
+          showToast('Yerel LLM token’ı OS kasasından silindi.', 'info');
+        }
+      } catch (err) {
+        showToast(
+          err instanceof Error
+            ? err.message
+            : 'API anahtarı OS kasasından silinemedi.',
+          'error'
+        );
+      }
+    },
+    [showToast]
+  );
+
+  const handleSaveQaEditorSettings = useCallback((next: QaEditorSettings) => {
+    setQaEditorSettings(next);
+    try {
+      localStorage.setItem(STORAGE_KEYS.qaEditorSettings, JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  return {
+    themePreference,
+    resolvedTheme,
+    setThemePreference,
+    aiSettings,
+    geminiKeyStatus,
+    localTokenStatus,
+    qaEditorSettings,
+    settingsTab,
+    setSettingsTab,
+    handleSaveAiSettings,
+    handleSaveApiKey,
+    handleDeleteApiKey,
+    handleSaveQaEditorSettings,
+  };
+}

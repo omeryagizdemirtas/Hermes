@@ -1,5 +1,11 @@
 import type { GlossaryTerm } from '../types/qa';
 import { extractTags } from './tagUtils';
+import {
+  compareLocalized,
+  containsTurkishSpecificChars,
+  findNormalizedWordMatches,
+  normalizeForSearch,
+} from './textNorm';
 
 export type AutoSuggestCategory =
   | 'context_term'
@@ -44,6 +50,9 @@ interface CompiledApprovedTerm {
 export interface CompiledAutoSuggestGlossary {
   approvedTerms: CompiledApprovedTerm[];
   bySourceLower: Map<string, CompiledApprovedTerm[]>;
+  uniqueSources: string[];
+  sourceLang: string;
+  targetLang: string;
   sourceRegex: RegExp | null;
 }
 
@@ -74,7 +83,7 @@ function escapeRegex(input: string): string {
 }
 
 function lowerTr(input: string): string {
-  return input.toLocaleLowerCase('tr-TR');
+  return normalizeForSearch(input, 'tr');
 }
 
 /**
@@ -82,9 +91,17 @@ function lowerTr(input: string): string {
  * per-keystroke AutoSuggest lookup stays O(sourceLen) + fast prefix scan.
  */
 export function compileAutoSuggestGlossary(
-  glossaryTerms: GlossaryTerm[]
+  glossaryTerms: GlossaryTerm[],
+  sourceLang?: string,
+  targetLang?: string
 ): CompiledAutoSuggestGlossary | null {
   if (!glossaryTerms || glossaryTerms.length === 0) return null;
+
+  const hasTurkishSources = glossaryTerms.some((t) =>
+    containsTurkishSpecificChars(t.source)
+  );
+  const effSourceLang = sourceLang?.trim() || (hasTurkishSources ? 'tr' : 'en');
+  const effTargetLang = targetLang?.trim() || 'tr';
 
   const approvedTerms: CompiledApprovedTerm[] = [];
   const bySourceLower = new Map<string, CompiledApprovedTerm[]>();
@@ -95,8 +112,8 @@ export function compileAutoSuggestGlossary(
     if (!targetTrim) continue;
 
     const sourceTrim = term.source.trim();
-    const sourceLower = lowerTr(sourceTrim);
-    const targetLower = lowerTr(targetTrim);
+    const sourceLower = normalizeForSearch(sourceTrim, effSourceLang);
+    const targetLower = normalizeForSearch(targetTrim, effTargetLang);
 
     // Build Turkish morphology-aware stems (consonant softening: k->ğ, p->b, ç->c, t->d)
     const stems = [targetLower];
@@ -152,6 +169,9 @@ export function compileAutoSuggestGlossary(
   return {
     approvedTerms,
     bySourceLower,
+    uniqueSources,
+    sourceLang: effSourceLang,
+    targetLang: effTargetLang,
     sourceRegex,
   };
 }
@@ -334,9 +354,10 @@ const PLACEABLE_CATEGORY_RANK: Record<'tag' | 'number' | 'link', number> = {
 export function computeAutoSuggestions(
   ctx: AutoSuggestContext
 ): AutoSuggestResult {
+  const targetLang = ctx.glossary?.targetLang ?? 'tr';
   const token = extractActiveToken(ctx.target, ctx.caretPos);
   const prefix = token.prefix;
-  const prefixLower = lowerTr(prefix);
+  const prefixLower = normalizeForSearch(prefix, targetLang);
 
   // Automatic trigger gate: >= 2 chars, OR 1-char tag trigger ({, <, %)
   if (!ctx.manual) {
@@ -351,7 +372,7 @@ export function computeAutoSuggestions(
   // Target text excluding the currently typed prefix (for accurate missing-in-target checks)
   const targetOther =
     ctx.target.slice(0, token.start) + ' ' + ctx.target.slice(token.end);
-  const targetOtherLower = lowerTr(targetOther);
+  const targetOtherLower = normalizeForSearch(targetOther, targetLang);
 
   // Extract & filter Tier 2 placeables first so 1-char tag trigger can verify a matching source tag exists
   const rawPlaceables = extractSourcePlaceables(ctx.source);
@@ -400,10 +421,14 @@ export function computeAutoSuggestions(
   };
 
   // Tier 1: In-context glossary terms found in active segment source
-  if (ctx.glossary?.sourceRegex && ctx.source) {
+  if (ctx.glossary && ctx.glossary.uniqueSources.length > 0 && ctx.source) {
     const matchedSourceKeys = new Set<string>();
-    for (const m of ctx.source.matchAll(ctx.glossary.sourceRegex)) {
-      matchedSourceKeys.add(lowerTr(m[0]));
+    for (const hit of findNormalizedWordMatches(
+      ctx.source,
+      ctx.glossary.uniqueSources,
+      ctx.glossary.sourceLang
+    )) {
+      matchedSourceKeys.add(hit.normalizedTerm);
     }
 
     const contextCandidates: Array<{
@@ -486,7 +511,7 @@ export function computeAutoSuggestions(
     generalMatches.sort(
       (a, b) =>
         a.targetTrim.length - b.targetTrim.length ||
-        a.targetLower.localeCompare(b.targetLower, 'tr-TR')
+        compareLocalized(a.targetTrim, b.targetTrim, targetLang)
     );
 
     for (const compiled of generalMatches) {

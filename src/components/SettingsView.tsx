@@ -1,15 +1,22 @@
 import { useEffect, useState } from 'react';
 import {
+  AlertCircle,
   Check,
+  CheckCircle2,
+  Cloud,
   Eye,
   EyeOff,
   KeyRound,
+  Loader2,
   Lock,
   Monitor,
   Moon,
   Palette,
+  RefreshCw,
   Repeat2,
   RotateCcw,
+  Server,
+  ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   Sun,
@@ -20,10 +27,16 @@ import {
   type ThemePreference,
 } from '../context/ThemeContext';
 import { AVAILABLE_GEMINI_MODELS } from '../engine/geminiQa';
+import { invokeLlmTestConnection } from '../services/llmService';
+import { isTauriRuntime } from '../services/tmService';
 import { HermesLogo } from './HermesLogo';
 import {
+  DEFAULT_LOCAL_LLM_BASE_URL,
   DEFAULT_QA_EDITOR_SETTINGS,
-  type GeminiSettings,
+  LM_STUDIO_BASE_URL,
+  type AiProvider,
+  type AiSettings,
+  type ApiKeyStatus,
   type QaEditorSettings,
   type SettingsTab,
 } from '../types/qa';
@@ -31,55 +44,225 @@ import {
 interface SettingsViewProps {
   activeTab: SettingsTab;
   onTabChange: (tab: SettingsTab) => void;
-  geminiSettings: GeminiSettings;
+  aiSettings: AiSettings;
+  geminiKeyStatus: ApiKeyStatus;
+  localTokenStatus: ApiKeyStatus;
+  activeProjectLocalOnly: boolean;
   qaEditorSettings: QaEditorSettings;
-  onSaveGemini: (next: GeminiSettings) => void;
+  onSaveAiSettings: (next: AiSettings) => void;
+  onSaveApiKey: (provider: AiProvider, key: string) => Promise<boolean>;
+  onDeleteApiKey: (provider: AiProvider) => Promise<void>;
   onSaveQaEditor: (next: QaEditorSettings) => void;
-  onNotify: (msg: string) => void;
+  onNotify: (msg: string, variant?: 'success' | 'error' | 'info') => void;
 }
 
 export function SettingsView({
   activeTab,
   onTabChange,
-  geminiSettings,
+  aiSettings,
+  geminiKeyStatus,
+  localTokenStatus,
+  activeProjectLocalOnly,
   qaEditorSettings,
-  onSaveGemini,
+  onSaveAiSettings,
+  onSaveApiKey,
+  onDeleteApiKey,
   onSaveQaEditor,
   onNotify,
 }: SettingsViewProps) {
   const { themePreference, resolvedTheme, setThemePreference } = useTheme();
+  const isDesktop = isTauriRuntime();
 
-  const [apiKey, setApiKey] = useState(geminiSettings.apiKey);
-  const [model, setModel] = useState(geminiSettings.model);
-  const [aiEnabled, setAiEnabled] = useState(geminiSettings.enabled);
-  const [showKey, setShowKey] = useState(false);
+  const [provider, setProvider] = useState<AiProvider>(aiSettings.provider);
+  const [aiEnabled, setAiEnabled] = useState(aiSettings.enabled);
+  const [geminiModel, setGeminiModel] = useState(aiSettings.geminiModel);
+  const [localBaseUrl, setLocalBaseUrl] = useState(aiSettings.localBaseUrl);
+  const [localModel, setLocalModel] = useState(aiSettings.localModel);
+
+  // Transient key entry inputs (cleared immediately once written to OS Keychain)
+  const [geminiKeyDraft, setGeminiKeyDraft] = useState('');
+  const [isEditingGeminiKey, setIsEditingGeminiKey] = useState(false);
+  const [showGeminiKey, setShowGeminiKey] = useState(false);
+  const [isSavingGeminiKey, setIsSavingGeminiKey] = useState(false);
+
+  const [localTokenDraft, setLocalTokenDraft] = useState('');
+  const [isEditingLocalToken, setIsEditingLocalToken] = useState(false);
+  const [showLocalToken, setShowLocalToken] = useState(false);
+  const [isSavingLocalToken, setIsSavingLocalToken] = useState(false);
+
+  // Connection test & discovered local models state
+  const [isTestingConnection, setIsTestingConnection] = useState(false);
+  const [connectionResult, setConnectionResult] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
+  const [discoveredModels, setDiscoveredModels] = useState<string[]>([]);
 
   const [qaDraft, setQaDraft] = useState<QaEditorSettings>(qaEditorSettings);
 
   useEffect(() => {
-    setApiKey(geminiSettings.apiKey);
-    setModel(geminiSettings.model);
-    setAiEnabled(geminiSettings.enabled);
-  }, [geminiSettings]);
+    setProvider(aiSettings.provider);
+    setAiEnabled(aiSettings.enabled);
+    setGeminiModel(aiSettings.geminiModel);
+    setLocalBaseUrl(aiSettings.localBaseUrl);
+    setLocalModel(aiSettings.localModel);
+  }, [aiSettings]);
 
   useEffect(() => {
     setQaDraft(qaEditorSettings);
   }, [qaEditorSettings]);
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmedKey = apiKey.trim();
-    const nextEnabled =
-      trimmedKey.length > 0
-        ? !geminiSettings.apiKey.trim()
-          ? true
-          : aiEnabled
-        : false;
+  const isSelectedProviderReady =
+    provider === 'local'
+      ? localModel.trim().length > 0
+      : geminiKeyStatus.hasKey || geminiKeyDraft.trim().length > 0;
 
-    onSaveGemini({
-      apiKey: trimmedKey,
-      model,
-      enabled: nextEnabled,
+  const handleSaveGeminiKeyNow = async () => {
+    const trimmed = geminiKeyDraft.trim();
+    if (!trimmed) {
+      onNotify('Kaydetmek için geçerli bir Gemini API anahtarı girin.', 'error');
+      return;
+    }
+    setIsSavingGeminiKey(true);
+    try {
+      const ok = await onSaveApiKey('gemini', trimmed);
+      if (ok) {
+        setGeminiKeyDraft('');
+        setShowGeminiKey(false);
+        setIsEditingGeminiKey(false);
+        if (!aiEnabled) {
+          setAiEnabled(true);
+          onSaveAiSettings({
+            provider,
+            enabled: true,
+            geminiModel,
+            localBaseUrl: localBaseUrl.trim() || DEFAULT_LOCAL_LLM_BASE_URL,
+            localModel: localModel.trim(),
+          });
+        }
+      }
+    } finally {
+      setIsSavingGeminiKey(false);
+    }
+  };
+
+  const handleDeleteGeminiKeyNow = async () => {
+    setIsSavingGeminiKey(true);
+    try {
+      await onDeleteApiKey('gemini');
+      setGeminiKeyDraft('');
+      setIsEditingGeminiKey(false);
+      if (provider === 'gemini') {
+        setAiEnabled(false);
+        onSaveAiSettings({
+          provider,
+          enabled: false,
+          geminiModel,
+          localBaseUrl: localBaseUrl.trim() || DEFAULT_LOCAL_LLM_BASE_URL,
+          localModel: localModel.trim(),
+        });
+      }
+    } finally {
+      setIsSavingGeminiKey(false);
+    }
+  };
+
+  const handleSaveLocalTokenNow = async () => {
+    const trimmed = localTokenDraft.trim();
+    if (!trimmed) {
+      onNotify('Kaydetmek için yerel erişim token değeri girin.', 'error');
+      return;
+    }
+    setIsSavingLocalToken(true);
+    try {
+      const ok = await onSaveApiKey('local', trimmed);
+      if (ok) {
+        setLocalTokenDraft('');
+        setShowLocalToken(false);
+        setIsEditingLocalToken(false);
+      }
+    } finally {
+      setIsSavingLocalToken(false);
+    }
+  };
+
+  const handleDeleteLocalTokenNow = async () => {
+    setIsSavingLocalToken(true);
+    try {
+      await onDeleteApiKey('local');
+      setLocalTokenDraft('');
+      setIsEditingLocalToken(false);
+    } finally {
+      setIsSavingLocalToken(false);
+    }
+  };
+
+  const handleTestConnection = async () => {
+    setIsTestingConnection(true);
+    setConnectionResult(null);
+    try {
+      const res = await invokeLlmTestConnection({
+        provider,
+        model: provider === 'gemini' ? geminiModel : localModel.trim(),
+        localBaseUrl:
+          provider === 'local'
+            ? localBaseUrl.trim() || DEFAULT_LOCAL_LLM_BASE_URL
+            : undefined,
+        localOnly: activeProjectLocalOnly,
+      });
+      setConnectionResult({ ok: res.ok, message: res.message });
+      if (provider === 'local' && res.models.length > 0) {
+        setDiscoveredModels(res.models);
+        if (!localModel.trim()) {
+          setLocalModel(res.models[0]);
+        }
+      }
+    } catch (err) {
+      setConnectionResult({
+        ok: false,
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Bağlantı testi sırasında beklenmeyen bir hata oluştu.',
+      });
+    } finally {
+      setIsTestingConnection(false);
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    let hasGeminiKeyAfterSave = geminiKeyStatus.hasKey;
+    if (geminiKeyDraft.trim()) {
+      const saved = await onSaveApiKey('gemini', geminiKeyDraft.trim());
+      if (saved) {
+        setGeminiKeyDraft('');
+        setShowGeminiKey(false);
+        setIsEditingGeminiKey(false);
+        hasGeminiKeyAfterSave = true;
+      }
+    }
+    if (localTokenDraft.trim()) {
+      const saved = await onSaveApiKey('local', localTokenDraft.trim());
+      if (saved) {
+        setLocalTokenDraft('');
+        setShowLocalToken(false);
+        setIsEditingLocalToken(false);
+      }
+    }
+
+    const cleanBaseUrl = localBaseUrl.trim() || DEFAULT_LOCAL_LLM_BASE_URL;
+    const cleanLocalModel = localModel.trim();
+    const canEnable =
+      provider === 'local' ? cleanLocalModel.length > 0 : hasGeminiKeyAfterSave;
+
+    onSaveAiSettings({
+      provider,
+      enabled: canEnable ? aiEnabled : false,
+      geminiModel,
+      localBaseUrl: cleanBaseUrl,
+      localModel: cleanLocalModel,
     });
     onSaveQaEditor({
       ...qaDraft,
@@ -92,13 +275,6 @@ export function SettingsView({
       ),
     });
     onNotify('Ayarlar kaydedildi.');
-  };
-
-  const handleClearKey = () => {
-    setApiKey('');
-    setAiEnabled(false);
-    onSaveGemini({ apiKey: '', model, enabled: false });
-    onNotify('Gemini API anahtarı silindi.');
   };
 
   const themeOptions: Array<{
@@ -184,7 +360,7 @@ export function SettingsView({
           >
             <Sparkles className="h-3.5 w-3.5 text-success-icon" />
             <span>AI &amp; API</span>
-            {apiKey.trim() && (
+            {isSelectedProviderReady && (
               <span
                 className={`h-2 w-2 rounded-full ${
                   aiEnabled ? 'bg-success-icon' : 'bg-warning-icon'
@@ -194,7 +370,7 @@ export function SettingsView({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={(e) => void handleSubmit(e)}>
           <div className="space-y-4 p-5">
             {activeTab === 'qa-editor' ? (
               <>
@@ -619,13 +795,113 @@ export function SettingsView({
               </>
             ) : (
               <>
+                {!isDesktop && (
+                  <div className="flex items-start gap-2.5 rounded-card border border-warning-border bg-warning-soft p-3.5 text-xs leading-relaxed text-warning-fg">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-warning-icon" />
+                    <span>
+                      Tarayıcı önizleme modundasınız. OS anahtar kasası ve Rust
+                      üzerinden yürütülen Gemini / Yerel LLM çağrıları yalnızca{' '}
+                      <strong>Hermes masaüstü (Tauri)</strong> uygulamasında
+                      etkindir.
+                    </span>
+                  </div>
+                )}
+
+                {/* AI Provider Selector: Gemini (Cloud) vs Local LLM (Ollama / LM Studio) */}
+                <div className="rounded-card border border-line-subtle bg-subtle p-4">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-heading text-sm font-semibold text-fg">
+                      AI Sağlayıcı
+                    </span>
+                    {activeProjectLocalOnly && (
+                      <span className="inline-flex items-center gap-1 rounded-badge border border-warning-border bg-warning-soft px-2 py-0.5 text-xs font-semibold text-warning-fg">
+                        <Lock className="h-3 w-3 text-warning-icon" />
+                        Aktif proje NDA / Yerel Modda
+                      </span>
+                    )}
+                  </div>
+
+                  <div
+                    role="radiogroup"
+                    aria-label="AI sağlayıcı seçimi"
+                    className="grid gap-2.5 sm:grid-cols-2"
+                  >
+                    {(
+                      [
+                        {
+                          id: 'gemini' as const,
+                          label: 'Gemini (Bulut)',
+                          description:
+                            'Google Gemini API — anahtar OS kasasında saklanır, bulut bağlantısı gerekir.',
+                          icon: Cloud,
+                        },
+                        {
+                          id: 'local' as const,
+                          label: 'Yerel LLM (Ollama / LM Studio)',
+                          description:
+                            '%100 çevrimdışı, NDA uyumlu OpenAI-uyumlu yerel sunucu (localhost).',
+                          icon: Server,
+                        },
+                      ] as const
+                    ).map((opt) => {
+                      const Icon = opt.icon;
+                      const isSelected = provider === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={isSelected}
+                          onClick={() => {
+                            setProvider(opt.id);
+                            setConnectionResult(null);
+                          }}
+                          className={`flex items-start justify-between gap-2 rounded-control border p-3 text-left transition ${
+                            isSelected
+                              ? 'border-accent bg-accent-soft text-fg ring-1 ring-accent-border'
+                              : 'border-line-subtle bg-surface text-fg-secondary hover:border-line hover:bg-subtle-hover'
+                          }`}
+                        >
+                          <div className="flex items-start gap-2.5">
+                            <span
+                              className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-badge border ${
+                                isSelected
+                                  ? 'border-accent-border bg-surface text-accent-icon'
+                                  : 'border-line-subtle bg-subtle text-fg-muted'
+                              }`}
+                            >
+                              <Icon className="h-3.5 w-3.5" />
+                            </span>
+                            <div>
+                              <span className="block text-[13px] font-semibold text-fg">
+                                {opt.label}
+                              </span>
+                              <span className="mt-0.5 block text-xs leading-snug text-fg-muted">
+                                {opt.description}
+                              </span>
+                            </div>
+                          </div>
+                          {isSelected && (
+                            <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-xs bg-accent text-on-accent">
+                              <Check className="h-3 w-3" />
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Semantic AI Enable Switch */}
                 <div className="flex items-center justify-between gap-3 rounded-card border border-line-subtle bg-subtle p-4">
                   <div>
                     <p className="text-[13px] font-semibold text-fg">
-                      Gemini Yapay Zekâ Denetimi
+                      {provider === 'local'
+                        ? 'Yerel LLM Semantik Denetimi'
+                        : 'Gemini Yapay Zekâ Denetimi'}
                     </p>
                     <p className="mt-0.5 text-xs leading-relaxed text-fg-muted">
-                      Anahtar kayıtlıyken üst çubuktaki Gemini AI butonundan da
+                      Sağlayıcı hazır olduğunda üst çubuktaki AI butonundan da
                       doğrudan açıp kapatabilirsiniz.
                     </p>
                   </div>
@@ -633,7 +909,7 @@ export function SettingsView({
                     type="button"
                     role="switch"
                     aria-checked={aiEnabled}
-                    disabled={!apiKey.trim()}
+                    disabled={!isSelectedProviderReady}
                     onClick={() => setAiEnabled((v) => !v)}
                     className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-control border transition disabled:cursor-not-allowed disabled:opacity-40 ${
                       aiEnabled
@@ -649,78 +925,400 @@ export function SettingsView({
                   </button>
                 </div>
 
-                <div>
-                  <label
-                    htmlFor="gemini-api-key"
-                    className="mb-1.5 flex items-center gap-1.5 text-[13px] font-medium text-fg"
-                  >
-                    <KeyRound className="h-3.5 w-3.5 text-accent-icon" />
-                    Gemini API Anahtarı
-                  </label>
-                  <div className="relative">
-                    <input
-                      id="gemini-api-key"
-                      type={showKey ? 'text' : 'password'}
-                      value={apiKey}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setApiKey(val);
-                        if (val.trim() && !apiKey.trim()) {
-                          setAiEnabled(true);
-                        }
-                      }}
-                      placeholder="AIzaSy..."
-                      autoComplete="off"
-                      className="w-full rounded-control border border-line bg-input py-2.5 pl-3 pr-10 font-mono text-[13px] text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowKey((prev) => !prev)}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-xs p-1 text-fg-muted hover:text-fg"
-                      aria-label={showKey ? 'Anahtarı gizle' : 'Anahtarı göster'}
-                    >
-                      {showKey ? (
-                        <EyeOff className="h-4 w-4" />
-                      ) : (
-                        <Eye className="h-4 w-4" />
-                      )}
-                    </button>
-                  </div>
-                  <p className="mt-2 flex items-start gap-1.5 text-xs leading-relaxed text-fg-muted">
-                    <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success-icon" />
-                    <span>
-                      API anahtarınız yalnızca yerel{' '}
-                      <code className="text-fg">localStorage</code>{' '}
-                      alanında saklanır ve doğrudan Google Gemini API&apos;sine
-                      iletilir.
-                    </span>
-                  </p>
-                </div>
+                {provider === 'gemini' ? (
+                  <>
+                    {/* Gemini OS Keychain Secret Management */}
+                    <div className="rounded-card border border-line-subtle bg-subtle p-4">
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                        <label
+                          htmlFor="gemini-api-key"
+                          className="flex items-center gap-1.5 text-[13px] font-semibold text-fg"
+                        >
+                          <KeyRound className="h-3.5 w-3.5 text-accent-icon" />
+                          Gemini API Anahtarı (OS Kasası)
+                        </label>
+                        {geminiKeyStatus.hasKey && (
+                          <span className="inline-flex items-center gap-1 rounded-badge border border-success-border bg-success-soft px-2 py-0.5 text-xs font-semibold text-success-fg">
+                            <ShieldCheck className="h-3.5 w-3.5 text-success-icon" />
+                            OS Kasasında Kayıtlı
+                            {geminiKeyStatus.maskedHint && (
+                              <span className="ml-0.5 font-mono text-[11px] opacity-85">
+                                ({geminiKeyStatus.maskedHint})
+                              </span>
+                            )}
+                          </span>
+                        )}
+                      </div>
 
-                <div>
-                  <label
-                    htmlFor="gemini-model"
-                    className="mb-1.5 block text-[13px] font-medium text-fg"
-                  >
-                    Gemini Modeli
-                  </label>
-                  <select
-                    id="gemini-model"
-                    value={model}
-                    onChange={(e) => setModel(e.target.value)}
-                    className="w-full rounded-control border border-line bg-input px-3 py-2.5 text-[13px] text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
-                  >
-                    {AVAILABLE_GEMINI_MODELS.map((m) => (
-                      <option
-                        key={m.id}
-                        value={m.id}
-                        className="bg-elevated text-fg"
+                      {geminiKeyStatus.hasKey && !isEditingGeminiKey ? (
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-line-subtle bg-surface px-3 py-2.5">
+                          <span className="text-xs text-fg-secondary">
+                            Anahtar işletim sistemi kasasında şifreli tutulur;
+                            önyüzde düz metin olarak gösterilmez.
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={isSavingGeminiKey}
+                              onClick={() => {
+                                setIsEditingGeminiKey(true);
+                                setGeminiKeyDraft('');
+                              }}
+                              className="rounded-control border border-line bg-subtle px-2.5 py-1.5 text-xs font-medium text-fg transition hover:border-accent-border hover:bg-accent-soft hover:text-accent-fg"
+                            >
+                              Değiştir
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isSavingGeminiKey}
+                              onClick={() => void handleDeleteGeminiKeyNow()}
+                              className="inline-flex items-center gap-1 rounded-control border border-danger-border bg-danger-soft px-2.5 py-1.5 text-xs font-medium text-danger-fg transition hover:bg-danger-soft-hover"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                              Sil
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="space-y-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <div className="relative flex-1">
+                              <input
+                                id="gemini-api-key"
+                                type={showGeminiKey ? 'text' : 'password'}
+                                value={geminiKeyDraft}
+                                onChange={(e) =>
+                                  setGeminiKeyDraft(e.target.value)
+                                }
+                                placeholder="AIzaSy..."
+                                autoComplete="off"
+                                className="w-full rounded-control border border-line bg-input py-2 pl-3 pr-10 font-mono text-[13px] text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => setShowGeminiKey((v) => !v)}
+                                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-xs p-1 text-fg-muted hover:text-fg"
+                                aria-label={
+                                  showGeminiKey
+                                    ? 'Anahtarı gizle'
+                                    : 'Anahtarı göster'
+                                }
+                              >
+                                {showGeminiKey ? (
+                                  <EyeOff className="h-4 w-4" />
+                                ) : (
+                                  <Eye className="h-4 w-4" />
+                                )}
+                              </button>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={
+                                isSavingGeminiKey || !geminiKeyDraft.trim()
+                              }
+                              onClick={() => void handleSaveGeminiKeyNow()}
+                              className="inline-flex items-center gap-1.5 rounded-control bg-accent px-3 py-2 text-xs font-semibold text-on-accent transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-45"
+                            >
+                              {isSavingGeminiKey ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <Lock className="h-3.5 w-3.5" />
+                              )}
+                              Kasaya Kaydet
+                            </button>
+                            {isEditingGeminiKey && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setIsEditingGeminiKey(false);
+                                  setGeminiKeyDraft('');
+                                }}
+                                className="rounded-control border border-line bg-surface px-2.5 py-2 text-xs font-medium text-fg-secondary transition hover:bg-subtle-hover"
+                              >
+                                İptal
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      <p className="mt-2.5 flex items-start gap-1.5 text-xs leading-relaxed text-fg-muted">
+                        <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success-icon" />
+                        <span>
+                          API anahtarınız işletim sistemi anahtar kasasında
+                          (Windows Credential Manager / macOS Keychain / Linux
+                          Secret Service) saklanır ve yalnızca Rust arka ucundan
+                          Google Gemini API&apos;sine iletilir.
+                        </span>
+                      </p>
+                    </div>
+
+                    {/* Gemini Model & Connection Test */}
+                    <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+                      <div>
+                        <label
+                          htmlFor="gemini-model"
+                          className="mb-1.5 block text-[13px] font-medium text-fg"
+                        >
+                          Gemini Modeli
+                        </label>
+                        <select
+                          id="gemini-model"
+                          value={geminiModel}
+                          onChange={(e) => setGeminiModel(e.target.value)}
+                          className="w-full rounded-control border border-line bg-input px-3 py-2.5 text-[13px] text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
+                        >
+                          {AVAILABLE_GEMINI_MODELS.map((m) => (
+                            <option
+                              key={m.id}
+                              value={m.id}
+                              className="bg-elevated text-fg"
+                            >
+                              {m.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={isTestingConnection || !geminiKeyStatus.hasKey}
+                        onClick={() => void handleTestConnection()}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-control border border-line bg-surface px-3.5 py-2.5 text-[13px] font-medium text-fg transition hover:border-accent-border hover:bg-accent-soft hover:text-accent-fg disabled:cursor-not-allowed disabled:opacity-45"
                       >
-                        {m.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                        {isTestingConnection ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <RefreshCw className="h-3.5 w-3.5" />
+                        )}
+                        Bağlantıyı Test Et
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    {/* Local LLM (Ollama / LM Studio / OpenAI-compatible) Configuration */}
+                    <div className="space-y-3.5 rounded-card border border-line-subtle bg-subtle p-4">
+                      <div>
+                        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                          <label
+                            htmlFor="local-llm-url"
+                            className="text-[13px] font-semibold text-fg"
+                          >
+                            Sunucu Adresi (OpenAI-Uyumlu Base URL)
+                          </label>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setLocalBaseUrl(DEFAULT_LOCAL_LLM_BASE_URL)
+                              }
+                              className={`rounded-badge border px-2 py-0.5 text-xs font-medium transition ${
+                                localBaseUrl.trim() ===
+                                DEFAULT_LOCAL_LLM_BASE_URL
+                                  ? 'border-accent-border bg-accent-soft text-accent-fg'
+                                  : 'border-line bg-surface text-fg-muted hover:text-fg'
+                              }`}
+                            >
+                              Ollama (11434)
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setLocalBaseUrl(LM_STUDIO_BASE_URL)}
+                              className={`rounded-badge border px-2 py-0.5 text-xs font-medium transition ${
+                                localBaseUrl.trim() === LM_STUDIO_BASE_URL
+                                  ? 'border-accent-border bg-accent-soft text-accent-fg'
+                                  : 'border-line bg-surface text-fg-muted hover:text-fg'
+                              }`}
+                            >
+                              LM Studio (1234)
+                            </button>
+                          </div>
+                        </div>
+                        <input
+                          id="local-llm-url"
+                          type="url"
+                          value={localBaseUrl}
+                          onChange={(e) => setLocalBaseUrl(e.target.value)}
+                          placeholder="http://localhost:11434/v1"
+                          className="w-full rounded-control border border-line bg-input px-3 py-2 font-mono text-[13px] text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="local-llm-model"
+                          className="mb-1.5 block text-[13px] font-semibold text-fg"
+                        >
+                          Model Adı
+                        </label>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            id="local-llm-model"
+                            type="text"
+                            value={localModel}
+                            onChange={(e) => setLocalModel(e.target.value)}
+                            placeholder="qwen3:14b, gemma3:12b..."
+                            className="min-w-[200px] flex-1 rounded-control border border-line bg-input px-3 py-2 font-mono text-[13px] text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
+                          />
+                          <button
+                            type="button"
+                            disabled={isTestingConnection}
+                            onClick={() => void handleTestConnection()}
+                            className="inline-flex items-center gap-1.5 rounded-control border border-accent-border bg-accent-soft px-3 py-2 text-xs font-semibold text-accent-fg transition hover:bg-accent-soft-hover disabled:cursor-not-allowed disabled:opacity-45"
+                          >
+                            {isTestingConnection ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <RefreshCw className="h-3.5 w-3.5" />
+                            )}
+                            Modelleri Getir / Bağlantıyı Test Et
+                          </button>
+                        </div>
+
+                        {discoveredModels.length > 0 && (
+                          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                            <span className="text-xs text-fg-muted">
+                              Bulunan modeller:
+                            </span>
+                            {discoveredModels.map((m) => (
+                              <button
+                                key={m}
+                                type="button"
+                                onClick={() => setLocalModel(m)}
+                                className={`rounded-badge border px-2 py-0.5 font-mono text-xs transition ${
+                                  localModel.trim() === m
+                                    ? 'border-accent bg-accent text-on-accent'
+                                    : 'border-line bg-surface text-fg-secondary hover:border-accent-border hover:bg-accent-soft hover:text-accent-fg'
+                                }`}
+                              >
+                                {m}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Optional Local Bearer Token (OS Keychain) */}
+                      <div className="border-t border-line-subtle pt-3">
+                        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                          <label
+                            htmlFor="local-llm-token"
+                            className="flex items-center gap-1.5 text-xs font-semibold text-fg-secondary"
+                          >
+                            <KeyRound className="h-3.5 w-3.5 text-fg-muted" />
+                            İsteğe Bağlı Yerel Erişim Token&apos;ı (OS Kasası)
+                          </label>
+                          {localTokenStatus.hasKey && (
+                            <span className="inline-flex items-center gap-1 rounded-badge border border-success-border bg-success-soft px-2 py-0.5 text-[11px] font-semibold text-success-fg">
+                              <ShieldCheck className="h-3 w-3 text-success-icon" />
+                              Kayıtlı{' '}
+                              {localTokenStatus.maskedHint
+                                ? `(${localTokenStatus.maskedHint})`
+                                : ''}
+                            </span>
+                          )}
+                        </div>
+
+                        {localTokenStatus.hasKey && !isEditingLocalToken ? (
+                          <div className="flex items-center justify-between gap-2 rounded-control border border-line-subtle bg-surface px-3 py-2 text-xs text-fg-muted">
+                            <span>Yerel Bearer token OS kasasında saklanıyor.</span>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={isSavingLocalToken}
+                                onClick={() => setIsEditingLocalToken(true)}
+                                className="rounded-xs border border-line bg-subtle px-2 py-1 text-xs font-medium text-fg hover:bg-subtle-hover"
+                              >
+                                Değiştir
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isSavingLocalToken}
+                                onClick={() => void handleDeleteLocalTokenNow()}
+                                className="rounded-xs border border-danger-border bg-danger-soft px-2 py-1 text-xs font-medium text-danger-fg hover:bg-danger-soft-hover"
+                              >
+                                Sil
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <div className="relative flex-1">
+                              <input
+                                id="local-llm-token"
+                                type={showLocalToken ? 'text' : 'password'}
+                                value={localTokenDraft}
+                                onChange={(e) =>
+                                  setLocalTokenDraft(e.target.value)
+                                }
+                                placeholder="Ollama / LM Studio için genelde boş bırakılır"
+                                autoComplete="off"
+                                className="w-full rounded-control border border-line bg-input py-1.5 pl-3 pr-9 font-mono text-xs text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => setShowLocalToken((v) => !v)}
+                                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-fg-muted hover:text-fg"
+                                aria-label={
+                                  showLocalToken
+                                    ? 'Token gizle'
+                                    : 'Token göster'
+                                }
+                              >
+                                {showLocalToken ? (
+                                  <EyeOff className="h-3.5 w-3.5" />
+                                ) : (
+                                  <Eye className="h-3.5 w-3.5" />
+                                )}
+                              </button>
+                            </div>
+                            {localTokenDraft.trim() && (
+                              <button
+                                type="button"
+                                disabled={isSavingLocalToken}
+                                onClick={() => void handleSaveLocalTokenNow()}
+                                className="rounded-control bg-accent px-2.5 py-1.5 text-xs font-semibold text-on-accent hover:bg-accent-hover"
+                              >
+                                Kaydet
+                              </button>
+                            )}
+                            {isEditingLocalToken && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setIsEditingLocalToken(false);
+                                  setLocalTokenDraft('');
+                                }}
+                                className="rounded-control border border-line bg-surface px-2.5 py-1.5 text-xs text-fg-secondary hover:bg-subtle-hover"
+                              >
+                                İptal
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {/* Connection Test Feedback Banner */}
+                {connectionResult && (
+                  <div
+                    className={`flex items-start gap-2 rounded-control border p-3 text-xs leading-relaxed ${
+                      connectionResult.ok
+                        ? 'border-success-border bg-success-soft text-success-fg'
+                        : 'border-danger-border bg-danger-soft text-danger-fg'
+                    }`}
+                  >
+                    {connectionResult.ok ? (
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success-icon" />
+                    ) : (
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-danger-icon" />
+                    )}
+                    <span>{connectionResult.message}</span>
+                  </div>
+                )}
 
                 <div className="rounded-control border border-line-subtle bg-subtle p-3.5 text-xs text-fg-muted">
                   <p className="font-medium text-fg">
@@ -751,20 +1349,7 @@ export function SettingsView({
             )}
           </div>
 
-          <div className="flex items-center justify-between border-t border-line-subtle bg-subtle px-5 py-3.5">
-            {activeTab === 'ai-api' && geminiSettings.apiKey ? (
-              <button
-                type="button"
-                onClick={handleClearKey}
-                className="inline-flex items-center gap-1.5 rounded-control border border-danger-border bg-danger-soft px-3 py-2 text-[13px] font-medium text-danger-fg transition hover:bg-danger-soft-hover"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                Anahtarı Sil
-              </button>
-            ) : (
-              <div />
-            )}
-
+          <div className="flex items-center justify-end border-t border-line-subtle bg-subtle px-5 py-3.5">
             <button
               type="submit"
               className="inline-flex items-center gap-1.5 rounded-control bg-accent px-4 py-2 text-[13px] font-semibold text-on-accent shadow-xs transition hover:bg-accent-hover"

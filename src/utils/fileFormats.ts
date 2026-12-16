@@ -28,6 +28,12 @@ export interface ImportedProjectPayload {
   targetText: string;
 }
 
+export type EmptySegmentPolicy = 'keep-empty' | 'fallback-source';
+
+export interface ExportFormatOptions {
+  emptySegmentPolicy?: EmptySegmentPolicy;
+}
+
 const WORD_NS =
   'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const XML_NS = 'http://www.w3.org/XML/1998/namespace';
@@ -47,6 +53,46 @@ const DOCX_SKIPPED_CONTAINERS = new Set([
   'moveFrom',
   'pPr',
 ]);
+
+/**
+ * OOXML elements inside a `<w:r>` that carry structural, visual, reference, or
+ * field semantics and must NEVER be deleted when updating paragraph text.
+ */
+const DOCX_PROTECTED_RUN_ELEMENTS = new Set([
+  'footnoteReference',
+  'endnoteReference',
+  'drawing',
+  'pict',
+  'object',
+  'fldChar',
+  'instrText',
+  'delInstrText',
+  'commentReference',
+  'footnoteRef',
+  'endnoteRef',
+  'sym',
+  'ptab',
+  'pgNum',
+  'separator',
+  'continuationSeparator',
+]);
+
+/**
+ * Direct paragraph children that carry structural/annotation semantics and
+ * must NEVER be removed from `<w:p>` (even when clearing text).
+ */
+const DOCX_PROTECTED_PARAGRAPH_NODES = new Set([
+  'pPr',
+  'sectPr',
+  'bookmarkStart',
+  'bookmarkEnd',
+  'commentRangeStart',
+  'commentRangeEnd',
+  'hyperlink',
+  'fldSimple',
+]);
+
+const DOCX_TEXT_RUN_CHILDREN = new Set(['t', 'tab', 'br', 'cr']);
 
 function buildTranslatedFileName(originalName: string, ext: string): string {
   const dotIdx = originalName.lastIndexOf('.');
@@ -96,8 +142,12 @@ function getFirstChildByLocalName(
   return getElementsByLocalName(parent, localName)[0];
 }
 
-function getEffectiveSegmentText(seg: Segment): string {
-  return seg.target.trim().length > 0 ? seg.target : seg.source;
+function getEffectiveSegmentText(
+  seg: Segment,
+  emptySegmentPolicy: EmptySegmentPolicy = 'fallback-source'
+): string {
+  if (seg.target.trim().length > 0) return seg.target;
+  return emptySegmentPolicy === 'keep-empty' ? '' : seg.source;
 }
 
 function smartAppendExportPart(
@@ -115,18 +165,35 @@ function smartAppendExportPart(
 
 function combineGroupSegmentTexts(
   group: Segment[],
-  defaultSep: ' ' | '\n' = ' '
+  defaultSep: ' ' | '\n' = ' ',
+  emptySegmentPolicy: EmptySegmentPolicy = 'fallback-source'
 ): string {
   if (group.length === 0) return '';
-  if (group.length === 1) return getEffectiveSegmentText(group[0]);
+  if (group.length === 1) {
+    return getEffectiveSegmentText(group[0], emptySegmentPolicy);
+  }
 
-  let combined = getEffectiveSegmentText(group[0]);
+  let combined = getEffectiveSegmentText(group[0], emptySegmentPolicy);
   for (let i = 1; i < group.length; i++) {
     const seg = group[i];
     const sep = seg.meta?.joinWithPrev ?? defaultSep;
-    combined = smartAppendExportPart(combined, getEffectiveSegmentText(seg), sep);
+    combined = smartAppendExportPart(
+      combined,
+      getEffectiveSegmentText(seg, emptySegmentPolicy),
+      sep
+    );
   }
   return combined;
+}
+
+export function countUntranslatedSegments(segments: Segment[]): number {
+  let count = 0;
+  for (const seg of segments) {
+    if (seg.source.trim().length > 0 && seg.target.trim().length === 0) {
+      count++;
+    }
+  }
+  return count;
 }
 
 /* ==========================================================================
@@ -156,13 +223,41 @@ function hasInlineFormatting(rPrEl: Element | undefined): boolean {
   );
 }
 
-function runHasGraphicOnly(rEl: Element): boolean {
-  const hasGraphic =
-    rEl.getElementsByTagNameNS(WORD_NS, 'drawing').length > 0 ||
-    rEl.getElementsByTagNameNS(WORD_NS, 'pict').length > 0 ||
-    rEl.getElementsByTagNameNS(WORD_NS, 'object').length > 0;
-  if (!hasGraphic) return false;
-  return getRunVisibleText(rEl).length === 0;
+function runHasProtectedElement(rEl: Element): boolean {
+  const stack: Element[] = [rEl];
+  while (stack.length > 0) {
+    const current = stack.pop()!;
+    for (const child of Array.from(current.childNodes)) {
+      if (child.nodeType !== Node.ELEMENT_NODE) continue;
+      const el = child as Element;
+      if (DOCX_PROTECTED_RUN_ELEMENTS.has(el.localName)) {
+        return true;
+      }
+      if (el.localName !== 'rPr') {
+        stack.push(el);
+      }
+    }
+  }
+  return false;
+}
+
+function paragraphHasProtectedNodes(pEl: Element): boolean {
+  for (const child of Array.from(pEl.childNodes)) {
+    if (child.nodeType !== Node.ELEMENT_NODE) continue;
+    const el = child as Element;
+    const local = el.localName;
+    if (local === 'pPr') continue;
+    if (DOCX_PROTECTED_PARAGRAPH_NODES.has(local)) {
+      return true;
+    }
+    if (local === 'r' && runHasProtectedElement(el)) {
+      return true;
+    }
+    if (DOCX_INLINE_CONTAINERS.has(local) && paragraphHasProtectedNodes(el)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function getRunVisibleText(rEl: Element): string {
@@ -182,6 +277,22 @@ function getRunVisibleText(rEl: Element): string {
   return out;
 }
 
+function containerHasVisibleText(container: Element): boolean {
+  for (const node of Array.from(container.childNodes)) {
+    if (node.nodeType !== Node.ELEMENT_NODE) continue;
+    const el = node as Element;
+    const local = el.localName;
+    if (DOCX_SKIPPED_CONTAINERS.has(local)) continue;
+    if (local === 'r' && getRunVisibleText(el).length > 0) {
+      return true;
+    }
+    if (DOCX_INLINE_CONTAINERS.has(local) && containerHasVisibleText(el)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function collectParagraphTextRuns(pEl: Element): Element[] {
   const runs: Element[] = [];
 
@@ -194,7 +305,7 @@ function collectParagraphTextRuns(pEl: Element): Element[] {
         continue;
       }
       if (local === 'r') {
-        if (!runHasGraphicOnly(el)) {
+        if (getRunVisibleText(el).length > 0) {
           runs.push(el);
         }
       } else if (DOCX_INLINE_CONTAINERS.has(local)) {
@@ -207,19 +318,130 @@ function collectParagraphTextRuns(pEl: Element): Element[] {
   return runs;
 }
 
-function removeParagraphTextNodes(pEl: Element): void {
-  for (const child of Array.from(pEl.childNodes)) {
+/**
+ * Surgically strips ONLY text-carrying `<w:t>` / `<w:tab>` / `<w:br>` nodes
+ * (and plain text `<w:r>` runs that become empty afterward) while NEVER
+ * deleting footnotes, endnotes, drawings, objects, fields, comments,
+ * bookmarks, or `<w:hyperlink>` nodes.
+ */
+function removeParagraphTextNodes(container: Element): void {
+  for (const child of Array.from(container.childNodes)) {
     if (child.nodeType !== Node.ELEMENT_NODE) continue;
     const el = child as Element;
     const local = el.localName;
+
+    if (DOCX_SKIPPED_CONTAINERS.has(local)) {
+      continue;
+    }
+
+    if (
+      local === 'bookmarkStart' ||
+      local === 'bookmarkEnd' ||
+      local === 'commentRangeStart' ||
+      local === 'commentRangeEnd' ||
+      local === 'sectPr'
+    ) {
+      continue;
+    }
+
     if (local === 'r') {
-      if (!runHasGraphicOnly(el)) {
-        pEl.removeChild(el);
+      const isProtectedRun = runHasProtectedElement(el);
+
+      // Remove only text-carrying children inside this run
+      for (const rChild of Array.from(el.childNodes)) {
+        if (rChild.nodeType !== Node.ELEMENT_NODE) continue;
+        const rChildEl = rChild as Element;
+        if (DOCX_TEXT_RUN_CHILDREN.has(rChildEl.localName)) {
+          el.removeChild(rChildEl);
+        }
       }
-    } else if (DOCX_INLINE_CONTAINERS.has(local)) {
-      pEl.removeChild(el);
+
+      // Never delete a protected run; only delete a plain run if no non-rPr elements remain
+      if (!isProtectedRun) {
+        const hasRemainingContent = Array.from(el.childNodes).some(
+          (n) =>
+            n.nodeType === Node.ELEMENT_NODE &&
+            (n as Element).localName !== 'rPr'
+        );
+        if (!hasRemainingContent) {
+          container.removeChild(el);
+        }
+      }
+      continue;
+    }
+
+    if (local === 'hyperlink' || local === 'fldSimple') {
+      // Never remove <w:hyperlink> or <w:fldSimple>; only strip plain text inside them
+      removeParagraphTextNodes(el);
+      continue;
+    }
+
+    if (DOCX_INLINE_CONTAINERS.has(local)) {
+      removeParagraphTextNodes(el);
+      const hasRemainingElements = Array.from(el.childNodes).some(
+        (n) => n.nodeType === Node.ELEMENT_NODE
+      );
+      if (!hasRemainingElements) {
+        container.removeChild(el);
+      }
     }
   }
+}
+
+/**
+ * Places a temporary DOM comment anchor at the exact location where translated
+ * runs should be inserted — preserving relative order with footnotes, bookmarks,
+ * comments, and keeping single-hyperlink paragraphs clickable inside `<w:hyperlink>`.
+ */
+function placeDocxInsertionAnchor(doc: Document, pEl: Element): Comment {
+  const anchor = doc.createComment('hermes-text-anchor');
+
+  // If all text runs in this paragraph reside inside a single <w:hyperlink>,
+  // insert translated runs directly inside that <w:hyperlink> so the link stays live.
+  const directTextChildren = Array.from(pEl.childNodes).filter((n) => {
+    if (n.nodeType !== Node.ELEMENT_NODE) return false;
+    const el = n as Element;
+    if (el.localName === 'r') return getRunVisibleText(el).length > 0;
+    if (DOCX_INLINE_CONTAINERS.has(el.localName)) {
+      return containerHasVisibleText(el);
+    }
+    return false;
+  }) as Element[];
+
+  if (
+    directTextChildren.length === 1 &&
+    directTextChildren[0].localName === 'hyperlink'
+  ) {
+    const hyperlinkEl = directTextChildren[0];
+    const firstHyperlinkRun = Array.from(hyperlinkEl.childNodes).find(
+      (n) =>
+        n.nodeType === Node.ELEMENT_NODE &&
+        (n as Element).localName === 'r' &&
+        getRunVisibleText(n as Element).length > 0
+    );
+    if (firstHyperlinkRun) {
+      hyperlinkEl.insertBefore(anchor, firstHyperlinkRun);
+    } else {
+      hyperlinkEl.appendChild(anchor);
+    }
+    return anchor;
+  }
+
+  if (directTextChildren.length > 0) {
+    pEl.insertBefore(anchor, directTextChildren[0]);
+    return anchor;
+  }
+
+  // Fallback: place after <w:pPr> (or at end)
+  const pPr = Array.from(pEl.childNodes).find(
+    (n) => n.nodeType === Node.ELEMENT_NODE && (n as Element).localName === 'pPr'
+  );
+  if (pPr && pPr.nextSibling) {
+    pEl.insertBefore(anchor, pPr.nextSibling);
+  } else {
+    pEl.appendChild(anchor);
+  }
+  return anchor;
 }
 
 async function importDocxFile(file: File): Promise<ImportedProjectPayload> {
@@ -405,8 +627,10 @@ function buildDocxRun(
 
 async function exportDocxProject(
   project: Project,
-  segments: Segment[]
+  segments: Segment[],
+  options?: ExportFormatOptions
 ): Promise<SaveFileResult> {
+  const emptySegmentPolicy = options?.emptySegmentPolicy ?? 'fallback-source';
   const info = project.importedFile;
   if (!info || info.format !== 'docx') {
     throw new Error('Bu proje .docx olarak içe aktarılmamış.');
@@ -491,7 +715,7 @@ async function exportDocxProject(
     const pEl = paragraphs[pIdx];
     if (!pEl) continue;
 
-    const finalText = combineGroupSegmentTexts(group, ' ');
+    const finalText = combineGroupSegmentTexts(group, ' ', emptySegmentPolicy);
     let mergedDocxTags: Record<string, string> | undefined;
     for (const seg of group) {
       if (seg.meta?.docxTags) {
@@ -502,7 +726,7 @@ async function exportDocxProject(
     const existingRuns = collectParagraphTextRuns(pEl);
     if (existingRuns.length === 0) continue;
 
-    // Preserve base rPr from the first non-styled run (or first run)
+    // Preserve base rPr from the first non-styled text run (or first text run)
     const baseRun =
       existingRuns.find(
         (r) =>
@@ -510,37 +734,57 @@ async function exportDocxProject(
       ) ?? existingRuns[0];
     const baseRPrXml = getRunFormattingKey(baseRun, serializer) || null;
 
-    // Remove old text runs & inline containers while preserving <w:pPr>, bookmarks, and graphic runs
+    // Anchor insertion point before stripping plain text runs so footnotes,
+    // endnotes, bookmarks, comments, drawings, fields, and hyperlinks stay in order.
+    const anchor = placeDocxInsertionAnchor(doc, pEl);
     removeParagraphTextNodes(pEl);
 
-    if (!mergedDocxTags || Object.keys(mergedDocxTags).length === 0) {
-      const cleanText = finalText.replace(/\[\/?\d+\]/g, '');
-      pEl.appendChild(buildDocxRun(doc, cleanText, baseRPrXml));
-    } else {
-      const tagRegex = /\[(\d+)\]([\s\S]*?)\[\/\1\]/g;
-      let lastIdx = 0;
-      for (const m of finalText.matchAll(tagRegex)) {
-        const start = m.index ?? 0;
-        if (start > lastIdx) {
-          const plain = finalText.slice(lastIdx, start);
-          pEl.appendChild(buildDocxRun(doc, plain, baseRPrXml));
+    const insertRun = (runEl: Element) => {
+      if (anchor.parentNode) {
+        anchor.parentNode.insertBefore(runEl, anchor);
+      } else {
+        pEl.appendChild(runEl);
+      }
+    };
+
+    if (finalText.length > 0) {
+      if (!mergedDocxTags || Object.keys(mergedDocxTags).length === 0) {
+        const cleanText = finalText.replace(/\[\/?\d+\]/g, '');
+        if (cleanText.length > 0) {
+          insertRun(buildDocxRun(doc, cleanText, baseRPrXml));
         }
-        const tagId = m[1];
-        const innerText = m[2];
-        const rPrXml = mergedDocxTags[tagId] ?? baseRPrXml;
-        pEl.appendChild(buildDocxRun(doc, innerText, rPrXml));
-        lastIdx = start + m[0].length;
+      } else {
+        const tagRegex = /\[(\d+)\]([\s\S]*?)\[\/\1\]/g;
+        let lastIdx = 0;
+        for (const m of finalText.matchAll(tagRegex)) {
+          const start = m.index ?? 0;
+          if (start > lastIdx) {
+            const plain = finalText.slice(lastIdx, start);
+            insertRun(buildDocxRun(doc, plain, baseRPrXml));
+          }
+          const tagId = m[1];
+          const innerText = m[2];
+          const rPrXml = mergedDocxTags[tagId] ?? baseRPrXml;
+          insertRun(buildDocxRun(doc, innerText, rPrXml));
+          lastIdx = start + m[0].length;
+        }
+        if (lastIdx < finalText.length) {
+          const tail = finalText.slice(lastIdx).replace(/\[\/?\d+\]/g, '');
+          if (tail.length > 0) {
+            insertRun(buildDocxRun(doc, tail, baseRPrXml));
+          }
+        }
       }
-      if (lastIdx < finalText.length) {
-        const tail = finalText.slice(lastIdx).replace(/\[\/?\d+\]/g, '');
-        pEl.appendChild(buildDocxRun(doc, tail, baseRPrXml));
-      }
+    }
+
+    if (anchor.parentNode) {
+      anchor.parentNode.removeChild(anchor);
     }
   }
 
   // Cleanly remove or clear paragraphs consumed by consecutive DOCX paragraph merges.
-  // Preserves OOXML validity (never removes a paragraph holding <w:sectPr>, graphics,
-  // or the sole <w:p> inside a <w:tc> table cell).
+  // Preserves OOXML validity (never removes a paragraph holding <w:sectPr>, footnotes,
+  // endnotes, drawings, bookmarks, comments, hyperlinks, fields, or the sole <w:p> inside <w:tc>).
   for (const cIdx of consumedParagraphIndices) {
     if (groupedByParagraph.has(cIdx)) continue;
     const consumedPEl = paragraphs[cIdx];
@@ -548,9 +792,7 @@ async function exportDocxProject(
 
     const hasSectPr =
       consumedPEl.getElementsByTagNameNS(WORD_NS, 'sectPr').length > 0;
-    const hasGraphicRuns = Array.from(
-      consumedPEl.getElementsByTagNameNS(WORD_NS, 'r')
-    ).some(runHasGraphicOnly);
+    const hasProtected = paragraphHasProtectedNodes(consumedPEl);
     const parentEl = consumedPEl.parentElement;
     const isSoleParagraphInTableCell =
       parentEl?.localName === 'tc' &&
@@ -562,7 +804,7 @@ async function exportDocxProject(
 
     if (
       !hasSectPr &&
-      !hasGraphicRuns &&
+      !hasProtected &&
       !isSoleParagraphInTableCell &&
       consumedPEl.parentNode
     ) {
@@ -742,8 +984,10 @@ async function importSrtFile(file: File): Promise<ImportedProjectPayload> {
 
 async function exportSrtProject(
   project: Project,
-  segments: Segment[]
+  segments: Segment[],
+  options?: ExportFormatOptions
 ): Promise<SaveFileResult> {
+  const emptySegmentPolicy = options?.emptySegmentPolicy ?? 'fallback-source';
   const info = project.importedFile;
   if (!info || info.format !== 'srt') {
     throw new Error('Bu proje .srt olarak içe aktarılmamış.');
@@ -771,7 +1015,7 @@ async function exportSrtProject(
     const last = group[group.length - 1];
     const start = first.meta?.startTime ?? '00:00:00,000';
     const end = last.meta?.endTime ?? first.meta?.endTime ?? '00:00:02,000';
-    const text = combineGroupSegmentTexts(group, ' ').trim();
+    const text = combineGroupSegmentTexts(group, ' ', emptySegmentPolicy).trim();
     return `${num}\r\n${start} --> ${end}\r\n${text}`;
   });
 
@@ -913,8 +1157,10 @@ async function importJsonFile(file: File): Promise<ImportedProjectPayload> {
 
 async function exportJsonProject(
   project: Project,
-  segments: Segment[]
+  segments: Segment[],
+  options?: ExportFormatOptions
 ): Promise<SaveFileResult> {
+  const emptySegmentPolicy = options?.emptySegmentPolicy ?? 'fallback-source';
   const info = project.importedFile;
   if (!info || info.format !== 'json' || !info.originalPayload) {
     throw new Error('Orijinal JSON yapısı bulunamadı.');
@@ -948,7 +1194,7 @@ async function exportJsonProject(
 
   for (const group of jsonGroups.values()) {
     const first = group[0];
-    const finalText = combineGroupSegmentTexts(group, ' ');
+    const finalText = combineGroupSegmentTexts(group, ' ', emptySegmentPolicy);
     if (Array.isArray(first.meta?.jsonPath) && first.meta.jsonPath.length > 0) {
       setAtJsonPathParts(clone, first.meta.jsonPath, finalText);
     } else if (first.meta?.keyPath) {
@@ -967,6 +1213,162 @@ async function exportJsonProject(
 /* ==========================================================================
    4. XLIFF (.xliff / .xlf) — Import (1.2 & 2.0) & Lossless XML Export
    ========================================================================== */
+
+const XML_LIKE_TAG_RE = /<\/?[a-zA-Z_][\w:.-]*(?:\s[^<>]*)?\/?>/;
+
+function escapeXmlAttrValue(val: string): string {
+  return val
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function escapeXmlTextForInline(val: string): string {
+  return val
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function elementHasChildElements(el: Element): boolean {
+  for (const child of Array.from(el.childNodes)) {
+    if (child.nodeType === Node.ELEMENT_NODE) return true;
+  }
+  return false;
+}
+
+function serializeXliffNode(
+  node: Node,
+  inheritedDefaultNs: string | null
+): string {
+  if (node.nodeType === Node.TEXT_NODE) {
+    return escapeXmlTextForInline(node.nodeValue ?? '');
+  }
+  if (node.nodeType === Node.CDATA_SECTION_NODE) {
+    return `<![CDATA[${node.nodeValue ?? ''}]]>`;
+  }
+  if (node.nodeType !== Node.ELEMENT_NODE) {
+    return '';
+  }
+
+  const el = node as Element;
+  const tagName = el.tagName;
+  const attrs: string[] = [];
+  let nextDefaultNs = inheritedDefaultNs;
+
+  for (const attr of Array.from(el.attributes)) {
+    if (attr.name === 'xmlns') {
+      if (attr.value === inheritedDefaultNs) {
+        // Omit redundant default namespace inherited from <xliff>
+        continue;
+      }
+      nextDefaultNs = attr.value;
+    }
+    attrs.push(`${attr.name}="${escapeXmlAttrValue(attr.value)}"`);
+  }
+
+  const attrPart = attrs.length > 0 ? ` ${attrs.join(' ')}` : '';
+  if (el.childNodes.length === 0) {
+    return `<${tagName}${attrPart}/>`;
+  }
+
+  let inner = '';
+  for (const child of Array.from(el.childNodes)) {
+    inner += serializeXliffNode(child, nextDefaultNs);
+  }
+  return `<${tagName}${attrPart}>${inner}</${tagName}>`;
+}
+
+/**
+ * Extracts `<source>` / `<target>` content preserving XLIFF 1.2 / 2.0 inline
+ * tags (`<g>`, `<x/>`, `<ph>`, `<bpt>`, `<ept>`, `<it>`, `<mrk>`, `<pc>`, `<sc/>`, `<ec/>`)
+ * and their attributes while keeping plain-text elements human-readable.
+ */
+function extractXliffElementContent(
+  el: Element | undefined,
+  rootNs: string | null
+): string {
+  if (!el) return '';
+  if (!elementHasChildElements(el)) {
+    return (el.textContent ?? '').trim();
+  }
+  let out = '';
+  for (const child of Array.from(el.childNodes)) {
+    out += serializeXliffNode(child, rootNs);
+  }
+  return out.trim();
+}
+
+function buildRootXmlnsDecls(rootEl: Element): string {
+  const decls: string[] = [];
+  let hasDefaultXmlns = false;
+
+  for (const attr of Array.from(rootEl.attributes)) {
+    if (attr.name === 'xmlns' || attr.name.startsWith('xmlns:')) {
+      if (attr.name === 'xmlns') hasDefaultXmlns = true;
+      decls.push(`${attr.name}="${escapeXmlAttrValue(attr.value)}"`);
+    }
+  }
+  if (!hasDefaultXmlns && rootEl.namespaceURI && !rootEl.prefix) {
+    decls.push(`xmlns="${escapeXmlAttrValue(rootEl.namespaceURI)}"`);
+  }
+  return decls.length > 0 ? ` ${decls.join(' ')}` : '';
+}
+
+function sanitizeBareAmpersands(xmlFragment: string): string {
+  return xmlFragment.replace(
+    /&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/g,
+    '&amp;'
+  );
+}
+
+/**
+ * Writes translated text into an XLIFF `<target>` element, parsing valid inline
+ * XML tags (`<g>`, `<x/>`, `<ph>`, `<bpt>`, `<ept>`, `<it>`, `<mrk>`, `<pc>`, `<sc/>`, `<ec/>`)
+ * into real DOM XML nodes in the document's namespace.
+ * If a translator accidentally breaks a tag (malformed XML), safely falls back
+ * to escaped plain text instead of crashing and flags `fallbackUsed: true`.
+ */
+function populateXliffTargetElement(
+  doc: Document,
+  targetEl: Element,
+  text: string,
+  parser: DOMParser,
+  rootXmlnsDecls: string
+): { fallbackUsed: boolean } {
+  while (targetEl.firstChild) {
+    targetEl.removeChild(targetEl.firstChild);
+  }
+
+  if (text.length === 0) {
+    return { fallbackUsed: false };
+  }
+
+  if (!XML_LIKE_TAG_RE.test(text)) {
+    targetEl.textContent = text;
+    return { fallbackUsed: false };
+  }
+
+  const sanitized = sanitizeBareAmpersands(text);
+  const wrapperXml = `<__hermes_target__${rootXmlnsDecls}>${sanitized}</__hermes_target__>`;
+  const fragDoc = parser.parseFromString(wrapperXml, 'application/xml');
+  const hasError =
+    fragDoc.querySelector('parsererror') !== null ||
+    fragDoc.getElementsByTagName('parsererror').length > 0 ||
+    fragDoc.documentElement?.localName !== '__hermes_target__';
+
+  if (hasError || !fragDoc.documentElement) {
+    // Graceful fallback: keep output XML valid instead of crashing
+    targetEl.textContent = text;
+    return { fallbackUsed: true };
+  }
+
+  for (const child of Array.from(fragDoc.documentElement.childNodes)) {
+    targetEl.appendChild(doc.importNode(child, true));
+  }
+  return { fallbackUsed: false };
+}
 
 async function importXliffFile(file: File): Promise<ImportedProjectPayload> {
   const raw = (await file.text()).replace(/^\uFEFF/, '');
@@ -993,6 +1395,7 @@ async function importXliffFile(file: File): Promise<ImportedProjectPayload> {
     );
   }
 
+  const rootNs = doc.documentElement.namespaceURI;
   const segments: Segment[] = [];
   let segIndex = 1;
 
@@ -1002,8 +1405,8 @@ async function importXliffFile(file: File): Promise<ImportedProjectPayload> {
     transUnits.forEach((tu, idx) => {
       const srcEl = getFirstChildByLocalName(tu, 'source');
       const tgtEl = getFirstChildByLocalName(tu, 'target');
-      const src = srcEl?.textContent?.trim() ?? '';
-      const tgt = tgtEl?.textContent?.trim() ?? '';
+      const src = extractXliffElementContent(srcEl, rootNs);
+      const tgt = extractXliffElementContent(tgtEl, rootNs);
       if (!src && !tgt) return;
 
       segments.push({
@@ -1026,8 +1429,8 @@ async function importXliffFile(file: File): Promise<ImportedProjectPayload> {
     xliffSegments.forEach((segEl, idx) => {
       const srcEl = getFirstChildByLocalName(segEl, 'source');
       const tgtEl = getFirstChildByLocalName(segEl, 'target');
-      const src = srcEl?.textContent?.trim() ?? '';
-      const tgt = tgtEl?.textContent?.trim() ?? '';
+      const src = extractXliffElementContent(srcEl, rootNs);
+      const tgt = extractXliffElementContent(tgtEl, rootNs);
       if (!src && !tgt) return;
 
       const parentUnitId =
@@ -1069,8 +1472,10 @@ async function importXliffFile(file: File): Promise<ImportedProjectPayload> {
 
 async function exportXliffProject(
   project: Project,
-  segments: Segment[]
+  segments: Segment[],
+  options?: ExportFormatOptions
 ): Promise<SaveFileResult> {
+  const emptySegmentPolicy = options?.emptySegmentPolicy ?? 'fallback-source';
   const info = project.importedFile;
   if (!info || info.format !== 'xliff' || !info.originalPayload) {
     throw new Error('Orijinal XLIFF içeriği bulunamadı.');
@@ -1085,14 +1490,11 @@ async function exportXliffProject(
   const ns = doc.documentElement.namespaceURI;
   const prefix = doc.documentElement.prefix;
   const targetTagName = prefix ? `${prefix}:target` : 'target';
+  const rootXmlnsDecls = buildRootXmlnsDecls(doc.documentElement);
+  const malformedSegmentIndices: number[] = [];
 
-  const createTargetEl = (text: string) => {
-    const el = ns
-      ? doc.createElementNS(ns, targetTagName)
-      : doc.createElement('target');
-    el.textContent = text;
-    return el;
-  };
+  const createEmptyTargetEl = () =>
+    ns ? doc.createElementNS(ns, targetTagName) : doc.createElement('target');
 
   const transUnits = getElementsByLocalName(doc, 'trans-unit');
   if (transUnits.length > 0) {
@@ -1120,17 +1522,39 @@ async function exportXliffProject(
     }
 
     for (const [tu, group] of groupsByTu.entries()) {
-      const finalText = combineGroupSegmentTexts(group, ' ');
-      const existingTarget = getFirstChildByLocalName(tu, 'target');
-      if (existingTarget) {
-        existingTarget.textContent = finalText;
-      } else {
+      const isUntranslatedGroup = group.every(
+        (s) => s.target.trim().length === 0
+      );
+      const finalText = combineGroupSegmentTexts(
+        group,
+        ' ',
+        emptySegmentPolicy
+      );
+
+      let targetEl = getFirstChildByLocalName(tu, 'target');
+      if (!targetEl) {
+        targetEl = createEmptyTargetEl();
         const srcEl = getFirstChildByLocalName(tu, 'source');
-        const newTarget = createTargetEl(finalText);
         if (srcEl && srcEl.nextSibling) {
-          tu.insertBefore(newTarget, srcEl.nextSibling);
+          tu.insertBefore(targetEl, srcEl.nextSibling);
         } else {
-          tu.appendChild(newTarget);
+          tu.appendChild(targetEl);
+        }
+      }
+
+      if (isUntranslatedGroup && emptySegmentPolicy === 'keep-empty') {
+        populateXliffTargetElement(doc, targetEl, '', parser, rootXmlnsDecls);
+        targetEl.setAttribute('state', 'new');
+      } else {
+        const { fallbackUsed } = populateXliffTargetElement(
+          doc,
+          targetEl,
+          finalText,
+          parser,
+          rootXmlnsDecls
+        );
+        if (fallbackUsed) {
+          malformedSegmentIndices.push(group[0].index);
         }
       }
     }
@@ -1154,12 +1578,37 @@ async function exportXliffProject(
     }
 
     for (const [segEl, group] of groupsBySegEl.entries()) {
-      const finalText = combineGroupSegmentTexts(group, ' ');
-      const existingTarget = getFirstChildByLocalName(segEl, 'target');
-      if (existingTarget) {
-        existingTarget.textContent = finalText;
+      const isUntranslatedGroup = group.every(
+        (s) => s.target.trim().length === 0
+      );
+      const finalText = combineGroupSegmentTexts(
+        group,
+        ' ',
+        emptySegmentPolicy
+      );
+
+      let targetEl = getFirstChildByLocalName(segEl, 'target');
+      if (!targetEl) {
+        targetEl = createEmptyTargetEl();
+        segEl.appendChild(targetEl);
+      }
+
+      if (isUntranslatedGroup && emptySegmentPolicy === 'keep-empty') {
+        populateXliffTargetElement(doc, targetEl, '', parser, rootXmlnsDecls);
+        if (!segEl.getAttribute('state')) {
+          segEl.setAttribute('state', 'initial');
+        }
       } else {
-        segEl.appendChild(createTargetEl(finalText));
+        const { fallbackUsed } = populateXliffTargetElement(
+          doc,
+          targetEl,
+          finalText,
+          parser,
+          rootXmlnsDecls
+        );
+        if (fallbackUsed) {
+          malformedSegmentIndices.push(group[0].index);
+        }
       }
     }
   }
@@ -1167,11 +1616,23 @@ async function exportXliffProject(
   const serializer = new XMLSerializer();
   const outXml = serializer.serializeToString(doc);
   const ext = info.fileName.toLowerCase().endsWith('.xlf') ? 'xlf' : 'xliff';
-  return saveExportedFile(
+  const result = await saveExportedFile(
     buildTranslatedFileName(info.fileName, ext),
     outXml,
     'application/xml;charset=utf-8'
   );
+
+  if (malformedSegmentIndices.length > 0) {
+    const refs = malformedSegmentIndices.map((idx) => `#${idx}`).join(', ');
+    return {
+      ...result,
+      warnings: [
+        `Bozuk XML etiketi içeren segment(ler) (${refs}) dışa aktarma güvenliği için düz metin olarak kaydedildi. Etiketleri kontrol etmeniz önerilir.`,
+      ],
+    };
+  }
+
+  return result;
 }
 
 /* ==========================================================================
@@ -1276,7 +1737,8 @@ export function parseTxtContent(
 
 export function buildTxtExportContent(
   project: Project,
-  segments: Segment[]
+  segments: Segment[],
+  emptySegmentPolicy: EmptySegmentPolicy = 'fallback-source'
 ): string {
   const info = project.importedFile;
   const groups: Segment[][] = [];
@@ -1298,7 +1760,7 @@ export function buildTxtExportContent(
   let out = info?.txtLeadingWhitespace ?? '';
   for (let gIdx = 0; gIdx < groups.length; gIdx++) {
     const group = groups[gIdx];
-    const text = combineGroupSegmentTexts(group, ' ');
+    const text = combineGroupSegmentTexts(group, ' ', emptySegmentPolicy);
     if (gIdx > 0) {
       out += group[0].meta?.txtLeadingNewlines ?? '\n';
     }
@@ -1332,14 +1794,16 @@ async function importTxtFile(
 
 async function exportTxtProject(
   project: Project,
-  segments: Segment[]
+  segments: Segment[],
+  options?: ExportFormatOptions
 ): Promise<SaveFileResult> {
+  const emptySegmentPolicy = options?.emptySegmentPolicy ?? 'fallback-source';
   const info = project.importedFile;
   if (!info || info.format !== 'txt') {
     throw new Error('Bu proje .txt olarak içe aktarılmamış.');
   }
 
-  const content = buildTxtExportContent(project, segments);
+  const content = buildTxtExportContent(project, segments, emptySegmentPolicy);
   return saveExportedFile(
     buildTranslatedFileName(info.fileName, 'txt'),
     content,
@@ -1392,7 +1856,8 @@ export async function importTranslationFile(
 
 export async function exportOriginalFormat(
   project: Project,
-  segments: Segment[]
+  segments: Segment[],
+  options?: ExportFormatOptions
 ): Promise<SaveFileResult> {
   const format = project.importedFile?.format;
   if (!format) {
@@ -1401,14 +1866,14 @@ export async function exportOriginalFormat(
 
   switch (format) {
     case 'docx':
-      return exportDocxProject(project, segments);
+      return exportDocxProject(project, segments, options);
     case 'txt':
-      return exportTxtProject(project, segments);
+      return exportTxtProject(project, segments, options);
     case 'srt':
-      return exportSrtProject(project, segments);
+      return exportSrtProject(project, segments, options);
     case 'json':
-      return exportJsonProject(project, segments);
+      return exportJsonProject(project, segments, options);
     case 'xliff':
-      return exportXliffProject(project, segments);
+      return exportXliffProject(project, segments, options);
   }
 }
