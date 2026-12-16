@@ -11,12 +11,15 @@ import {
   FileSpreadsheet,
   FileText,
   Loader2,
+  Lock,
   Play,
+  Server,
   Sparkles,
 } from 'lucide-react';
 import { HermesLogo } from './HermesLogo';
 import {
   LANGUAGE_OPTIONS,
+  type AiProvider,
   type ImportedFileFormat,
   type LanguageCode,
 } from '../types/qa';
@@ -27,8 +30,11 @@ interface HeaderProps {
   onSourceLangChange: (lang: LanguageCode) => void;
   onTargetLangChange: (lang: LanguageCode) => void;
   onSwapLanguages: () => void;
-  hasApiKey: boolean;
+  aiProvider: AiProvider;
+  isAiReady: boolean;
   isAiEnabled: boolean;
+  localOnlyPolicy: boolean;
+  onToggleLocalOnlyPolicy: () => void;
   isChecking: boolean;
   hasContent: boolean;
   hasTargetText: boolean;
@@ -58,8 +64,11 @@ export function Header({
   onSourceLangChange,
   onTargetLangChange,
   onSwapLanguages,
-  hasApiKey,
+  aiProvider,
+  isAiReady,
   isAiEnabled,
+  localOnlyPolicy,
+  onToggleLocalOnlyPolicy,
   isChecking,
   hasContent,
   hasTargetText,
@@ -170,42 +179,79 @@ export function Header({
             </select>
           </div>
 
-          {/* Gemini AI Toggle Button */}
-          <button
-            type="button"
-            onClick={onGeminiButtonClick}
-            aria-pressed={hasApiKey ? isAiEnabled : undefined}
-            className={`inline-flex items-center gap-1.5 rounded-control border px-3 py-2 text-[13px] font-medium transition ${
-              hasApiKey && isAiEnabled
-                ? 'border-success-border bg-success-soft text-success-fg hover:bg-success-soft-hover'
-                : hasApiKey && !isAiEnabled
-                  ? 'border-warning-border bg-warning-soft text-warning-fg hover:bg-warning-soft-hover'
-                  : 'border-line bg-surface text-fg-secondary hover:border-line-strong hover:bg-subtle'
-            }`}
-            title={
-              !hasApiKey
-                ? 'Gemini API anahtarı girmek için tıklayın (AI & API sekmesi)'
-                : isAiEnabled
-                  ? 'Gemini AI denetimi açık — kapatmak için tıklayın'
-                  : 'Gemini AI denetimi kapalı — açmak için tıklayın'
-            }
-          >
-            {hasApiKey && (
-              <span
-                className={`h-2 w-2 rounded-full ${
-                  isAiEnabled ? 'bg-success-icon' : 'bg-warning-icon'
+          {/* Active Project NDA / Local-Only Lock Badge */}
+          {localOnlyPolicy && (
+            <button
+              type="button"
+              onClick={onToggleLocalOnlyPolicy}
+              title="Bu proje NDA / Yalnızca Yerel Modda kilitli — bulut AI istekleri ağ katmanında engellenir. Kilidi kapatmak için tıklayın."
+              className="inline-flex items-center gap-1.5 rounded-control border border-warning-border bg-warning-soft px-2.5 py-2 text-xs font-semibold text-warning-fg transition hover:bg-warning-soft-hover"
+            >
+              <Lock className="h-3.5 w-3.5 text-warning-icon" />
+              <span className="hidden md:inline">NDA: Yalnızca Yerel</span>
+              <span className="md:hidden">NDA</span>
+            </button>
+          )}
+
+          {/* AI Provider Toggle Button (Cloud Gemini or Local LLM) */}
+          {(() => {
+            const isCloudBlockedByNda =
+              localOnlyPolicy && aiProvider === 'gemini';
+            const isLocal = aiProvider === 'local';
+            const ProviderIcon = isLocal ? Server : Sparkles;
+            const buttonLabel = isCloudBlockedByNda
+              ? 'Bulut Kilitli (NDA)'
+              : isLocal
+                ? isAiEnabled
+                  ? 'Yerel LLM: Açık'
+                  : 'Yerel LLM: Kapalı'
+                : !isAiReady
+                  ? 'Gemini AI'
+                  : isAiEnabled
+                    ? 'Gemini AI: Açık'
+                    : 'Gemini AI: Kapalı';
+            const buttonTitle = isCloudBlockedByNda
+              ? 'NDA modu açıkken bulut AI kullanılamaz. Yerel LLM seçmek için tıklayın (AI & API)'
+              : isLocal
+                ? isAiEnabled
+                  ? 'Yerel LLM semantik denetimi açık — kapatmak için tıklayın'
+                  : 'Yerel LLM semantik denetimi kapalı — açmak için tıklayın'
+                : !isAiReady
+                  ? 'OS anahtar kasasına Gemini API anahtarı eklemek için tıklayın (AI & API)'
+                  : isAiEnabled
+                    ? 'Gemini AI denetimi açık — kapatmak için tıklayın'
+                    : 'Gemini AI denetimi kapalı — açmak için tıklayın';
+
+            return (
+              <button
+                type="button"
+                onClick={onGeminiButtonClick}
+                aria-pressed={
+                  !isCloudBlockedByNda && isAiReady ? isAiEnabled : undefined
+                }
+                className={`inline-flex items-center gap-1.5 rounded-control border px-3 py-2 text-[13px] font-medium transition ${
+                  isCloudBlockedByNda
+                    ? 'border-warning-border bg-warning-soft text-warning-fg hover:bg-warning-soft-hover'
+                    : isAiReady && isAiEnabled
+                      ? 'border-success-border bg-success-soft text-success-fg hover:bg-success-soft-hover'
+                      : isAiReady && !isAiEnabled
+                        ? 'border-warning-border bg-warning-soft text-warning-fg hover:bg-warning-soft-hover'
+                        : 'border-line bg-surface text-fg-secondary hover:border-line-strong hover:bg-subtle'
                 }`}
-              />
-            )}
-            <Sparkles className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">
-              {!hasApiKey
-                ? 'Gemini AI'
-                : isAiEnabled
-                  ? 'Gemini AI: Açık'
-                  : 'Gemini AI: Kapalı'}
-            </span>
-          </button>
+                title={buttonTitle}
+              >
+                {!isCloudBlockedByNda && isAiReady && (
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      isAiEnabled ? 'bg-success-icon' : 'bg-warning-icon'
+                    }`}
+                  />
+                )}
+                <ProviderIcon className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">{buttonLabel}</span>
+              </button>
+            );
+          })()}
 
           {/* Quick Export Dropdown */}
           <div className="relative" ref={exportRef}>

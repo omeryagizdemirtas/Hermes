@@ -1,22 +1,38 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { TmEntry, TmMatch, TmUpsertInput } from '../types/qa';
+import {
+  containsTurkishSpecificChars,
+  normalizeForSearch,
+} from '../utils/textNorm';
+import { computeTmDiffParts } from '../utils/wordDiff';
 
 const TM_STORAGE_KEY = 'lingoguard_tm_fallback_v1';
 
 interface StoredTmEntry extends TmEntry {
   source_norm: string;
+  target_norm?: string;
 }
 
 export function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
 
-export function getTmBackendLabel(): 'SQLite' | 'localStorage' {
-  return isTauriRuntime() ? 'SQLite' : 'localStorage';
+export function isSqliteTmBackend(): boolean {
+  return isTauriRuntime();
 }
 
-function normalizeTmText(text: string): string {
-  return text.trim().replace(/İ/g, 'i').toLowerCase().replace(/\u0307/g, '');
+export function getTmBackendLabel(): 'SQLite (WAL + FTS5)' | 'localStorage' {
+  return isTauriRuntime() ? 'SQLite (WAL + FTS5)' : 'localStorage';
+}
+
+function resolveFallbackLang(text: string, lang?: string, fallback = 'en'): string {
+  const trimmed = lang?.trim();
+  if (trimmed) return trimmed;
+  return containsTurkishSpecificChars(text) ? 'tr' : fallback;
+}
+
+function normalizeTmText(text: string, lang?: string, fallback = 'en'): string {
+  return normalizeForSearch(text, resolveFallbackLang(text, lang, fallback));
 }
 
 function loadLocalEntries(): StoredTmEntry[] {
@@ -150,7 +166,9 @@ function stripNorm(entry: StoredTmEntry): TmEntry {
 export async function upsertTmEntry(
   sourceText: string,
   targetText: string,
-  projectName: string
+  projectName: string,
+  sourceLang?: string,
+  targetLang?: string
 ): Promise<TmEntry | null> {
   const src = sourceText.trim();
   const tgt = targetText.trim();
@@ -161,11 +179,14 @@ export async function upsertTmEntry(
       sourceText: src,
       targetText: tgt,
       projectName,
+      sourceLang: sourceLang ?? null,
+      targetLang: targetLang ?? null,
     });
   }
 
   const entries = loadLocalEntries();
-  const norm = normalizeTmText(src);
+  const norm = normalizeTmText(src, sourceLang, 'en');
+  const tgtNorm = normalizeTmText(tgt, targetLang, 'tr');
   const now = Date.now();
   const existingIdx = entries.findIndex((e) => e.source_norm === norm);
 
@@ -173,7 +194,9 @@ export async function upsertTmEntry(
     const updated: StoredTmEntry = {
       ...entries[existingIdx],
       source_text: src,
+      source_norm: norm,
       target_text: tgt,
+      target_norm: tgtNorm,
       project_name: projectName,
       updated_at: now,
     };
@@ -189,6 +212,7 @@ export async function upsertTmEntry(
     source_text: src,
     source_norm: norm,
     target_text: tgt,
+    target_norm: tgtNorm,
     project_name: projectName,
     created_at: now,
     updated_at: now,
@@ -199,13 +223,17 @@ export async function upsertTmEntry(
 }
 
 export async function bulkUpsertTmEntries(
-  items: TmUpsertInput[]
+  items: TmUpsertInput[],
+  sourceLang?: string,
+  targetLang?: string
 ): Promise<number> {
   const valid = items
     .map((item) => ({
       source_text: item.source_text.trim(),
       target_text: item.target_text.trim(),
       project_name: item.project_name.trim() || 'TMX İçe Aktarım',
+      source_lang: item.source_lang ?? sourceLang,
+      target_lang: item.target_lang ?? targetLang,
     }))
     .filter(
       (item) => item.source_text.length > 0 && item.target_text.length > 0
@@ -214,7 +242,11 @@ export async function bulkUpsertTmEntries(
   if (valid.length === 0) return 0;
 
   if (isTauriRuntime()) {
-    return invoke<number>('tm_bulk_upsert', { entries: valid });
+    return invoke<number>('tm_bulk_upsert', {
+      entries: valid,
+      sourceLang: sourceLang ?? null,
+      targetLang: targetLang ?? null,
+    });
   }
 
   const entries = loadLocalEntries();
@@ -225,13 +257,16 @@ export async function bulkUpsertTmEntries(
   const now = Date.now();
 
   for (const item of valid) {
-    const norm = normalizeTmText(item.source_text);
+    const norm = normalizeTmText(item.source_text, item.source_lang, 'en');
+    const tgtNorm = normalizeTmText(item.target_text, item.target_lang, 'tr');
     const existingIdx = byNorm.get(norm);
     if (existingIdx !== undefined) {
       entries[existingIdx] = {
         ...entries[existingIdx],
         source_text: item.source_text,
+        source_norm: norm,
         target_text: item.target_text,
+        target_norm: tgtNorm,
         project_name: item.project_name,
         updated_at: now,
       };
@@ -242,6 +277,7 @@ export async function bulkUpsertTmEntries(
         source_text: item.source_text,
         source_norm: norm,
         target_text: item.target_text,
+        target_norm: tgtNorm,
         project_name: item.project_name,
         created_at: now,
         updated_at: now,
@@ -255,17 +291,20 @@ export async function bulkUpsertTmEntries(
 
 export async function searchTmFuzzy(
   query: string,
-  minScore = 60,
-  limit = 10
+  minScore = 50,
+  limit = 10,
+  sourceLang?: string
 ): Promise<TmMatch[]> {
-  const queryNorm = normalizeTmText(query);
+  const effLang = resolveFallbackLang(query, sourceLang, 'en');
+  const queryNorm = normalizeForSearch(query, effLang);
   if (!queryNorm) return [];
 
   if (isTauriRuntime()) {
-    return invoke<TmMatch[]>('tm_search_fuzzy', {
+    return invoke<TmMatch[]>('tm_fuzzy_search', {
       query,
       minScore,
       limit,
+      sourceLang: sourceLang ?? null,
     });
   }
 
@@ -275,15 +314,20 @@ export async function searchTmFuzzy(
   const matches: TmMatch[] = [];
 
   for (const entry of entries) {
+    const candNorm = normalizeForSearch(entry.source_text, effLang);
     const score = computeSimilarityScore(
       queryNorm,
       qChars,
       qWords,
-      entry.source_norm,
+      candNorm,
       minScore
     );
     if (score >= minScore) {
-      matches.push({ ...stripNorm(entry), score });
+      matches.push({
+        ...stripNorm(entry),
+        score,
+        diff: computeTmDiffParts(query, entry.source_text, effLang),
+      });
     }
   }
 
@@ -293,7 +337,8 @@ export async function searchTmFuzzy(
 
 export async function batchBestTmScores(
   queries: string[],
-  minScore = 60
+  minScore = 60,
+  sourceLang?: string
 ): Promise<number[]> {
   if (queries.length === 0) return [];
 
@@ -301,6 +346,7 @@ export async function batchBestTmScores(
     return invoke<number[]>('tm_batch_best_scores', {
       queries,
       minScore,
+      sourceLang: sourceLang ?? null,
     });
   }
 
@@ -309,12 +355,14 @@ export async function batchBestTmScores(
     return queries.map(() => 0);
   }
 
-  const norms = entries.map((e) => e.source_norm);
+  const norms = entries.map((e) =>
+    normalizeTmText(e.source_text, sourceLang, 'en')
+  );
   const exactSet = new Set(norms);
   const memo = new Map<string, number>();
 
   return queries.map((q) => {
-    const qNorm = normalizeTmText(q);
+    const qNorm = normalizeTmText(q, sourceLang, 'en');
     if (!qNorm) return 0;
     const cached = memo.get(qNorm);
     if (cached !== undefined) return cached;
@@ -343,14 +391,25 @@ export async function batchBestTmScores(
 
 export async function searchTmConcordance(
   query: string,
-  limit = 50
+  limit = 50,
+  sourceLang?: string,
+  targetLang?: string
 ): Promise<TmEntry[]> {
-  const needle = normalizeTmText(query);
-  if (!needle) return [];
+  const trimmed = query.trim();
+  if (!trimmed) return [];
 
   if (isTauriRuntime()) {
-    return invoke<TmEntry[]>('tm_search_concordance', { query, limit });
+    return invoke<TmEntry[]>('tm_concordance_search', {
+      query: trimmed,
+      limit,
+      sourceLang: sourceLang ?? null,
+      targetLang: targetLang ?? null,
+    });
   }
+
+  const srcNeedle = normalizeTmText(trimmed, sourceLang, 'en');
+  const tgtNeedle = normalizeTmText(trimmed, targetLang, 'tr');
+  if (!srcNeedle && !tgtNeedle) return [];
 
   const entries = loadLocalEntries()
     .slice()
@@ -358,9 +417,11 @@ export async function searchTmConcordance(
 
   const results: TmEntry[] = [];
   for (const entry of entries) {
+    const srcNorm = normalizeTmText(entry.source_text, sourceLang, 'en');
+    const tgtNorm = normalizeTmText(entry.target_text, targetLang, 'tr');
     if (
-      entry.source_norm.includes(needle) ||
-      normalizeTmText(entry.target_text).includes(needle)
+      (srcNeedle && (srcNorm.includes(srcNeedle) || tgtNorm.includes(srcNeedle))) ||
+      (tgtNeedle && (srcNorm.includes(tgtNeedle) || tgtNorm.includes(tgtNeedle)))
     ) {
       results.push(stripNorm(entry));
       if (results.length >= limit) break;

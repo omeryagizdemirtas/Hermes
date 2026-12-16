@@ -8,8 +8,16 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { getTmBackendLabel, listAllTmEntries } from '../services/tmService';
+import {
+  getTmBackendLabel,
+  isSqliteTmBackend,
+  listAllTmEntries,
+} from '../services/tmService';
 import type { TmEntry } from '../types/qa';
+import {
+  normalizeForSearch,
+  splitTextForHighlight,
+} from '../utils/textNorm';
 
 interface TmManagerViewProps {
   tmVersion: number;
@@ -18,23 +26,29 @@ interface TmManagerViewProps {
   onExportTmx: () => void;
 }
 
-function HighlightMatch({ text, query }: { text: string; query: string }) {
-  const q = query.trim();
-  if (!q) return <>{text}</>;
-  const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const parts = text.split(new RegExp(`(${escaped})`, 'giu'));
+function HighlightMatch({
+  text,
+  query,
+  lang,
+}: {
+  text: string;
+  query: string;
+  lang?: string;
+}) {
+  const chunks = splitTextForHighlight(text, query, lang);
+  if (chunks.length === 0) return <>{text}</>;
   return (
     <>
-      {parts.map((part, idx) =>
-        idx % 2 === 1 ? (
+      {chunks.map((chunk, idx) =>
+        chunk.matched ? (
           <mark
             key={idx}
             className="rounded-xs bg-mark-bg px-0.5 font-semibold text-warning-fg"
           >
-            {part}
+            {chunk.text}
           </mark>
         ) : (
-          <span key={idx}>{part}</span>
+          <span key={idx}>{chunk.text}</span>
         )
       )}
     </>
@@ -70,6 +84,7 @@ export function TmManagerView({
   const [visibleLimit, setVisibleLimit] = useState(INITIAL_VISIBLE_ROWS);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const backendLabel = getTmBackendLabel();
+  const isSqlite = isSqliteTmBackend();
 
   const loadEntries = async () => {
     setIsLoading(true);
@@ -90,13 +105,22 @@ export function TmManagerView({
   }, [query, tmVersion]);
 
   const filtered = useMemo(() => {
-    const q = query.trim().replace(/İ/g, 'i').toLowerCase().replace(/\u0307/g, '');
-    if (!q) return entries;
+    const qTr = normalizeForSearch(query, 'tr');
+    const qEn = normalizeForSearch(query, 'en');
+    if (!qTr && !qEn) return entries;
     return entries.filter((e) => {
-      const s = e.source_text.replace(/İ/g, 'i').toLowerCase().replace(/\u0307/g, '');
-      const t = e.target_text.replace(/İ/g, 'i').toLowerCase().replace(/\u0307/g, '');
-      const p = e.project_name.replace(/İ/g, 'i').toLowerCase().replace(/\u0307/g, '');
-      return s.includes(q) || t.includes(q) || p.includes(q);
+      const sTr = normalizeForSearch(e.source_text, 'tr');
+      const sEn = normalizeForSearch(e.source_text, 'en');
+      const tTr = normalizeForSearch(e.target_text, 'tr');
+      const tEn = normalizeForSearch(e.target_text, 'en');
+      const pTr = normalizeForSearch(e.project_name, 'tr');
+      return (
+        sTr.includes(qTr) ||
+        sEn.includes(qEn) ||
+        tTr.includes(qTr) ||
+        tEn.includes(qEn) ||
+        pTr.includes(qTr)
+      );
     });
   }, [entries, query]);
 
@@ -136,10 +160,15 @@ export function TmManagerView({
               </span>
               <span
                 className={`rounded-xs px-1.5 py-0.5 text-xs font-medium ${
-                  backendLabel === 'SQLite'
+                  isSqlite
                     ? 'bg-success-soft text-success-fg'
                     : 'bg-muted text-fg-muted'
                 }`}
+                title={
+                  isSqlite
+                    ? 'Yerel SQLite WAL (1W/4R) + FTS5 Trigram motoru aktif (lingoguard_tm.db)'
+                    : 'Tarayıcı geliştirme modu (localStorage yedeği)'
+                }
               >
                 {backendLabel}
               </span>
@@ -247,7 +276,11 @@ export function TmManagerView({
                     <HighlightMatch text={entry.source_text} query={query} />
                   </td>
                   <td className="px-4 py-3.5 text-sm leading-relaxed text-success-fg">
-                    <HighlightMatch text={entry.target_text} query={query} />
+                    <HighlightMatch
+                      text={entry.target_text}
+                      query={query}
+                      lang="tr"
+                    />
                   </td>
                   <td className="px-3.5 py-3.5 text-xs text-fg-muted">
                     {entry.project_name || '—'}

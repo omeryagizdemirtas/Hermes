@@ -2,6 +2,7 @@ import {
   CATEGORY_LABELS,
   DEFAULT_QA_EDITOR_SETTINGS,
   type GlossaryTerm,
+  type LanguageCode,
   type QaEditorSettings,
   type QaIssue,
   type Segment,
@@ -11,6 +12,11 @@ import {
   extractTags,
   maskTagsForNumberCheck,
 } from '../utils/tagUtils';
+import {
+  containsTurkishSpecificChars,
+  findNormalizedWordMatches,
+  normalizeForSearch,
+} from '../utils/textNorm';
 
 interface ExtractedDate {
   raw: string;
@@ -358,6 +364,7 @@ function replaceAtSpan(text: string, start: number, end: number, replacement: st
 
 interface CompiledGlossaryRule {
   term: GlossaryTerm;
+  normalizedSource: string | null;
   sourceRe: RegExp | null;
   targetStemRegexes: RegExp[];
 }
@@ -370,18 +377,26 @@ const SOFTENING_MAP: Record<string, string> = {
 };
 
 function compileGlossaryRules(
-  glossaryTerms: GlossaryTerm[]
+  glossaryTerms: GlossaryTerm[],
+  sourceLang?: LanguageCode,
+  targetLang?: LanguageCode
 ): CompiledGlossaryRule[] {
+  const effectiveTargetLang = targetLang ?? 'TR';
   return glossaryTerms.map((term) => {
     const srcTrim = term.source.trim();
-    const sourceRe = srcTrim
+    const effectiveSrcLang =
+      sourceLang ?? (containsTurkishSpecificChars(srcTrim) ? 'TR' : 'EN');
+    const normalizedSource = srcTrim
+      ? normalizeForSearch(srcTrim, effectiveSrcLang)
+      : null;
+    const sourceRe = normalizedSource
       ? new RegExp(
-          `(?<![\\p{L}\\p{N}])${escapeRegex(srcTrim)}(?![\\p{L}\\p{N}])`,
-          'iu'
+          `(?<![\\p{L}\\p{N}])${escapeRegex(normalizedSource)}(?![\\p{L}\\p{N}])`,
+          'u'
         )
       : null;
 
-    const normalizedTerm = term.target.trim().toLocaleLowerCase('tr-TR');
+    const normalizedTerm = normalizeForSearch(term.target, effectiveTargetLang);
     const stems: string[] = [];
     if (normalizedTerm) {
       stems.push(normalizedTerm);
@@ -397,14 +412,17 @@ function compileGlossaryRules(
 
     return {
       term,
+      normalizedSource,
       sourceRe,
       targetStemRegexes,
     };
   });
 }
 
-function normalizeForInconsistency(text: string): string {
-  return text.trim().replace(/İ/g, 'i').toLowerCase().replace(/\u0307/g, '');
+function normalizeForInconsistency(text: string, lang?: string): string {
+  const effLang =
+    lang ?? (containsTurkishSpecificChars(text) ? 'tr' : 'en');
+  return normalizeForSearch(text, effLang);
 }
 
 function formatConflictingSegmentsLabel(indices: number[]): string {
@@ -426,14 +444,16 @@ function formatConflictingSegmentsLabel(indices: number[]): string {
 export function runDeterministicQa(
   segments: Segment[],
   glossaryTerms: GlossaryTerm[],
-  qaSettings: QaEditorSettings = DEFAULT_QA_EDITOR_SETTINGS
+  qaSettings: QaEditorSettings = DEFAULT_QA_EDITOR_SETTINGS,
+  sourceLang?: LanguageCode,
+  targetLang?: LanguageCode
 ): QaIssue[] {
   const issues: QaIssue[] = [];
   let issueCounter = 1;
 
   const nextId = () => `det-${issueCounter++}`;
   const compiledGlossary = qaSettings.checkGlossary
-    ? compileGlossaryRules(glossaryTerms)
+    ? compileGlossaryRules(glossaryTerms, sourceLang, targetLang)
     : [];
 
   for (const segment of segments) {
@@ -642,9 +662,13 @@ export function runDeterministicQa(
 
     // 4. Glossary Violation & Forbidden Term Checks
     if (qaSettings.checkGlossary && compiledGlossary.length > 0) {
-      const normalizedTgtLower = tgt.toLocaleLowerCase('tr-TR');
+      const effectiveSrcLang =
+        sourceLang ?? (containsTurkishSpecificChars(src) ? 'TR' : 'EN');
+      const effectiveTgtLang = targetLang ?? 'TR';
+      const normalizedSrcLower = normalizeForSearch(src, effectiveSrcLang);
+      const normalizedTgtLower = normalizeForSearch(tgt, effectiveTgtLang);
       for (const rule of compiledGlossary) {
-        const { term, sourceRe, targetStemRegexes } = rule;
+        const { term, normalizedSource, sourceRe, targetStemRegexes } = rule;
         if (targetStemRegexes.length === 0) continue;
 
         const hasTarget = targetStemRegexes.some((re) =>
@@ -653,7 +677,7 @@ export function runDeterministicQa(
 
         // 4a. Forbidden Term Check (Critical!)
         if (term.forbidden) {
-          const sourceApplies = !sourceRe || sourceRe.test(src);
+          const sourceApplies = !sourceRe || sourceRe.test(normalizedSrcLower);
           if (sourceApplies && hasTarget) {
             const noteSuffix = term.note ? ` Not: ${term.note}` : '';
             issues.push({
@@ -672,10 +696,22 @@ export function runDeterministicQa(
         }
 
         // 4b. Approved Term Compliance Check
-        if (sourceRe && sourceRe.test(src) && !hasTarget) {
+        if (sourceRe && sourceRe.test(normalizedSrcLower) && !hasTarget) {
           let suggestedFix: string | undefined;
-          if (sourceRe.test(segment.target)) {
-            suggestedFix = segment.target.replace(sourceRe, term.target);
+          if (normalizedSource) {
+            const targetMatches = findNormalizedWordMatches(
+              segment.target,
+              [normalizedSource],
+              effectiveSrcLang
+            );
+            if (targetMatches.length > 0) {
+              suggestedFix = replaceAtSpan(
+                segment.target,
+                targetMatches[0].start,
+                targetMatches[0].end,
+                term.target
+              );
+            }
           }
 
           const noteSuffix = term.note ? ` (${term.note})` : '';
@@ -794,7 +830,7 @@ export function runDeterministicQa(
   // 5a. Source-to-Target Inconsistency: same normalized source -> different normalized targets
   const bySource = new Map<string, Segment[]>();
   for (const seg of translatedSegments) {
-    const key = normalizeForInconsistency(seg.source);
+    const key = normalizeForInconsistency(seg.source, sourceLang);
     const list = bySource.get(key) ?? [];
     list.push(seg);
     bySource.set(key, list);
@@ -804,7 +840,7 @@ export function runDeterministicQa(
     if (group.length < 2) continue;
 
     const distinctTargets = new Set(
-      group.map((s) => normalizeForInconsistency(s.target))
+      group.map((s) => normalizeForInconsistency(s.target, targetLang ?? 'TR'))
     );
     if (distinctTargets.size < 2) continue;
 
@@ -812,9 +848,17 @@ export function runDeterministicQa(
     const conflictTitle = formatConflictingSegmentsLabel(allIndices);
 
     for (const seg of group) {
-      const segNormTarget = normalizeForInconsistency(seg.target);
+      const segNormTarget = normalizeForInconsistency(
+        seg.target,
+        targetLang ?? 'TR'
+      );
       const conflictingPeers = group
-        .filter((other) => other.id !== seg.id && normalizeForInconsistency(other.target) !== segNormTarget)
+        .filter(
+          (other) =>
+            other.id !== seg.id &&
+            normalizeForInconsistency(other.target, targetLang ?? 'TR') !==
+              segNormTarget
+        )
         .map((other) => ({
           segmentId: other.id,
           segmentIndex: other.index,
@@ -845,7 +889,7 @@ export function runDeterministicQa(
   // 5b. Target-to-Source Inconsistency: different normalized sources -> same normalized target
   const byTarget = new Map<string, Segment[]>();
   for (const seg of translatedSegments) {
-    const key = normalizeForInconsistency(seg.target);
+    const key = normalizeForInconsistency(seg.target, targetLang ?? 'TR');
     const list = byTarget.get(key) ?? [];
     list.push(seg);
     byTarget.set(key, list);
@@ -855,7 +899,7 @@ export function runDeterministicQa(
     if (group.length < 2) continue;
 
     const distinctSources = new Set(
-      group.map((s) => normalizeForInconsistency(s.source))
+      group.map((s) => normalizeForInconsistency(s.source, sourceLang))
     );
     if (distinctSources.size < 2) continue;
 
@@ -863,9 +907,14 @@ export function runDeterministicQa(
     const conflictTitle = formatConflictingSegmentsLabel(allIndices);
 
     for (const seg of group) {
-      const segNormSource = normalizeForInconsistency(seg.source);
+      const segNormSource = normalizeForInconsistency(seg.source, sourceLang);
       const conflictingPeers = group
-        .filter((other) => other.id !== seg.id && normalizeForInconsistency(other.source) !== segNormSource)
+        .filter(
+          (other) =>
+            other.id !== seg.id &&
+            normalizeForInconsistency(other.source, sourceLang) !==
+              segNormSource
+        )
         .map((other) => ({
           segmentId: other.id,
           segmentIndex: other.index,

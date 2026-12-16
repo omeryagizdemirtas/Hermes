@@ -1,9 +1,18 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { runDeterministicQa } from '../../engine/deterministicQa';
-import { buildPreTranslatePrompt } from '../../engine/geminiPreTranslate';
-import { buildQaPrompt } from '../../engine/geminiQa';
-import type { GlossaryTerm, Project, Segment, TmEntry } from '../../types/qa';
+import {
+  buildPreTranslatePrompt,
+  preTranslateSegmentWithContext,
+} from '../../engine/geminiPreTranslate';
+import { buildQaPrompt, runGeminiQa } from '../../engine/geminiQa';
+import {
+  DEFAULT_AI_SETTINGS,
+  type GlossaryTerm,
+  type Project,
+  type Segment,
+  type TmEntry,
+} from '../../types/qa';
 import { buildMqmHtmlReport, calculateMqmScore } from '../mqmUtils';
 import { extractTags, maskTagsForNumberCheck } from '../tagUtils';
 import { buildTbxXml, parseGlossaryTbx } from '../tbxUtils';
@@ -376,5 +385,26 @@ describe('TMX, TBX, and MQM standards & __APP_VERSION__', () => {
     expect(qaPromptWith).toContain(
       '- Segment #1: Resmi hitap ("hoş geldiniz") kullanılmalı.'
     );
+  });
+
+  it('rejects cloud Gemini calls immediately when project NDA localOnlyPolicy is enabled', async () => {
+    const segs = [makeSegment(1, 'Confidential clause.', 'Gizli madde.')];
+    const cloudSettings = { ...DEFAULT_AI_SETTINGS, provider: 'gemini' as const };
+
+    await expect(
+      preTranslateSegmentWithContext({
+        segments: segs,
+        segmentIndexInList: 0,
+        glossaryTerms: [],
+        settings: cloudSettings,
+        sourceLang: 'EN',
+        targetLang: 'TR',
+        localOnlyPolicy: true,
+      })
+    ).rejects.toThrow('NDA / Yalnızca Yerel Modda kilitli');
+
+    await expect(
+      runGeminiQa(segs, [], cloudSettings, 'EN', 'TR', undefined, true)
+    ).rejects.toThrow('NDA / Yalnızca Yerel Modda kilitli');
   });
 });

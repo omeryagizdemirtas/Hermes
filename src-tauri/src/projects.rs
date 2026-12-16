@@ -1,11 +1,10 @@
 use base64::Engine;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
-use std::sync::MutexGuard;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::State;
 
-use crate::tm::TmState;
+use crate::db::DbPool;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct LoadedProjectsPayload {
@@ -25,16 +24,6 @@ fn now_millis() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
-}
-
-fn lock_conn<'a>(state: &'a State<'_, TmState>) -> Result<MutexGuard<'a, Connection>, String> {
-    match state.0.lock() {
-        Ok(guard) => Ok(guard),
-        Err(poisoned) => {
-            log::warn!("Veritabanı kilidi kurtarıldı (poisoned mutex).");
-            Ok(poisoned.into_inner())
-        }
-    }
 }
 
 pub fn init_project_tables(conn: &Connection) -> Result<(), String> {
@@ -292,15 +281,17 @@ fn save_projects_order_inner(
 }
 
 #[tauri::command]
-pub fn load_all_projects(state: State<'_, TmState>) -> Result<LoadedProjectsPayload, String> {
-    let conn = lock_conn(&state)?;
-    load_all_projects_inner(&conn)
+pub async fn load_all_projects(state: State<'_, DbPool>) -> Result<LoadedProjectsPayload, String> {
+    let pool = state.inner().clone();
+    tokio::task::spawn_blocking(move || pool.with_reader(load_all_projects_inner))
+        .await
+        .map_err(|e| format!("Proje yükleme görevi başarısız oldu: {e}"))?
 }
 
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
-pub fn save_project(
-    state: State<'_, TmState>,
+pub async fn save_project(
+    state: State<'_, DbPool>,
     id: String,
     name: String,
     data_json: String,
@@ -311,44 +302,67 @@ pub fn save_project(
     blob_mime_type: Option<String>,
     clear_blob: Option<bool>,
 ) -> Result<(), String> {
-    let mut conn = lock_conn(&state)?;
-    save_project_inner(
-        &mut conn,
-        &id,
-        &name,
-        &data_json,
-        updated_at,
-        sort_order,
-        blob_base64.as_deref(),
-        blob_file_name.as_deref(),
-        blob_mime_type.as_deref(),
-        clear_blob.unwrap_or(false),
-    )
+    let pool = state.inner().clone();
+    tokio::task::spawn_blocking(move || {
+        pool.with_writer(|conn| {
+            save_project_inner(
+                conn,
+                &id,
+                &name,
+                &data_json,
+                updated_at,
+                sort_order,
+                blob_base64.as_deref(),
+                blob_file_name.as_deref(),
+                blob_mime_type.as_deref(),
+                clear_blob.unwrap_or(false),
+            )
+        })
+    })
+    .await
+    .map_err(|e| format!("Proje kayıt görevi başarısız oldu: {e}"))?
 }
 
 #[tauri::command]
-pub fn load_project_blob(
-    state: State<'_, TmState>,
+pub async fn load_project_blob(
+    state: State<'_, DbPool>,
     project_id: String,
 ) -> Result<Option<ProjectBlobPayload>, String> {
-    let conn = lock_conn(&state)?;
-    load_project_blob_inner(&conn, &project_id)
+    let pool = state.inner().clone();
+    tokio::task::spawn_blocking(move || {
+        pool.with_reader(|conn| load_project_blob_inner(conn, &project_id))
+    })
+    .await
+    .map_err(|e| format!("Proje dosya okuma görevi başarısız oldu: {e}"))?
 }
 
 #[tauri::command]
-pub fn delete_project(state: State<'_, TmState>, project_id: String) -> Result<bool, String> {
-    let mut conn = lock_conn(&state)?;
-    delete_project_inner(&mut conn, &project_id)
+pub async fn delete_project(
+    state: State<'_, DbPool>,
+    project_id: String,
+) -> Result<bool, String> {
+    let pool = state.inner().clone();
+    tokio::task::spawn_blocking(move || {
+        pool.with_writer(|conn| delete_project_inner(conn, &project_id))
+    })
+    .await
+    .map_err(|e| format!("Proje silme görevi başarısız oldu: {e}"))?
 }
 
 #[tauri::command]
-pub fn save_projects_order(
-    state: State<'_, TmState>,
+pub async fn save_projects_order(
+    state: State<'_, DbPool>,
     project_ids: Vec<String>,
     active_project_id: Option<String>,
 ) -> Result<(), String> {
-    let mut conn = lock_conn(&state)?;
-    save_projects_order_inner(&mut conn, &project_ids, active_project_id.as_deref())
+    let pool = state.inner().clone();
+    tokio::task::spawn_blocking(move || {
+        pool.with_writer(|conn| {
+            save_projects_order_inner(conn, &project_ids, active_project_id.as_deref())
+        })
+    })
+    .await
+    .map_err(|e| format!("Proje sıralama görevi başarısız oldu: {e}"))?
 }
 
 #[cfg(test)]

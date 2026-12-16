@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FolderKanban, Plus, X } from 'lucide-react';
+import { FolderKanban, Lock, Plus, X } from 'lucide-react';
 import type { Project, Segment } from '../types/qa';
 
 interface ProjectTabsProps {
@@ -7,6 +7,8 @@ interface ProjectTabsProps {
   activeProjectId: string;
   segments: Segment[];
   confirmedSegmentIds: Record<string, boolean>;
+  localOnlyPolicy?: boolean;
+  onToggleLocalOnlyPolicy?: () => void;
   onSelectProject: (projectId: string) => void;
   onCreateProject: () => void;
   onRenameProject: (projectId: string, newName: string) => void;
@@ -24,6 +26,8 @@ export function ProjectTabs({
   activeProjectId,
   segments,
   confirmedSegmentIds,
+  localOnlyPolicy = false,
+  onToggleLocalOnlyPolicy,
   onSelectProject,
   onCreateProject,
   onRenameProject,
@@ -166,6 +170,16 @@ export function ProjectTabs({
                   </span>
                 )}
 
+                {project.localOnlyPolicy && !isEditing && (
+                  <span
+                    title="NDA: Yalnızca Yerel Mod aktif"
+                    aria-label="NDA: Yalnızca Yerel Mod"
+                    className="inline-flex shrink-0 items-center text-warning-icon"
+                  >
+                    <Lock className="h-3 w-3" />
+                  </span>
+                )}
+
                 <button
                   type="button"
                   onClick={(e) => {
@@ -197,35 +211,62 @@ export function ProjectTabs({
           <Plus className="h-3.5 w-3.5" />
         </button>
 
-        {/* Compact Single-Line Progress Summary */}
-        {progress.totalSegments > 0 && (
-          <div
-            className="ml-auto hidden shrink-0 items-center gap-2 pb-1 text-xs tabular-nums text-fg-muted md:flex"
-            aria-label="Çeviri ilerleme özeti"
-          >
-            <span
-              className={`font-semibold ${
-                progress.percentage === 100
-                  ? 'text-success-fg'
-                  : 'text-accent-fg'
+        {/* Right-side: Project NDA / Local-Only Toggle + Compact Single-Line Progress Summary */}
+        <div className="ml-auto flex shrink-0 items-center gap-3 pb-1">
+          {onToggleLocalOnlyPolicy && (
+            <button
+              type="button"
+              onClick={onToggleLocalOnlyPolicy}
+              aria-pressed={localOnlyPolicy}
+              title={
+                localOnlyPolicy
+                  ? 'NDA / Yalnızca Yerel Mod aktif — bulut AI çağrıları engellenir. Kapatmak için tıklayın.'
+                  : 'Bu proje için NDA / Yalnızca Yerel Mod kilidini aç (bulut AI isteklerini engeller)'
+              }
+              className={`inline-flex items-center gap-1 rounded-badge border px-2 py-0.5 text-xs font-medium transition ${
+                localOnlyPolicy
+                  ? 'border-warning-border bg-warning-soft text-warning-fg hover:bg-warning-soft-hover'
+                  : 'border-transparent text-fg-muted hover:border-line hover:bg-surface hover:text-fg'
               }`}
             >
-              %{progress.percentage}
-            </span>
-            <span className="text-fg-subtle" aria-hidden="true">
-              •
-            </span>
-            <span className="font-medium text-fg-secondary">
-              {progress.confirmedCount}/{progress.totalSegments}
-            </span>
-            <span className="text-fg-subtle" aria-hidden="true">
-              •
-            </span>
-            <span>
-              {progress.sourceWords}→{progress.targetWords} kelime
-            </span>
-          </div>
-        )}
+              <Lock
+                className={`h-3 w-3 ${
+                  localOnlyPolicy ? 'text-warning-icon' : 'text-fg-subtle'
+                }`}
+              />
+              <span>{localOnlyPolicy ? 'NDA: Yerel' : 'NDA Modu'}</span>
+            </button>
+          )}
+
+          {progress.totalSegments > 0 && (
+            <div
+              className="hidden shrink-0 items-center gap-2 text-xs tabular-nums text-fg-muted md:flex"
+              aria-label="Çeviri ilerleme özeti"
+            >
+              <span
+                className={`font-semibold ${
+                  progress.percentage === 100
+                    ? 'text-success-fg'
+                    : 'text-accent-fg'
+                }`}
+              >
+                %{progress.percentage}
+              </span>
+              <span className="text-fg-subtle" aria-hidden="true">
+                •
+              </span>
+              <span className="font-medium text-fg-secondary">
+                {progress.confirmedCount}/{progress.totalSegments}
+              </span>
+              <span className="text-fg-subtle" aria-hidden="true">
+                •
+              </span>
+              <span>
+                {progress.sourceWords}→{progress.targetWords} kelime
+              </span>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Slim 2px Inline Progress Line (replaces separate ProgressBar card) */}

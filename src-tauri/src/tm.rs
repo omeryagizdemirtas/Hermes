@@ -1,12 +1,16 @@
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
-use std::sync::{Mutex, MutexGuard};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::State;
 
-pub struct TmState(pub Mutex<Connection>);
+use crate::db::DbPool;
+use crate::text_norm::{contains_turkish_specific_chars, normalize_for_search};
+
+const TM_FTS5_SCHEMA_VERSION: &str = "1";
+const FUZZY_CANDIDATE_LIMIT: i64 = 100;
+const BATCH_FTS_CANDIDATE_LIMIT: i64 = 60;
+const SMALL_TM_FULLSCAN_THRESHOLD: i64 = 250;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TmEntry {
@@ -18,6 +22,20 @@ pub struct TmEntry {
     pub updated_at: i64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum TmDiffOp {
+    Equal,
+    Insert,
+    Delete,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TmDiffPart {
+    pub op: TmDiffOp,
+    pub text: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TmMatch {
     pub id: i64,
@@ -27,6 +45,7 @@ pub struct TmMatch {
     pub created_at: i64,
     pub updated_at: i64,
     pub score: u8,
+    pub diff: Vec<TmDiffPart>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -34,6 +53,20 @@ pub struct TmUpsertInput {
     pub source_text: String,
     pub target_text: String,
     pub project_name: String,
+    #[serde(default)]
+    pub source_lang: Option<String>,
+    #[serde(default)]
+    pub target_lang: Option<String>,
+}
+
+struct CandidateRow {
+    id: i64,
+    source_text: String,
+    source_normalized: String,
+    target_text: String,
+    project_name: String,
+    created_at: i64,
+    updated_at: i64,
 }
 
 fn now_millis() -> i64 {
@@ -43,42 +76,72 @@ fn now_millis() -> i64 {
         .unwrap_or(0)
 }
 
-fn normalize_text(text: &str) -> String {
-    text.trim()
-        .replace('İ', "i")
-        .to_lowercase()
-        .replace('\u{0307}', "")
+fn resolve_effective_langs<'a>(
+    source_text: &str,
+    target_text: &str,
+    source_lang: Option<&'a str>,
+    target_lang: Option<&'a str>,
+) -> (&'a str, &'a str) {
+    let src_has_tr = contains_turkish_specific_chars(source_text);
+    let tgt_has_tr = contains_turkish_specific_chars(target_text);
+
+    let eff_src = match source_lang.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(l) => l,
+        None if src_has_tr => "tr",
+        None => "en",
+    };
+
+    let eff_tgt = match target_lang.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(l) => l,
+        None if tgt_has_tr => "tr",
+        None if src_has_tr => "en",
+        None => "tr",
+    };
+
+    (eff_src, eff_tgt)
 }
 
-fn lock_conn<'a>(state: &'a State<'_, TmState>) -> Result<MutexGuard<'a, Connection>, String> {
-    match state.0.lock() {
-        Ok(guard) => Ok(guard),
-        Err(poisoned) => {
-            log::warn!("TM veritabanı kilidi kurtarıldı (poisoned mutex).");
-            Ok(poisoned.into_inner())
+fn table_has_column(conn: &Connection, table: &str, column: &str) -> Result<bool, String> {
+    let mut stmt = conn
+        .prepare(&format!("PRAGMA table_info({table})"))
+        .map_err(|e| format!("{table} sütun bilgisi okunamadı: {e}"))?;
+    let names = stmt
+        .query_map([], |row| row.get::<_, String>(1))
+        .map_err(|e| format!("{table} sütunları sorgulanamadı: {e}"))?;
+
+    for name in names {
+        if name
+            .map_err(|e| format!("Sütun adı okunamadı: {e}"))?
+            .eq_ignore_ascii_case(column)
+        {
+            return Ok(true);
         }
     }
+    Ok(false)
 }
 
-pub fn init_database(db_path: &Path) -> Result<Connection, String> {
-    if let Some(parent) = db_path.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|e| format!("Veritabanı klasörü oluşturulamadı: {e}"))?;
-    }
+fn sqlite_object_exists(conn: &Connection, obj_type: &str, name: &str) -> Result<bool, String> {
+    let exists: Option<i64> = conn
+        .query_row(
+            "SELECT 1 FROM sqlite_master WHERE type = ?1 AND name = ?2 LIMIT 1",
+            params![obj_type, name],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| format!("sqlite_master sorgusu başarısız: {e}"))?;
+    Ok(exists.is_some())
+}
 
-    let conn = Connection::open(db_path)
-        .map_err(|e| format!("SQLite veritabanı açılamadı: {e}"))?;
-
-    conn.busy_timeout(Duration::from_millis(5000))
-        .map_err(|e| format!("SQLite bekleme zaman aşımı yapılandırılamadı: {e}"))?;
-
+/// Initializes `tm_entries`, runs backwards-compatible idempotent migrations to
+/// add `source_normalized` / `target_normalized`, backfills legacy rows, builds
+/// the FTS5 trigram index, and installs synchronization triggers.
+pub fn init_tm_schema_and_migrate(conn: &mut Connection) -> Result<(), String> {
     conn.execute_batch(
         "
-        PRAGMA journal_mode = WAL;
-        PRAGMA synchronous = NORMAL;
-        PRAGMA temp_store = MEMORY;
-        PRAGMA cache_size = -8000;
-        PRAGMA foreign_keys = ON;
+        CREATE TABLE IF NOT EXISTS app_meta (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
 
         CREATE TABLE IF NOT EXISTS tm_entries (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -87,7 +150,11 @@ pub fn init_database(db_path: &Path) -> Result<Connection, String> {
             target_text TEXT NOT NULL,
             project_name TEXT NOT NULL DEFAULT '',
             created_at INTEGER NOT NULL,
-            updated_at INTEGER NOT NULL
+            updated_at INTEGER NOT NULL,
+            source_normalized TEXT NOT NULL DEFAULT '',
+            target_normalized TEXT NOT NULL DEFAULT '',
+            source_lang TEXT NOT NULL DEFAULT '',
+            target_lang TEXT NOT NULL DEFAULT ''
         );
 
         CREATE INDEX IF NOT EXISTS idx_tm_source_norm ON tm_entries(source_norm);
@@ -95,9 +162,363 @@ pub fn init_database(db_path: &Path) -> Result<Connection, String> {
         CREATE INDEX IF NOT EXISTS idx_tm_updated_at ON tm_entries(updated_at DESC);
         ",
     )
-    .map_err(|e| format!("tm_entries şeması veya indeksleri oluşturulamadı: {e}"))?;
+    .map_err(|e| format!("tm_entries temel şeması oluşturulamadı: {e}"))?;
 
-    Ok(conn)
+    let mut schema_changed = false;
+
+    for (col_name, ddl) in [
+        (
+            "source_normalized",
+            "ALTER TABLE tm_entries ADD COLUMN source_normalized TEXT NOT NULL DEFAULT ''",
+        ),
+        (
+            "target_normalized",
+            "ALTER TABLE tm_entries ADD COLUMN target_normalized TEXT NOT NULL DEFAULT ''",
+        ),
+        (
+            "source_lang",
+            "ALTER TABLE tm_entries ADD COLUMN source_lang TEXT NOT NULL DEFAULT ''",
+        ),
+        (
+            "target_lang",
+            "ALTER TABLE tm_entries ADD COLUMN target_lang TEXT NOT NULL DEFAULT ''",
+        ),
+    ] {
+        if !table_has_column(conn, "tm_entries", col_name)? {
+            conn.execute(ddl, [])
+                .map_err(|e| format!("tm_entries göçü ({col_name}) başarısız: {e}"))?;
+            schema_changed = true;
+        }
+    }
+
+    conn.execute_batch(
+        "
+        CREATE INDEX IF NOT EXISTS idx_tm_source_normalized ON tm_entries(source_normalized);
+        CREATE INDEX IF NOT EXISTS idx_tm_target_normalized ON tm_entries(target_normalized);
+        ",
+    )
+    .map_err(|e| format!("tm_entries normalize indeksleri oluşturulamadı: {e}"))?;
+
+    let fts_exists = sqlite_object_exists(conn, "table", "tm_entries_fts")?;
+    let stored_version: Option<String> = conn
+        .query_row(
+            "SELECT value FROM app_meta WHERE key = 'tm_fts5_schema_version'",
+            [],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| format!("FTS5 şema sürümü okunamadı: {e}"))?;
+
+    let needs_fts_rebuild =
+        schema_changed || !fts_exists || stored_version.as_deref() != Some(TM_FTS5_SCHEMA_VERSION);
+
+    let needs_backfill_count: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM tm_entries WHERE source_normalized = '' OR target_normalized = ''",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|e| format!("Backfill sayımı yapılamadı: {e}"))?;
+
+    if needs_backfill_count > 0 || needs_fts_rebuild {
+        // Drop triggers before bulk backfill + rebuild so external-content FTS5
+        // never receives stale 'delete' directives for rows not yet indexed.
+        conn.execute_batch(
+            "
+            DROP TRIGGER IF EXISTS tm_entries_ai;
+            DROP TRIGGER IF EXISTS tm_entries_ad;
+            DROP TRIGGER IF EXISTS tm_entries_au;
+            ",
+        )
+        .map_err(|e| format!("Eski FTS5 tetikleyicileri temizlenemedi: {e}"))?;
+
+        if needs_backfill_count > 0 {
+            let tx = conn
+                .transaction()
+                .map_err(|e| format!("TM backfill işlemi başlatılamadı: {e}"))?;
+
+            let rows_to_fill: Vec<(i64, String, String, String, String)> = {
+                let mut stmt = tx
+                    .prepare(
+                        "SELECT id, source_text, target_text, source_lang, target_lang
+                         FROM tm_entries
+                         WHERE source_normalized = '' OR target_normalized = ''",
+                    )
+                    .map_err(|e| format!("Backfill sorgusu hazırlanamadı: {e}"))?;
+
+                let mapped = stmt
+                    .query_map([], |row| {
+                        Ok((
+                            row.get::<_, i64>(0)?,
+                            row.get::<_, String>(1)?,
+                            row.get::<_, String>(2)?,
+                            row.get::<_, String>(3)?,
+                            row.get::<_, String>(4)?,
+                        ))
+                    })
+                    .map_err(|e| format!("Backfill satırları okunamadı: {e}"))?;
+
+                let mut collected = Vec::new();
+                for item in mapped {
+                    collected.push(item.map_err(|e| format!("Backfill satır hatası: {e}"))?);
+                }
+                collected
+            };
+
+            {
+                let mut update_stmt = tx
+                    .prepare(
+                        "UPDATE tm_entries
+                         SET source_normalized = ?1, target_normalized = ?2
+                         WHERE id = ?3",
+                    )
+                    .map_err(|e| format!("Backfill güncelleme sorgusu hazırlanamadı: {e}"))?;
+
+                for (id, src, tgt, src_lang, tgt_lang) in rows_to_fill {
+                    let (eff_src, eff_tgt) = resolve_effective_langs(
+                        &src,
+                        &tgt,
+                        (!src_lang.is_empty()).then_some(src_lang.as_str()),
+                        (!tgt_lang.is_empty()).then_some(tgt_lang.as_str()),
+                    );
+                    let src_norm = normalize_for_search(&src, Some(eff_src));
+                    let tgt_norm = normalize_for_search(&tgt, Some(eff_tgt));
+                    update_stmt
+                        .execute(params![src_norm, tgt_norm, id])
+                        .map_err(|e| format!("Backfill satırı güncellenemedi: {e}"))?;
+                }
+            }
+
+            tx.commit()
+                .map_err(|e| format!("TM backfill işlemi onaylanamadı: {e}"))?;
+        }
+
+        conn.execute_batch(
+            "
+            CREATE VIRTUAL TABLE IF NOT EXISTS tm_entries_fts USING fts5(
+                source_normalized,
+                target_normalized,
+                content='tm_entries',
+                content_rowid='id',
+                tokenize='trigram'
+            );
+
+            INSERT INTO tm_entries_fts(tm_entries_fts) VALUES('rebuild');
+            ",
+        )
+        .map_err(|e| format!("FTS5 trigram tablosu veya indeksi oluşturulamadı: {e}"))?;
+
+        conn.execute(
+            "
+            INSERT INTO app_meta (key, value)
+            VALUES ('tm_fts5_schema_version', ?1)
+            ON CONFLICT(key) DO UPDATE SET value = excluded.value
+            ",
+            params![TM_FTS5_SCHEMA_VERSION],
+        )
+        .map_err(|e| format!("FTS5 şema sürümü kaydedilemedi: {e}"))?;
+    }
+
+    // Ensure sync triggers are always present
+    conn.execute_batch(
+        "
+        CREATE TRIGGER IF NOT EXISTS tm_entries_ai AFTER INSERT ON tm_entries BEGIN
+            INSERT INTO tm_entries_fts(rowid, source_normalized, target_normalized)
+            VALUES (new.id, new.source_normalized, new.target_normalized);
+        END;
+
+        CREATE TRIGGER IF NOT EXISTS tm_entries_ad AFTER DELETE ON tm_entries BEGIN
+            INSERT INTO tm_entries_fts(tm_entries_fts, rowid, source_normalized, target_normalized)
+            VALUES ('delete', old.id, old.source_normalized, old.target_normalized);
+        END;
+
+        CREATE TRIGGER IF NOT EXISTS tm_entries_au AFTER UPDATE ON tm_entries BEGIN
+            INSERT INTO tm_entries_fts(tm_entries_fts, rowid, source_normalized, target_normalized)
+            VALUES ('delete', old.id, old.source_normalized, old.target_normalized);
+            INSERT INTO tm_entries_fts(rowid, source_normalized, target_normalized)
+            VALUES (new.id, new.source_normalized, new.target_normalized);
+        END;
+        ",
+    )
+    .map_err(|e| format!("FTS5 senkronizasyon tetikleyicileri oluşturulamadı: {e}"))?;
+
+    Ok(())
+}
+
+/// Escapes a phrase for safe inclusion inside an FTS5 double-quoted literal.
+fn escape_fts5_phrase(input: &str) -> String {
+    let cleaned = input.replace('\0', "").replace('"', "\"\"");
+    format!("\"{cleaned}\"")
+}
+
+/// Escapes `%`, `_`, and `\` for SQLite `LIKE ... ESCAPE '\'`.
+fn escape_like_pattern(input: &str) -> String {
+    let mut out = String::with_capacity(input.len() + 4);
+    for ch in input.chars() {
+        match ch {
+            '\\' | '%' | '_' => {
+                out.push('\\');
+                out.push(ch);
+            }
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+/// Builds a high-recall, low-latency FTS5 trigram OR expression for Stage 1
+/// fuzzy candidate retrieval on `source_normalized`.
+/// Returns `None` for queries shorter than 3 characters (handled via `LIKE` fallback).
+fn build_fuzzy_fts5_query(query_norm: &str) -> Option<String> {
+    let total_chars = query_norm.chars().count();
+    if total_chars < 3 {
+        return None;
+    }
+
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut word_tokens: Vec<String> = Vec::new();
+
+    for tok in query_norm
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|s| s.chars().count() >= 3)
+    {
+        if seen.insert(tok.to_string()) {
+            word_tokens.push(tok.to_string());
+        }
+    }
+
+    // Prioritize longer, more informative words over 3-char stopwords
+    word_tokens.sort_by(|a, b| b.chars().count().cmp(&a.chars().count()));
+    word_tokens.truncate(12);
+
+    let mut terms: Vec<String> = Vec::new();
+    let mut term_set: HashSet<String> = HashSet::new();
+
+    let mut push_term = |raw: &str| {
+        if raw.chars().count() >= 3 && term_set.insert(raw.to_string()) {
+            terms.push(format!("source_normalized : {}", escape_fts5_phrase(raw)));
+        }
+    };
+
+    if word_tokens.is_empty() {
+        // Short multi-word strings like "a b c" or symbol strings >= 3 chars
+        push_term(query_norm);
+    } else {
+        let add_sub_trigrams = word_tokens.len() <= 2;
+        for tok in &word_tokens {
+            push_term(tok);
+            // For 1–2 word queries, add start/mid/end 3-char chunks so single-word
+            // typos (e.g. "kulanıcı" vs "kullanıcı") still recall via FTS5 trigram.
+            if add_sub_trigrams {
+                let chars: Vec<char> = tok.chars().collect();
+                if chars.len() >= 5 {
+                    let start: String = chars[..3].iter().collect();
+                    let mid_idx = (chars.len() - 3) / 2;
+                    let mid: String = chars[mid_idx..mid_idx + 3].iter().collect();
+                    let end: String = chars[chars.len() - 3..].iter().collect();
+                    push_term(&start);
+                    push_term(&mid);
+                    push_term(&end);
+                }
+            }
+        }
+    }
+
+    if terms.is_empty() {
+        return None;
+    }
+    terms.truncate(16);
+    Some(terms.join(" OR "))
+}
+
+/// Computes a word-level LCS diff between the current query and a matched TM
+/// source segment, comparing words with language-aware normalization so Turkish
+/// `İ/i/I/ı` case differences do not appear as spurious edits.
+pub fn compute_word_diff(
+    current_source: &str,
+    tm_source: &str,
+    lang: Option<&str>,
+) -> Vec<TmDiffPart> {
+    let a: Vec<&str> = current_source.split_whitespace().collect();
+    let b: Vec<&str> = tm_source.split_whitespace().collect();
+    let m = a.len();
+    let n = b.len();
+
+    if m == 0 && n == 0 {
+        return Vec::new();
+    }
+
+    // Guard against quadratic memory blow-up on gigantic paragraphs
+    if m.saturating_mul(n) > 40_000 {
+        let mut fallback = Vec::with_capacity(n);
+        for tok in b {
+            fallback.push(TmDiffPart {
+                op: TmDiffOp::Equal,
+                text: tok.to_string(),
+            });
+        }
+        return fallback;
+    }
+
+    let a_norm: Vec<String> = a.iter().map(|t| normalize_for_search(t, lang)).collect();
+    let b_norm: Vec<String> = b.iter().map(|t| normalize_for_search(t, lang)).collect();
+
+    let width = n + 1;
+    let mut dp = vec![0usize; (m + 1) * width];
+
+    for i in (0..m).rev() {
+        for j in (0..n).rev() {
+            dp[i * width + j] = if a_norm[i] == b_norm[j] {
+                1 + dp[(i + 1) * width + (j + 1)]
+            } else {
+                dp[(i + 1) * width + j].max(dp[i * width + (j + 1)])
+            };
+        }
+    }
+
+    let mut parts: Vec<TmDiffPart> = Vec::with_capacity(m.max(n));
+    let mut i = 0;
+    let mut j = 0;
+
+    while i < m && j < n {
+        if a_norm[i] == b_norm[j] {
+            parts.push(TmDiffPart {
+                op: TmDiffOp::Equal,
+                text: b[j].to_string(),
+            });
+            i += 1;
+            j += 1;
+        } else if dp[(i + 1) * width + j] >= dp[i * width + (j + 1)] {
+            parts.push(TmDiffPart {
+                op: TmDiffOp::Delete,
+                text: a[i].to_string(),
+            });
+            i += 1;
+        } else {
+            parts.push(TmDiffPart {
+                op: TmDiffOp::Insert,
+                text: b[j].to_string(),
+            });
+            j += 1;
+        }
+    }
+
+    while i < m {
+        parts.push(TmDiffPart {
+            op: TmDiffOp::Delete,
+            text: a[i].to_string(),
+        });
+        i += 1;
+    }
+    while j < n {
+        parts.push(TmDiffPart {
+            op: TmDiffOp::Insert,
+            text: b[j].to_string(),
+        });
+        j += 1;
+    }
+
+    parts
 }
 
 /// Bounded Levenshtein distance reusing caller-provided row buffers.
@@ -149,7 +570,7 @@ fn levenshtein_bounded(
     (dist <= max_dist).then_some(dist)
 }
 
-/// Pre-computed query context for zero-allocation-per-row fuzzy matching.
+/// Pre-computed query context for zero-allocation-per-row Stage 2 fuzzy scoring.
 struct PreparedFuzzyQuery {
     query_norm: String,
     q_chars: Vec<char>,
@@ -253,7 +674,7 @@ impl PreparedFuzzyQuery {
             return 0;
         }
 
-        // Compute fast O(words) Sorensen-Dice first to tighten Levenshtein bound
+        // Fast O(words) Sorensen-Dice first to tighten Levenshtein bound
         let dice_sim = self.word_dice_against(candidate_norm);
         if (0.65 * len_ratio + 0.35 * dice_sim) * 100.0 < min_required_blended {
             return 0;
@@ -285,69 +706,97 @@ impl PreparedFuzzyQuery {
     }
 }
 
-#[tauri::command]
-pub fn tm_upsert(
-    state: State<'_, TmState>,
-    source_text: String,
-    target_text: String,
-    project_name: String,
+pub(crate) fn upsert_entry_inner(
+    conn: &Connection,
+    source_text: &str,
+    target_text: &str,
+    project_name: &str,
+    source_lang: Option<&str>,
+    target_lang: Option<&str>,
 ) -> Result<TmEntry, String> {
-    let src_trimmed = source_text.trim().to_string();
-    let tgt_trimmed = target_text.trim().to_string();
+    let src_trimmed = source_text.trim();
+    let tgt_trimmed = target_text.trim();
     if src_trimmed.is_empty() || tgt_trimmed.is_empty() {
         return Err("Kaynak ve hedef metin boş olamaz.".to_string());
     }
 
-    let source_norm = normalize_text(&src_trimmed);
-    let now = now_millis();
+    let (eff_src, eff_tgt) =
+        resolve_effective_langs(src_trimmed, tgt_trimmed, source_lang, target_lang);
+    let source_normalized = normalize_for_search(src_trimmed, Some(eff_src));
+    let target_normalized = normalize_for_search(tgt_trimmed, Some(eff_tgt));
+    if source_normalized.is_empty() {
+        return Err("Kaynak metin geçerli karakter içermiyor.".to_string());
+    }
 
-    let conn = lock_conn(&state)?;
+    let stored_src_lang = source_lang.map(str::trim).unwrap_or("");
+    let stored_tgt_lang = target_lang.map(str::trim).unwrap_or("");
+    let now = now_millis();
 
     conn.execute(
         "
-        INSERT INTO tm_entries (source_text, source_norm, target_text, project_name, created_at, updated_at)
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+        INSERT INTO tm_entries (
+            source_text, source_norm, target_text, project_name, created_at, updated_at,
+            source_normalized, target_normalized, source_lang, target_lang
+        )
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
         ON CONFLICT(source_norm) DO UPDATE SET
             source_text = excluded.source_text,
             target_text = excluded.target_text,
             project_name = excluded.project_name,
-            updated_at = excluded.updated_at
+            updated_at = excluded.updated_at,
+            source_normalized = excluded.source_normalized,
+            target_normalized = excluded.target_normalized,
+            source_lang = CASE
+                WHEN excluded.source_lang != '' THEN excluded.source_lang
+                ELSE tm_entries.source_lang
+            END,
+            target_lang = CASE
+                WHEN excluded.target_lang != '' THEN excluded.target_lang
+                ELSE tm_entries.target_lang
+            END
         ",
-        params![src_trimmed, source_norm, tgt_trimmed, project_name, now, now],
+        params![
+            src_trimmed,
+            &source_normalized,
+            tgt_trimmed,
+            project_name,
+            now,
+            now,
+            &source_normalized,
+            &target_normalized,
+            stored_src_lang,
+            stored_tgt_lang,
+        ],
     )
     .map_err(|e| format!("TM kaydı yazılamadı: {e}"))?;
 
-    let entry = conn
-        .query_row(
-            "SELECT id, source_text, target_text, project_name, created_at, updated_at
-             FROM tm_entries WHERE source_norm = ?1",
-            params![source_norm],
-            |row| {
-                Ok(TmEntry {
-                    id: row.get(0)?,
-                    source_text: row.get(1)?,
-                    target_text: row.get(2)?,
-                    project_name: row.get(3)?,
-                    created_at: row.get(4)?,
-                    updated_at: row.get(5)?,
-                })
-            },
-        )
-        .map_err(|e| format!("TM kaydı okunamadı: {e}"))?;
-
-    Ok(entry)
+    conn.query_row(
+        "SELECT id, source_text, target_text, project_name, created_at, updated_at
+         FROM tm_entries WHERE source_norm = ?1",
+        params![&source_normalized],
+        |row| {
+            Ok(TmEntry {
+                id: row.get(0)?,
+                source_text: row.get(1)?,
+                target_text: row.get(2)?,
+                project_name: row.get(3)?,
+                created_at: row.get(4)?,
+                updated_at: row.get(5)?,
+            })
+        },
+    )
+    .map_err(|e| format!("TM kaydı okunamadı: {e}"))
 }
 
-#[tauri::command]
-pub fn tm_bulk_upsert(
-    state: State<'_, TmState>,
-    entries: Vec<TmUpsertInput>,
+pub(crate) fn bulk_upsert_inner(
+    conn: &mut Connection,
+    entries: &[TmUpsertInput],
+    default_source_lang: Option<&str>,
+    default_target_lang: Option<&str>,
 ) -> Result<usize, String> {
     if entries.is_empty() {
         return Ok(0);
     }
-
-    let mut conn = lock_conn(&state)?;
 
     let tx = conn
         .transaction()
@@ -360,16 +809,29 @@ pub fn tm_bulk_upsert(
         let mut stmt = tx
             .prepare_cached(
                 "
-                INSERT INTO tm_entries (source_text, source_norm, target_text, project_name, created_at, updated_at)
-                VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                INSERT INTO tm_entries (
+                    source_text, source_norm, target_text, project_name, created_at, updated_at,
+                    source_normalized, target_normalized, source_lang, target_lang
+                )
+                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
                 ON CONFLICT(source_norm) DO UPDATE SET
                     source_text = excluded.source_text,
                     target_text = excluded.target_text,
                     project_name = excluded.project_name,
-                    updated_at = excluded.updated_at
+                    updated_at = excluded.updated_at,
+                    source_normalized = excluded.source_normalized,
+                    target_normalized = excluded.target_normalized,
+                    source_lang = CASE
+                        WHEN excluded.source_lang != '' THEN excluded.source_lang
+                        ELSE tm_entries.source_lang
+                    END,
+                    target_lang = CASE
+                        WHEN excluded.target_lang != '' THEN excluded.target_lang
+                        ELSE tm_entries.target_lang
+                    END
                 ",
             )
-            .map_err(|e| format!("Sorgu hazırlanamadı: {e}"))?;
+            .map_err(|e| format!("Toplu TM sorgusu hazırlanamadı: {e}"))?;
 
         for item in entries {
             let src = item.source_text.trim();
@@ -377,12 +839,32 @@ pub fn tm_bulk_upsert(
             if src.is_empty() || tgt.is_empty() {
                 continue;
             }
-            let norm = normalize_text(src);
-            if norm.is_empty() {
+            let item_src_lang = item.source_lang.as_deref().or(default_source_lang);
+            let item_tgt_lang = item.target_lang.as_deref().or(default_target_lang);
+            let (eff_src, eff_tgt) =
+                resolve_effective_langs(src, tgt, item_src_lang, item_tgt_lang);
+            let src_norm = normalize_for_search(src, Some(eff_src));
+            let tgt_norm = normalize_for_search(tgt, Some(eff_tgt));
+            if src_norm.is_empty() {
                 continue;
             }
-            stmt.execute(params![src, norm, tgt, item.project_name, now, now])
-                .map_err(|e| format!("Toplu TM kaydı hatası: {e}"))?;
+
+            let stored_src_lang = item_src_lang.map(str::trim).unwrap_or("");
+            let stored_tgt_lang = item_tgt_lang.map(str::trim).unwrap_or("");
+
+            stmt.execute(params![
+                src,
+                &src_norm,
+                tgt,
+                item.project_name,
+                now,
+                now,
+                &src_norm,
+                &tgt_norm,
+                stored_src_lang,
+                stored_tgt_lang,
+            ])
+            .map_err(|e| format!("Toplu TM kaydı hatası: {e}"))?;
             count += 1;
         }
     }
@@ -393,37 +875,162 @@ pub fn tm_bulk_upsert(
     Ok(count)
 }
 
-#[tauri::command]
-pub fn tm_search_fuzzy(
-    state: State<'_, TmState>,
-    query: String,
-    min_score: Option<u8>,
-    limit: Option<usize>,
-) -> Result<Vec<TmMatch>, String> {
-    let query_norm = normalize_text(&query);
-    if query_norm.is_empty() {
-        return Ok(Vec::new());
+fn fetch_fuzzy_candidates(
+    conn: &Connection,
+    query_norm: &str,
+    candidate_limit: i64,
+) -> Result<Vec<CandidateRow>, String> {
+    let mut candidates: Vec<CandidateRow> = Vec::new();
+    let mut seen_ids: HashSet<i64> = HashSet::new();
+
+    // Always include exact normalized hits via B-Tree index first (O(log N))
+    {
+        let mut exact_stmt = conn
+            .prepare_cached(
+                "SELECT id, source_text, source_normalized, target_text, project_name, created_at, updated_at
+                 FROM tm_entries
+                 WHERE source_normalized = ?1
+                 LIMIT 5",
+            )
+            .map_err(|e| format!("TM tam eşleşme sorgusu hazırlanamadı: {e}"))?;
+
+        let exact_rows = exact_stmt
+            .query_map(params![query_norm], |row| {
+                Ok(CandidateRow {
+                    id: row.get(0)?,
+                    source_text: row.get(1)?,
+                    source_normalized: row.get(2)?,
+                    target_text: row.get(3)?,
+                    project_name: row.get(4)?,
+                    created_at: row.get(5)?,
+                    updated_at: row.get(6)?,
+                })
+            })
+            .map_err(|e| format!("TM tam eşleşme sorgusu başarısız: {e}"))?;
+
+        for row in exact_rows {
+            let cand = row.map_err(|e| format!("TM satır hatası: {e}"))?;
+            if seen_ids.insert(cand.id) {
+                candidates.push(cand);
+            }
+        }
     }
 
-    let threshold = min_score.unwrap_or(60);
-    let max_results = limit.unwrap_or(10);
+    if let Some(fts_expr) = build_fuzzy_fts5_query(query_norm) {
+        // Stage 1A: Fast FTS5 trigram + BM25 candidate retrieval (top ~100 rowids)
+        let mut stmt = conn
+            .prepare_cached(
+                "
+                SELECT t.id, t.source_text, t.source_normalized, t.target_text, t.project_name, t.created_at, t.updated_at
+                FROM (
+                    SELECT rowid, rank
+                    FROM tm_entries_fts
+                    WHERE tm_entries_fts MATCH ?1
+                    ORDER BY rank
+                    LIMIT ?2
+                ) AS cand
+                JOIN tm_entries t ON t.id = cand.rowid
+                ",
+            )
+            .map_err(|e| format!("FTS5 aday sorgusu hazırlanamadı: {e}"))?;
+
+        let rows = stmt
+            .query_map(params![fts_expr, candidate_limit], |row| {
+                Ok(CandidateRow {
+                    id: row.get(0)?,
+                    source_text: row.get(1)?,
+                    source_normalized: row.get(2)?,
+                    target_text: row.get(3)?,
+                    project_name: row.get(4)?,
+                    created_at: row.get(5)?,
+                    updated_at: row.get(6)?,
+                })
+            })
+            .map_err(|e| format!("FTS5 aday sorgusu çalıştırılamadı: {e}"))?;
+
+        for row in rows {
+            let cand = row.map_err(|e| format!("FTS5 satır okuma hatası: {e}"))?;
+            if seen_ids.insert(cand.id) {
+                candidates.push(cand);
+            }
+        }
+    } else {
+        // Stage 1B: Short-query fallback (< 3 chars, below trigram length)
+        let like_pat = format!("%{}%", escape_like_pattern(query_norm));
+        let mut stmt = conn
+            .prepare_cached(
+                "
+                SELECT id, source_text, source_normalized, target_text, project_name, created_at, updated_at
+                FROM tm_entries
+                WHERE source_normalized LIKE ?1 ESCAPE '\\'
+                   OR LENGTH(source_normalized) <= 4
+                ORDER BY updated_at DESC
+                LIMIT ?2
+                ",
+            )
+            .map_err(|e| format!("Kısa TM fallback sorgusu hazırlanamadı: {e}"))?;
+
+        let rows = stmt
+            .query_map(params![like_pat, candidate_limit], |row| {
+                Ok(CandidateRow {
+                    id: row.get(0)?,
+                    source_text: row.get(1)?,
+                    source_normalized: row.get(2)?,
+                    target_text: row.get(3)?,
+                    project_name: row.get(4)?,
+                    created_at: row.get(5)?,
+                    updated_at: row.get(6)?,
+                })
+            })
+            .map_err(|e| format!("Kısa TM fallback sorgusu başarısız: {e}"))?;
+
+        for row in rows {
+            let cand = row.map_err(|e| format!("Kısa TM satır hatası: {e}"))?;
+            if seen_ids.insert(cand.id) {
+                candidates.push(cand);
+            }
+        }
+    }
+
+    Ok(candidates)
+}
+
+pub(crate) fn fuzzy_search_inner(
+    conn: &Connection,
+    query: &str,
+    min_score: u8,
+    max_results: usize,
+    source_lang: Option<&str>,
+) -> Result<Vec<TmMatch>, String> {
     if max_results == 0 {
         return Ok(Vec::new());
     }
 
-    let conn = lock_conn(&state)?;
+    let eff_lang = source_lang
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or_else(|| contains_turkish_specific_chars(query).then_some("tr"));
+    let query_norm = normalize_for_search(query, eff_lang);
+    if query_norm.is_empty() {
+        return Ok(Vec::new());
+    }
 
-    // O(log N) B-Tree index shortcut when caller only needs top-1 match and an exact 100% match exists
+    // Fast path when caller only asks for top-1 and an exact match exists
     if max_results == 1 {
         let exact = conn
             .query_row(
                 "SELECT id, source_text, target_text, project_name, created_at, updated_at
-                 FROM tm_entries WHERE source_norm = ?1",
+                 FROM tm_entries
+                 WHERE source_normalized = ?1
+                 ORDER BY updated_at DESC
+                 LIMIT 1",
                 params![&query_norm],
                 |row| {
+                    let source_text: String = row.get(1)?;
                     Ok(TmMatch {
                         id: row.get(0)?,
-                        source_text: row.get(1)?,
+                        diff: compute_word_diff(query, &source_text, eff_lang),
+                        source_text,
                         target_text: row.get(2)?,
                         project_name: row.get(3)?,
                         created_at: row.get(4)?,
@@ -436,101 +1043,260 @@ pub fn tm_search_fuzzy(
             .map_err(|e| format!("TM tam eşleşme sorgusu başarısız: {e}"))?;
 
         if let Some(hit) = exact {
-            if hit.score >= threshold {
+            if hit.score >= min_score {
                 return Ok(vec![hit]);
             }
         }
     }
 
-    let mut stmt = conn
-        .prepare_cached(
-            "SELECT id, source_text, source_norm, target_text, project_name, created_at, updated_at
-             FROM tm_entries",
-        )
-        .map_err(|e| format!("TM sorgusu hazırlanamadı: {e}"))?;
+    // Stage 1: FTS5 trigram / short-LIKE candidate retrieval
+    let candidates = fetch_fuzzy_candidates(conn, &query_norm, FUZZY_CANDIDATE_LIMIT)?;
+    if candidates.is_empty() {
+        return Ok(Vec::new());
+    }
 
-    let rows = stmt
-        .query_map([], |row| {
-            Ok((
-                row.get::<_, i64>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, String>(2)?,
-                row.get::<_, String>(3)?,
-                row.get::<_, String>(4)?,
-                row.get::<_, i64>(5)?,
-                row.get::<_, i64>(6)?,
-            ))
-        })
-        .map_err(|e| format!("TM verileri okunamadı: {e}"))?;
-
+    // Stage 2: Precise Rust scoring (bounded Levenshtein + Sorensen-Dice)
     let mut matcher = PreparedFuzzyQuery::new(query_norm);
-    let mut matches: Vec<TmMatch> = Vec::new();
+    let mut scored: Vec<(u8, CandidateRow)> = Vec::new();
 
-    for row_result in rows {
-        let (id, source_text, source_norm, target_text, project_name, created_at, updated_at) =
-            row_result.map_err(|e| format!("Satır okuma hatası: {e}"))?;
-
-        let score = matcher.score_against(&source_norm, threshold);
-        if score >= threshold {
-            matches.push(TmMatch {
-                id,
-                source_text,
-                target_text,
-                project_name,
-                created_at,
-                updated_at,
-                score,
-            });
+    for cand in candidates {
+        let score = matcher.score_against(&cand.source_normalized, min_score);
+        if score >= min_score {
+            scored.push((score, cand));
         }
     }
 
-    matches.sort_by(|a, b| {
-        b.score
-            .cmp(&a.score)
-            .then_with(|| b.updated_at.cmp(&a.updated_at))
+    scored.sort_by(|a, b| {
+        b.0.cmp(&a.0)
+            .then_with(|| b.1.updated_at.cmp(&a.1.updated_at))
     });
-    matches.truncate(max_results);
+    scored.truncate(max_results);
+
+    // Compute word-level diff ONLY for the winning top matches
+    let matches = scored
+        .into_iter()
+        .map(|(score, cand)| {
+            let diff = compute_word_diff(query, &cand.source_text, eff_lang);
+            TmMatch {
+                id: cand.id,
+                source_text: cand.source_text,
+                target_text: cand.target_text,
+                project_name: cand.project_name,
+                created_at: cand.created_at,
+                updated_at: cand.updated_at,
+                score,
+                diff,
+            }
+        })
+        .collect();
 
     Ok(matches)
 }
 
-/// Batch top-score evaluator for Project Analysis Matrix (500+ segments in a single IPC call).
-#[tauri::command]
-pub fn tm_batch_best_scores(
-    state: State<'_, TmState>,
-    queries: Vec<String>,
-    min_score: Option<u8>,
+pub(crate) fn concordance_search_inner(
+    conn: &Connection,
+    query: &str,
+    max_results: usize,
+    source_lang: Option<&str>,
+    target_lang: Option<&str>,
+) -> Result<Vec<TmEntry>, String> {
+    if max_results == 0 {
+        return Ok(Vec::new());
+    }
+
+    let trimmed = query.trim();
+    if trimmed.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let eff_src = source_lang
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or_else(|| contains_turkish_specific_chars(trimmed).then_some("tr"))
+        .unwrap_or("en");
+    let eff_tgt = target_lang
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("tr");
+
+    let src_needle = normalize_for_search(trimmed, Some(eff_src));
+    let tgt_needle = normalize_for_search(trimmed, Some(eff_tgt));
+
+    if src_needle.is_empty() && tgt_needle.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let min_needle_chars = src_needle
+        .chars()
+        .count()
+        .min(tgt_needle.chars().count());
+
+    let limit_i64 = max_results as i64;
+
+    if min_needle_chars >= 3 {
+        let fts_expr = if src_needle == tgt_needle {
+            escape_fts5_phrase(&src_needle)
+        } else {
+            format!(
+                "{} OR {}",
+                escape_fts5_phrase(&src_needle),
+                escape_fts5_phrase(&tgt_needle)
+            )
+        };
+
+        let mut stmt = conn
+            .prepare_cached(
+                "
+                SELECT t.id, t.source_text, t.target_text, t.project_name, t.created_at, t.updated_at
+                FROM tm_entries_fts f
+                JOIN tm_entries t ON t.id = f.rowid
+                WHERE tm_entries_fts MATCH ?1
+                ORDER BY t.updated_at DESC
+                LIMIT ?2
+                ",
+            )
+            .map_err(|e| format!("FTS5 Concordance sorgusu hazırlanamadı: {e}"))?;
+
+        let rows = stmt
+            .query_map(params![fts_expr, limit_i64], |row| {
+                Ok(TmEntry {
+                    id: row.get(0)?,
+                    source_text: row.get(1)?,
+                    target_text: row.get(2)?,
+                    project_name: row.get(3)?,
+                    created_at: row.get(4)?,
+                    updated_at: row.get(5)?,
+                })
+            })
+            .map_err(|e| format!("FTS5 Concordance verileri okunamadı: {e}"))?;
+
+        let mut results = Vec::new();
+        for r in rows {
+            results.push(r.map_err(|e| format!("Concordance satır hatası: {e}"))?);
+        }
+        return Ok(results);
+    }
+
+    // 1–2 char fallback using escaped LIKE on normalized columns
+    let src_like = format!("%{}%", escape_like_pattern(&src_needle));
+    let tgt_like = format!("%{}%", escape_like_pattern(&tgt_needle));
+
+    let mut stmt = conn
+        .prepare_cached(
+            "
+            SELECT id, source_text, target_text, project_name, created_at, updated_at
+            FROM tm_entries
+            WHERE source_normalized LIKE ?1 ESCAPE '\\'
+               OR target_normalized LIKE ?2 ESCAPE '\\'
+               OR source_normalized LIKE ?2 ESCAPE '\\'
+               OR target_normalized LIKE ?1 ESCAPE '\\'
+            ORDER BY updated_at DESC
+            LIMIT ?3
+            ",
+        )
+        .map_err(|e| format!("Kısa Concordance sorgusu hazırlanamadı: {e}"))?;
+
+    let rows = stmt
+        .query_map(params![src_like, tgt_like, limit_i64], |row| {
+            Ok(TmEntry {
+                id: row.get(0)?,
+                source_text: row.get(1)?,
+                target_text: row.get(2)?,
+                project_name: row.get(3)?,
+                created_at: row.get(4)?,
+                updated_at: row.get(5)?,
+            })
+        })
+        .map_err(|e| format!("Kısa Concordance verileri okunamadı: {e}"))?;
+
+    let mut results = Vec::new();
+    for r in rows {
+        results.push(r.map_err(|e| format!("Concordance satır hatası: {e}"))?);
+    }
+    Ok(results)
+}
+
+pub(crate) fn batch_best_scores_inner(
+    conn: &Connection,
+    queries: &[String],
+    threshold: u8,
+    source_lang: Option<&str>,
 ) -> Result<Vec<u8>, String> {
     if queries.is_empty() {
         return Ok(Vec::new());
     }
 
-    let threshold = min_score.unwrap_or(60);
-    let conn = lock_conn(&state)?;
+    let total_entries: i64 = conn
+        .query_row("SELECT COUNT(*) FROM tm_entries", [], |row| row.get(0))
+        .map_err(|e| format!("TM sayımı yapılamadı: {e}"))?;
 
-    let mut stmt = conn
-        .prepare_cached("SELECT source_norm FROM tm_entries")
-        .map_err(|e| format!("TM toplu analiz sorgusu hazırlanamadı: {e}"))?;
-
-    let rows = stmt
-        .query_map([], |row| row.get::<_, String>(0))
-        .map_err(|e| format!("TM toplu analiz verileri okunamadı: {e}"))?;
-
-    let mut norms: Vec<String> = Vec::new();
-    for r in rows {
-        norms.push(r.map_err(|e| format!("TM satır hatası: {e}"))?);
-    }
-
-    if norms.is_empty() {
+    if total_entries == 0 {
         return Ok(vec![0; queries.len()]);
     }
 
-    let exact_set: HashSet<&str> = norms.iter().map(|s| s.as_str()).collect();
     let mut memo: HashMap<String, u8> = HashMap::with_capacity(queries.len());
     let mut scores: Vec<u8> = Vec::with_capacity(queries.len());
 
+    // For tiny TMs, scanning in-memory strings is sub-millisecond and exact.
+    if total_entries <= SMALL_TM_FULLSCAN_THRESHOLD {
+        let mut stmt = conn
+            .prepare_cached("SELECT source_normalized FROM tm_entries")
+            .map_err(|e| format!("TM toplu analiz sorgusu hazırlanamadı: {e}"))?;
+        let rows = stmt
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(|e| format!("TM toplu analiz verileri okunamadı: {e}"))?;
+        let mut norms = Vec::with_capacity(total_entries as usize);
+        for r in rows {
+            norms.push(r.map_err(|e| format!("TM satır hatası: {e}"))?);
+        }
+        let exact_set: HashSet<&str> = norms.iter().map(|s| s.as_str()).collect();
+
+        for q in queries {
+            let eff_lang = source_lang
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .or_else(|| contains_turkish_specific_chars(q).then_some("tr"));
+            let q_norm = normalize_for_search(q, eff_lang);
+            if q_norm.is_empty() {
+                scores.push(0);
+                continue;
+            }
+            if let Some(&cached) = memo.get(&q_norm) {
+                scores.push(cached);
+                continue;
+            }
+            if exact_set.contains(q_norm.as_str()) {
+                let s = if 100 >= threshold { 100 } else { 0 };
+                memo.insert(q_norm, s);
+                scores.push(s);
+                continue;
+            }
+            let mut matcher = PreparedFuzzyQuery::new(q_norm.clone());
+            let mut best = 0u8;
+            for cand in &norms {
+                let dynamic_min = threshold.max(best.saturating_add(1));
+                let s = matcher.score_against(cand, dynamic_min);
+                if s > best {
+                    best = s;
+                    if best >= 99 {
+                        break;
+                    }
+                }
+            }
+            memo.insert(q_norm, best);
+            scores.push(best);
+        }
+
+        return Ok(scores);
+    }
+
+    // For large TMs (>250 rows), use B-Tree exact check + FTS5 Stage 1 -> Stage 2
     for q in queries {
-        let q_norm = normalize_text(&q);
+        let eff_lang = source_lang
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .or_else(|| contains_turkish_specific_chars(q).then_some("tr"));
+        let q_norm = normalize_for_search(q, eff_lang);
         if q_norm.is_empty() {
             scores.push(0);
             continue;
@@ -539,18 +1305,29 @@ pub fn tm_batch_best_scores(
             scores.push(cached);
             continue;
         }
-        if exact_set.contains(q_norm.as_str()) {
+
+        let has_exact: Option<i64> = conn
+            .query_row(
+                "SELECT 1 FROM tm_entries WHERE source_normalized = ?1 LIMIT 1",
+                params![&q_norm],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| format!("TM tam eşleşme kontrolü başarısız: {e}"))?;
+
+        if has_exact.is_some() {
             let s = if 100 >= threshold { 100 } else { 0 };
             memo.insert(q_norm, s);
             scores.push(s);
             continue;
         }
 
+        let candidates = fetch_fuzzy_candidates(conn, &q_norm, BATCH_FTS_CANDIDATE_LIMIT)?;
         let mut matcher = PreparedFuzzyQuery::new(q_norm.clone());
         let mut best = 0u8;
-        for cand in &norms {
+        for cand in &candidates {
             let dynamic_min = threshold.max(best.saturating_add(1));
-            let s = matcher.score_against(cand, dynamic_min);
+            let s = matcher.score_against(&cand.source_normalized, dynamic_min);
             if s > best {
                 best = s;
                 if best >= 99 {
@@ -566,111 +1343,560 @@ pub fn tm_batch_best_scores(
 }
 
 #[tauri::command]
-pub fn tm_search_concordance(
-    state: State<'_, TmState>,
+pub async fn tm_upsert(
+    state: State<'_, DbPool>,
+    source_text: String,
+    target_text: String,
+    project_name: String,
+    source_lang: Option<String>,
+    target_lang: Option<String>,
+) -> Result<TmEntry, String> {
+    let pool = state.inner().clone();
+    tokio::task::spawn_blocking(move || {
+        pool.with_writer(|conn| {
+            upsert_entry_inner(
+                conn,
+                &source_text,
+                &target_text,
+                &project_name,
+                source_lang.as_deref(),
+                target_lang.as_deref(),
+            )
+        })
+    })
+    .await
+    .map_err(|e| format!("TM kayıt görevi başarısız oldu: {e}"))?
+}
+
+#[tauri::command]
+pub async fn tm_bulk_upsert(
+    state: State<'_, DbPool>,
+    entries: Vec<TmUpsertInput>,
+    source_lang: Option<String>,
+    target_lang: Option<String>,
+) -> Result<usize, String> {
+    if entries.is_empty() {
+        return Ok(0);
+    }
+    let pool = state.inner().clone();
+    tokio::task::spawn_blocking(move || {
+        pool.with_writer(|conn| {
+            bulk_upsert_inner(
+                conn,
+                &entries,
+                source_lang.as_deref(),
+                target_lang.as_deref(),
+            )
+        })
+    })
+    .await
+    .map_err(|e| format!("Toplu TM kayıt görevi başarısız oldu: {e}"))?
+}
+
+#[tauri::command]
+pub async fn tm_fuzzy_search(
+    state: State<'_, DbPool>,
+    query: String,
+    min_score: Option<u8>,
+    limit: Option<usize>,
+    source_lang: Option<String>,
+) -> Result<Vec<TmMatch>, String> {
+    let threshold = min_score.unwrap_or(50);
+    let max_results = limit.unwrap_or(10);
+    let pool = state.inner().clone();
+
+    tokio::task::spawn_blocking(move || {
+        pool.with_reader(|conn| {
+            fuzzy_search_inner(conn, &query, threshold, max_results, source_lang.as_deref())
+        })
+    })
+    .await
+    .map_err(|e| format!("TM bulanık arama görevi başarısız oldu: {e}"))?
+}
+
+/// Legacy command alias delegating to the hybrid `tm_fuzzy_search` engine.
+#[tauri::command]
+pub async fn tm_search_fuzzy(
+    state: State<'_, DbPool>,
+    query: String,
+    min_score: Option<u8>,
+    limit: Option<usize>,
+    source_lang: Option<String>,
+) -> Result<Vec<TmMatch>, String> {
+    tm_fuzzy_search(state, query, min_score, limit, source_lang).await
+}
+
+#[tauri::command]
+pub async fn tm_batch_best_scores(
+    state: State<'_, DbPool>,
+    queries: Vec<String>,
+    min_score: Option<u8>,
+    source_lang: Option<String>,
+) -> Result<Vec<u8>, String> {
+    if queries.is_empty() {
+        return Ok(Vec::new());
+    }
+    let threshold = min_score.unwrap_or(60);
+    let pool = state.inner().clone();
+
+    tokio::task::spawn_blocking(move || {
+        pool.with_reader(|conn| {
+            batch_best_scores_inner(conn, &queries, threshold, source_lang.as_deref())
+        })
+    })
+    .await
+    .map_err(|e| format!("TM toplu analiz görevi başarısız oldu: {e}"))?
+}
+
+#[tauri::command]
+pub async fn tm_concordance_search(
+    state: State<'_, DbPool>,
     query: String,
     limit: Option<usize>,
+    source_lang: Option<String>,
+    target_lang: Option<String>,
 ) -> Result<Vec<TmEntry>, String> {
-    let needle = normalize_text(&query);
-    if needle.is_empty() {
-        return Ok(Vec::new());
-    }
     let max_results = limit.unwrap_or(50);
-    if max_results == 0 {
-        return Ok(Vec::new());
-    }
+    let pool = state.inner().clone();
 
-    let conn = lock_conn(&state)?;
-
-    let mut stmt = conn
-        .prepare_cached(
-            "SELECT id, source_text, source_norm, target_text, project_name, created_at, updated_at
-             FROM tm_entries
-             ORDER BY updated_at DESC",
-        )
-        .map_err(|e| format!("Concordance sorgusu hazırlanamadı: {e}"))?;
-
-    let rows = stmt
-        .query_map([], |row| {
-            Ok((
-                TmEntry {
-                    id: row.get(0)?,
-                    source_text: row.get(1)?,
-                    target_text: row.get(3)?,
-                    project_name: row.get(4)?,
-                    created_at: row.get(5)?,
-                    updated_at: row.get(6)?,
-                },
-                row.get::<_, String>(2)?,
-            ))
+    tokio::task::spawn_blocking(move || {
+        pool.with_reader(|conn| {
+            concordance_search_inner(
+                conn,
+                &query,
+                max_results,
+                source_lang.as_deref(),
+                target_lang.as_deref(),
+            )
         })
-        .map_err(|e| format!("Concordance verileri okunamadı: {e}"))?;
+    })
+    .await
+    .map_err(|e| format!("TM Concordance arama görevi başarısız oldu: {e}"))?
+}
 
-    let mut results: Vec<TmEntry> = Vec::new();
-    for row_result in rows {
-        let (entry, source_norm) =
-            row_result.map_err(|e| format!("Satır okuma hatası: {e}"))?;
-        if source_norm.contains(&needle) || normalize_text(&entry.target_text).contains(&needle) {
-            results.push(entry);
-            if results.len() >= max_results {
-                break;
+/// Legacy command alias delegating to the FTS5 `tm_concordance_search` engine.
+#[tauri::command]
+pub async fn tm_search_concordance(
+    state: State<'_, DbPool>,
+    query: String,
+    limit: Option<usize>,
+    source_lang: Option<String>,
+    target_lang: Option<String>,
+) -> Result<Vec<TmEntry>, String> {
+    tm_concordance_search(state, query, limit, source_lang, target_lang).await
+}
+
+#[tauri::command]
+pub async fn tm_list_all(state: State<'_, DbPool>) -> Result<Vec<TmEntry>, String> {
+    let pool = state.inner().clone();
+    tokio::task::spawn_blocking(move || {
+        pool.with_reader(|conn| {
+            let mut stmt = conn
+                .prepare_cached(
+                    "SELECT id, source_text, target_text, project_name, created_at, updated_at
+                     FROM tm_entries
+                     ORDER BY updated_at DESC",
+                )
+                .map_err(|e| format!("TM listeleme hatası: {e}"))?;
+
+            let rows = stmt
+                .query_map([], |row| {
+                    Ok(TmEntry {
+                        id: row.get(0)?,
+                        source_text: row.get(1)?,
+                        target_text: row.get(2)?,
+                        project_name: row.get(3)?,
+                        created_at: row.get(4)?,
+                        updated_at: row.get(5)?,
+                    })
+                })
+                .map_err(|e| format!("TM verileri okunamadı: {e}"))?;
+
+            let mut items = Vec::new();
+            for r in rows {
+                items.push(r.map_err(|e| format!("Satır hatası: {e}"))?);
             }
-        }
-    }
-
-    Ok(results)
-}
-
-#[tauri::command]
-pub fn tm_list_all(state: State<'_, TmState>) -> Result<Vec<TmEntry>, String> {
-    let conn = lock_conn(&state)?;
-
-    let mut stmt = conn
-        .prepare_cached(
-            "SELECT id, source_text, target_text, project_name, created_at, updated_at
-             FROM tm_entries
-             ORDER BY updated_at DESC",
-        )
-        .map_err(|e| format!("TM listeleme hatası: {e}"))?;
-
-    let rows = stmt
-        .query_map([], |row| {
-            Ok(TmEntry {
-                id: row.get(0)?,
-                source_text: row.get(1)?,
-                target_text: row.get(2)?,
-                project_name: row.get(3)?,
-                created_at: row.get(4)?,
-                updated_at: row.get(5)?,
-            })
+            Ok(items)
         })
-        .map_err(|e| format!("TM verileri okunamadı: {e}"))?;
+    })
+    .await
+    .map_err(|e| format!("TM listeleme görevi başarısız oldu: {e}"))?
+}
 
-    let mut items = Vec::new();
-    for r in rows {
-        items.push(r.map_err(|e| format!("Satır hatası: {e}"))?);
+#[tauri::command]
+pub async fn tm_count(state: State<'_, DbPool>) -> Result<usize, String> {
+    let pool = state.inner().clone();
+    tokio::task::spawn_blocking(move || {
+        pool.with_reader(|conn| {
+            let count: i64 = conn
+                .query_row("SELECT COUNT(*) FROM tm_entries", [], |row| row.get(0))
+                .map_err(|e| format!("TM sayımı yapılamadı: {e}"))?;
+            Ok(count.max(0) as usize)
+        })
+    })
+    .await
+    .map_err(|e| format!("TM sayım görevi başarısız oldu: {e}"))?
+}
+
+#[tauri::command]
+pub async fn tm_delete(state: State<'_, DbPool>, id: i64) -> Result<bool, String> {
+    let pool = state.inner().clone();
+    tokio::task::spawn_blocking(move || {
+        pool.with_writer(|conn| {
+            let affected = conn
+                .execute("DELETE FROM tm_entries WHERE id = ?1", params![id])
+                .map_err(|e| format!("TM kaydı silinemedi: {e}"))?;
+            Ok(affected > 0)
+        })
+    })
+    .await
+    .map_err(|e| format!("TM silme görevi başarısız oldu: {e}"))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::Instant;
+
+    static TEST_DB_SEQ: AtomicU64 = AtomicU64::new(1);
+
+    fn temp_db_path(label: &str) -> PathBuf {
+        let seq = TEST_DB_SEQ.fetch_add(1, Ordering::Relaxed);
+        std::env::temp_dir().join(format!(
+            "hermes_tm_{label}_{}_{seq}.db",
+            std::process::id()
+        ))
     }
-    Ok(items)
-}
 
-#[tauri::command]
-pub fn tm_count(state: State<'_, TmState>) -> Result<usize, String> {
-    let conn = lock_conn(&state)?;
+    fn cleanup_db_files(path: &PathBuf) {
+        let _ = std::fs::remove_file(path);
+        let mut wal = path.as_os_str().to_os_string();
+        wal.push("-wal");
+        let _ = std::fs::remove_file(PathBuf::from(wal));
+        let mut shm = path.as_os_str().to_os_string();
+        shm.push("-shm");
+        let _ = std::fs::remove_file(PathBuf::from(shm));
+    }
 
-    let count: i64 = conn
-        .query_row("SELECT COUNT(*) FROM tm_entries", [], |row| row.get(0))
-        .map_err(|e| format!("TM sayımı yapılamadı: {e}"))?;
+    #[test]
+    fn migrates_legacy_schema_without_normalized_columns_or_fts5_and_backfills() {
+        let path = temp_db_path("legacy_migration");
+        cleanup_db_files(&path);
 
-    Ok(count.max(0) as usize)
-}
+        // 1. Create a v1.2 legacy database with NO source_normalized/target_normalized/FTS5
+        {
+            let legacy_conn = Connection::open(&path).expect("open legacy db");
+            legacy_conn
+                .execute_batch(
+                    "
+                    CREATE TABLE tm_entries (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        source_text TEXT NOT NULL,
+                        source_norm TEXT NOT NULL UNIQUE,
+                        target_text TEXT NOT NULL,
+                        project_name TEXT NOT NULL DEFAULT '',
+                        created_at INTEGER NOT NULL,
+                        updated_at INTEGER NOT NULL
+                    );
+                    INSERT INTO tm_entries (source_text, source_norm, target_text, project_name, created_at, updated_at)
+                    VALUES
+                        ('Welcome to Istanbul', 'welcome to istanbul', 'İSTANBUL şehrine hoş geldiniz', 'Eski Proje', 1000, 1000),
+                        ('IĞDIR merkez şubesi', 'igdir merkez subesi', 'Iğdır central branch', 'Eski Proje', 1001, 1001),
+                        ('Isparta rose garden', 'isparta rose garden', 'ISPARTA gül bahçesi', 'Eski Proje', 1002, 1002);
+                    ",
+                )
+                .expect("seed legacy schema");
+        }
 
-#[tauri::command]
-pub fn tm_delete(state: State<'_, TmState>, id: i64) -> Result<bool, String> {
-    let conn = lock_conn(&state)?;
+        // 2. Open through DbPool with migration (must be idempotent as well)
+        let pool = DbPool::open_with_init(&path, |conn| init_tm_schema_and_migrate(conn))
+            .expect("migrate legacy db");
 
-    let affected = conn
-        .execute("DELETE FROM tm_entries WHERE id = ?1", params![id])
-        .map_err(|e| format!("TM kaydı silinemedi: {e}"))?;
+        // Running migration a second time must succeed cleanly without duplicating or corrupting FTS5
+        pool.with_writer(|conn| init_tm_schema_and_migrate(conn))
+            .expect("second idempotent migration");
 
-    Ok(affected > 0)
+        // 3. Verify WAL mode, backfilled columns, and Turkish FTS5 concordance search
+        pool.with_reader(|conn| {
+            let mode: String = conn
+                .query_row("PRAGMA journal_mode", [], |r| r.get(0))
+                .expect("journal_mode");
+            assert_eq!(mode.to_lowercase(), "wal");
+
+            let hits_istanbul =
+                concordance_search_inner(conn, "istanbul", 10, Some("EN"), Some("TR"))?;
+            assert_eq!(hits_istanbul.len(), 1);
+            assert_eq!(hits_istanbul[0].target_text, "İSTANBUL şehrine hoş geldiniz");
+
+            let hits_isparta =
+                concordance_search_inner(conn, "ısparta", 10, Some("EN"), Some("TR"))?;
+            assert_eq!(hits_isparta.len(), 1);
+            assert_eq!(hits_isparta[0].target_text, "ISPARTA gül bahçesi");
+
+            let hits_igdir =
+                concordance_search_inner(conn, "ığdır", 10, Some("TR"), Some("EN"))?;
+            assert_eq!(hits_igdir.len(), 1);
+            assert_eq!(hits_igdir[0].source_text, "IĞDIR merkez şubesi");
+
+            Ok(())
+        })
+        .expect("verify migrated reads");
+
+        drop(pool);
+        cleanup_db_files(&path);
+    }
+
+    #[test]
+    fn hybrid_fuzzy_search_returns_scores_diffs_and_handles_two_char_fallback() {
+        let path = temp_db_path("hybrid_fuzzy");
+        cleanup_db_files(&path);
+
+        let pool = DbPool::open_with_init(&path, |conn| init_tm_schema_and_migrate(conn))
+            .expect("open pool");
+
+        pool.with_writer(|conn| {
+            upsert_entry_inner(
+                conn,
+                "Save the document before closing the window",
+                "Pencereyi kapatmadan önce belgeyi kaydedin",
+                "UI",
+                Some("EN"),
+                Some("TR"),
+            )?;
+            upsert_entry_inner(
+                conn,
+                "OK",
+                "Tamam",
+                "UI",
+                Some("EN"),
+                Some("TR"),
+            )?;
+            upsert_entry_inner(
+                conn,
+                "Ev",
+                "Home",
+                "Genel",
+                Some("TR"),
+                Some("EN"),
+            )?;
+            upsert_entry_inner(
+                conn,
+                "İSTANBUL havalimanı transferi",
+                "Istanbul airport transfer",
+                "Seyahat",
+                Some("TR"),
+                Some("EN"),
+            )?;
+            upsert_entry_inner(
+                conn,
+                "ISPARTA gül festivali",
+                "Isparta rose festival",
+                "Seyahat",
+                Some("TR"),
+                Some("EN"),
+            )?;
+            Ok(())
+        })
+        .expect("seed entries");
+
+        pool.with_reader(|conn| {
+            // Fuzzy match with 1 modified word + word-level diff verification
+            let fuzzy = fuzzy_search_inner(
+                conn,
+                "Save the file before closing the window",
+                50,
+                5,
+                Some("EN"),
+            )?;
+            assert!(!fuzzy.is_empty(), "expected fuzzy hit for modified sentence");
+            assert!(fuzzy[0].score >= 70 && fuzzy[0].score < 100);
+            assert!(fuzzy[0]
+                .diff
+                .iter()
+                .any(|d| d.op == TmDiffOp::Delete && d.text == "file"));
+            assert!(fuzzy[0]
+                .diff
+                .iter()
+                .any(|d| d.op == TmDiffOp::Insert && d.text == "document"));
+
+            // 2-character short query fallback (below trigram length)
+            let ok_hits = fuzzy_search_inner(conn, "ok", 50, 5, Some("EN"))?;
+            assert_eq!(ok_hits.len(), 1);
+            assert_eq!(ok_hits[0].score, 100);
+            assert_eq!(ok_hits[0].target_text, "Tamam");
+
+            let ev_hits = concordance_search_inner(conn, "ev", 10, Some("TR"), Some("EN"))?;
+            assert!(ev_hits.iter().any(|e| e.source_text == "Ev"));
+
+            // Turkish İ/ı exact match distinction
+            let ist_hits =
+                fuzzy_search_inner(conn, "istanbul havalimanı transferi", 50, 5, Some("TR"))?;
+            assert_eq!(ist_hits.len(), 1);
+            assert_eq!(ist_hits[0].score, 100);
+
+            let isp_hits =
+                fuzzy_search_inner(conn, "ısparta gül festivali", 50, 5, Some("TR"))?;
+            assert_eq!(isp_hits.len(), 1);
+            assert_eq!(isp_hits[0].score, 100);
+
+            Ok(())
+        })
+        .expect("verify fuzzy & short queries");
+
+        drop(pool);
+        cleanup_db_files(&path);
+    }
+
+    #[test]
+    fn handles_10k_entries_concurrent_wal_readers_and_writer_under_50ms() {
+        let path = temp_db_path("perf_10k_wal");
+        cleanup_db_files(&path);
+
+        let pool = DbPool::open_with_init(&path, |conn| init_tm_schema_and_migrate(conn))
+            .expect("open pool");
+
+        // Seed 10,000 diverse synthetic TM records in one transaction
+        let domains = [
+            "billing",
+            "contract",
+            "medical",
+            "security",
+            "analytics",
+            "localization",
+            "database",
+            "workflow",
+            "subtitles",
+            "publishing",
+        ];
+        let verbs = [
+            "verify",
+            "export",
+            "configure",
+            "synchronize",
+            "encrypt",
+            "archive",
+            "validate",
+            "publish",
+            "translate",
+            "review",
+        ];
+
+        let mut bulk: Vec<TmUpsertInput> = Vec::with_capacity(10_000);
+        for i in 0..10_000usize {
+            let d = domains[i % domains.len()];
+            let v = verbs[(i / 10) % verbs.len()];
+            bulk.push(TmUpsertInput {
+                source_text: format!(
+                    "Please {v} the {d} module record #{i} for client workspace alpha{}",
+                    i % 97
+                ),
+                target_text: format!(
+                    "Lütfen müşteri alanı alpha{} için #{i} numaralı {d} modülü kaydını işleyin",
+                    i % 97
+                ),
+                project_name: format!("Proje {}", i % 5),
+                source_lang: Some("EN".to_string()),
+                target_lang: Some("TR".to_string()),
+            });
+        }
+
+        // Add one specific needle record for precision + timing verification
+        bulk.push(TmUpsertInput {
+            source_text: "Quarterly financial compliance audit report for Istanbul headquarters"
+                .to_string(),
+            target_text: "İSTANBUL genel merkezi üç aylık mali uyumluluk denetim raporu"
+                .to_string(),
+            project_name: "Finans".to_string(),
+            source_lang: Some("EN".to_string()),
+            target_lang: Some("TR".to_string()),
+        });
+
+        let inserted = pool
+            .with_writer(|conn| bulk_upsert_inner(conn, &bulk, Some("EN"), Some("TR")))
+            .expect("bulk insert 10k entries");
+        assert!(inserted >= 10_000);
+
+        // Measure hybrid FTS5 + Rust fuzzy search latency on 10,000+ rows
+        let query = "Quarterly financial compliance audit summary for Istanbul headquarters";
+        let start = Instant::now();
+        let hits = pool
+            .with_reader(|conn| fuzzy_search_inner(conn, query, 50, 5, Some("EN")))
+            .expect("fuzzy search 10k");
+        let elapsed_ms = start.elapsed().as_millis();
+
+        assert!(!hits.is_empty(), "expected hybrid match in 10k TM");
+        assert!(
+            hits[0].source_text.contains("compliance audit report"),
+            "top match should be the audit report entry"
+        );
+        assert!(hits[0].score >= 80);
+        assert!(
+            elapsed_ms < 50,
+            "hybrid search on 10,000+ entries took {elapsed_ms}ms (expected < 50ms)"
+        );
+
+        // Concurrent WAL stress: 4 reader threads + 1 writer thread executing simultaneously
+        let mut handles = Vec::new();
+        for reader_id in 0..4usize {
+            let reader_pool = pool.clone();
+            handles.push(std::thread::spawn(move || {
+                for step in 0..25usize {
+                    let q = if step % 2 == 0 {
+                        "Quarterly financial compliance audit summary for Istanbul headquarters"
+                            .to_string()
+                    } else {
+                        format!(
+                            "Please verify the billing module record #{} for client workspace",
+                            (reader_id * 100 + step * 10) % 10_000
+                        )
+                    };
+                    let res = reader_pool
+                        .with_reader(|conn| fuzzy_search_inner(conn, &q, 50, 5, Some("EN")))
+                        .expect("concurrent reader must not hit SQLITE_BUSY");
+                    assert!(!res.is_empty());
+
+                    let conc = reader_pool
+                        .with_reader(|conn| {
+                            concordance_search_inner(
+                                conn,
+                                "istanbul",
+                                10,
+                                Some("EN"),
+                                Some("TR"),
+                            )
+                        })
+                        .expect("concurrent concordance must not hit SQLITE_BUSY");
+                    assert!(!conc.is_empty());
+                }
+            }));
+        }
+
+        let writer_pool = pool.clone();
+        handles.push(std::thread::spawn(move || {
+            for w in 0..30usize {
+                writer_pool
+                    .with_writer(|conn| {
+                        upsert_entry_inner(
+                            conn,
+                            &format!("Concurrent WAL write segment #{w} for Isparta branch"),
+                            &format!("ISPARTA şubesi için eşzamanlı WAL yazım segmenti #{w}"),
+                            "WAL-Test",
+                            Some("EN"),
+                            Some("TR"),
+                        )
+                        .map(|_| ())
+                    })
+                    .expect("concurrent writer must not hit SQLITE_BUSY");
+            }
+        }));
+
+        for h in handles {
+            h.join().expect("thread finished cleanly without panic");
+        }
+
+        drop(pool);
+        cleanup_db_files(&path);
+    }
 }

@@ -133,18 +133,19 @@ const GUIDE_SECTIONS: GuideSectionConfig[] = [
   {
     id: 'tm',
     title: 'Çeviri Belleği (TM) & Otomatik Yayılım',
-    subtitle: 'Fuzzy eşleşme, Concordance arama, Auto-Propagation ve TMX',
+    subtitle:
+      'SQLite WAL + FTS5 hibrit arama, Türkçe İ/ı uyumu, Concordance ve TMX',
     icon: Database,
     badge: '4. Bellek (TM)',
     items: [
       {
-        title: 'Fuzzy Eşleşmeler ve Hızlı Uygulama',
-        body: 'Aktif segment için yerel SQLite TM içindeki %60 ve üzeri benzer çeviriler sağdaki TM panelinde sıralanır. İlk 3 eşleşmeyi klavyeden elinizi kaldırmadan Ctrl+1, Ctrl+2 veya Ctrl+3 ile doğrudan uygulayabilirsiniz.',
+        title: 'Hızlı FTS5 Hibrit Fuzzy Eşleşmeler ve Kelime Farkı (Diff)',
+        body: 'SQLite WAL (1 Yazıcı / 4 Okuyucu) + FTS5 Trigram hibrit motoru, on binlerce TM kaydı içinde aktif segmentin %50 ve üzeri benzer eşleşmelerini milisaniyeler içinde kelime farklarıyla listeler. İlk 3 eşleşmeyi Ctrl+1, Ctrl+2 veya Ctrl+3 ile anında uygulayabilirsiniz.',
         keys: ['Ctrl', '1 / 2 / 3'],
       },
       {
-        title: 'Concordance (Bağlam İçi) Arama',
-        body: 'Kaynak veya hedef metinde herhangi bir kelime ya da ifadeyi seçip F3 tuşuna bastığınızda TM paneli açılır ve seçili ifadenin geçmiş projelerdeki tüm kullanımları listelenir.',
+        title: 'Türkçe İ/i/I/ı Duyarlı Concordance (Bağlam İçi) Arama',
+        body: 'Kaynak veya hedef metinde herhangi bir ifadeyi seçip F3 tuşuna bastığınızda FTS5 motoru Türkçe İ/i/I/ı normalizasyonuyla ("istanbul" ↔ "İSTANBUL", "ısparta" ↔ "ISPARTA") geçmiş projelerdeki tüm kullanımları anında getirir ve vurgular.',
         keys: ['Seç', 'F3'],
       },
       {
@@ -181,27 +182,27 @@ const GUIDE_SECTIONS: GuideSectionConfig[] = [
   },
   {
     id: 'ai',
-    title: 'Gemini AI Entegrasyonu',
-    subtitle: 'Bağlamlı tekil/toplu ön çeviri, semantik QA ve yerel anahtar güvenliği',
+    title: 'Yapay Zekâ & Yerel LLM (NDA Modu)',
+    subtitle: 'OS anahtar kasası, Gemini bulut, Ollama / LM Studio ve NDA kilidi',
     icon: Sparkles,
     badge: '6. Yapay Zekâ',
     items: [
       {
-        title: 'Tekil Bağlamlı Ön Çeviri',
-        body: 'Satırdaki AI Çevir düğmesi veya Alt+T kısayolu; önceki/sonraki komşu segmentleri, aktif terimceyi ve varsa çevirmen notunu dikkate alarak çeviri üretir ve segmenti inceleme için AI Taslak olarak işaretler.',
+        title: 'Tekil & Toplu Bağlamlı Ön Çeviri',
+        body: 'Satırdaki AI Çevir düğmesi (Alt+T) veya üst araç çubuğundaki Boşları Ön Çevir düğmesi; komşu segmentleri, terimceyi, TM eşleşmesini ve çevirmen notunu dikkate alarak seçili sağlayıcıyla (Gemini veya Yerel LLM) taslak çeviri üretir.',
         keys: ['Alt', 'T'],
       },
       {
-        title: 'Toplu Boş Segment Ön Çevirisi',
-        body: 'Editör üst çubuğundaki Boşları Ön Çevir düğmesi kilitli olmayan tüm boş segmentleri sırayla çevirir. İşlem sürerken ilerleme çubuğundan anında İptal edebilir, o ana kadar çevrilenleri koruyabilirsiniz.',
+        title: 'Yerel LLM (Ollama / LM Studio) ile %100 Çevrimdışı AI',
+        body: 'Ayarlar → AI & API sekmesinden Yerel LLM seçip Ollama (http://localhost:11434/v1) veya LM Studio (http://localhost:1234/v1) sunucunuza bağlanabilir, kurulu modelleri (qwen3:14b, gemma3:12b vb.) tek tıkla listeleyebilirsiniz.',
       },
       {
-        title: 'Semantik AI QA Denetimi',
-        body: 'Üst çubuktaki Gemini AI anahtarı açıkken Denetle çalıştırıldığında kural tabanlı kontrollere ek olarak anlam kayması, üslup/register tutarsızlığı ve çeviri kokusu da semantik olarak incelenir.',
+        title: 'Proje Bazlı NDA / Yalnızca Yerel Mod Kilidi',
+        body: 'Gizli (NDA) projeler için sekme çubuğundan NDA Modu açıldığında Rust ağ katmanı tüm bulut AI isteklerini ağa çıkmadan reddeder ve yalnızca yerel loopback adreslerine (localhost, 127.0.0.1, ::1) izin verir.',
       },
       {
-        title: 'Yerel API Anahtarı Güvenliği',
-        body: 'Gemini API anahtarınız yalnızca cihazınızdaki yerel localStorage alanında tutulur; herhangi bir ara sunucuya gönderilmeden doğrudan Google Gemini API uç noktasına iletilir.',
+        title: 'OS Anahtar Kasası (Keychain) Güvenliği',
+        body: 'API anahtarlarınız işletim sistemi kasasında (Windows Credential Manager / macOS Keychain / Linux Secret Service) saklanır; tüm LLM çağrıları Rust arka ucundan yürütülür ve gerçek anahtar önyüz JavaScript belleğine asla dönmez.',
       },
     ],
   },
@@ -336,7 +337,7 @@ const CATEGORY_PILLS: Array<{ id: GuideCategoryId; label: string }> = [
   { id: 'autosuggest', label: 'AutoSuggest & Terimce' },
   { id: 'tm', label: 'TM & Yayılım' },
   { id: 'qa', label: 'MQM & QA' },
-  { id: 'ai', label: 'Gemini AI' },
+  { id: 'ai', label: 'AI & Yerel LLM' },
   { id: 'formats', label: 'Formatlar' },
   { id: 'shortcuts', label: 'Klavye Kısayolları' },
 ];

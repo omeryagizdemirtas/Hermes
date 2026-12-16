@@ -1,7 +1,8 @@
+import { invokeLlmSemanticQa } from '../services/llmService';
 import {
   CATEGORY_LABELS,
   LANGUAGE_OPTIONS,
-  type GeminiSettings,
+  type AiSettings,
   type GlossaryTerm,
   type IssueCategory,
   type LanguageCode,
@@ -9,20 +10,6 @@ import {
   type Segment,
   type Severity,
 } from '../types/qa';
-import { requestGeminiJson } from './geminiClient';
-
-interface GeminiRawIssue {
-  segmentIndex: number;
-  category: 'mistranslation' | 'register_inconsistency' | 'unnatural_phrasing';
-  severity: Severity;
-  title: string;
-  description: string;
-  suggestedFix?: string;
-}
-
-interface GeminiQaPayload {
-  issues: GeminiRawIssue[];
-}
 
 const VALID_AI_CATEGORIES = new Set<IssueCategory>([
   'mistranslation',
@@ -43,45 +30,6 @@ export const AVAILABLE_GEMINI_MODELS = [
   { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro (Derin Analiz)' },
   { id: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash' },
 ];
-
-const QA_RESPONSE_SCHEMA = {
-  type: 'OBJECT',
-  properties: {
-    issues: {
-      type: 'ARRAY',
-      items: {
-        type: 'OBJECT',
-        properties: {
-          segmentIndex: { type: 'INTEGER' },
-          category: {
-            type: 'STRING',
-            enum: [
-              'mistranslation',
-              'register_inconsistency',
-              'unnatural_phrasing',
-            ],
-          },
-          severity: {
-            type: 'STRING',
-            enum: ['critical', 'warning', 'suggestion'],
-          },
-          title: { type: 'STRING' },
-          description: { type: 'STRING' },
-          suggestedFix: { type: 'STRING' },
-        },
-        required: [
-          'segmentIndex',
-          'category',
-          'severity',
-          'title',
-          'description',
-          'suggestedFix',
-        ],
-      },
-    },
-  },
-  required: ['issues'],
-};
 
 export function buildQaPrompt(
   batch: Segment[],
@@ -130,14 +78,16 @@ ${segmentsJson}`;
 export async function runGeminiQa(
   segments: Segment[],
   glossaryTerms: GlossaryTerm[],
-  settings: GeminiSettings,
+  settings: AiSettings,
   sourceLang: LanguageCode = 'EN',
   targetLang: LanguageCode = 'TR',
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  localOnlyPolicy = false
 ): Promise<QaIssue[]> {
-  const apiKey = settings.apiKey.trim();
-  if (!apiKey) {
-    return [];
+  if (localOnlyPolicy && settings.provider === 'gemini') {
+    throw new Error(
+      'Bu proje NDA / Yalnızca Yerel Modda kilitli; bulut AI kullanılamaz.'
+    );
   }
 
   const analyzableSegments = segments.filter(
@@ -176,10 +126,19 @@ export async function runGeminiQa(
     chunks.push(analyzableSegments.slice(i, i + QA_BATCH_CHUNK_SIZE));
   }
 
+  const activeModel =
+    settings.provider === 'local'
+      ? settings.localModel.trim()
+      : settings.geminiModel || 'gemini-2.5-flash';
+
   const collectedIssues: QaIssue[] = [];
   let issueSeq = 1;
 
   for (let chunkIdx = 0; chunkIdx < chunks.length; chunkIdx++) {
+    if (signal?.aborted) {
+      throw new DOMException('İşlem iptal edildi.', 'AbortError');
+    }
+
     const prompt = buildQaPrompt(
       chunks[chunkIdx],
       glossaryBlock,
@@ -189,23 +148,13 @@ export async function runGeminiQa(
       tgtLangLabel
     );
 
-    const requestBody = {
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      generationConfig: {
-        temperature: 0.15,
-        responseMimeType: 'application/json',
-        responseSchema: QA_RESPONSE_SCHEMA,
-      },
-    };
-
-    const parsed = await requestGeminiJson<GeminiQaPayload>({
-      apiKey,
-      model: settings.model || 'gemini-2.5-flash',
-      requestBody,
-      timeoutMs: 45_000,
-      maxRetries: 2,
-      signal,
-      contextLabel: 'Gemini Semantik QA',
+    const parsed = await invokeLlmSemanticQa({
+      provider: settings.provider,
+      model: activeModel,
+      localBaseUrl:
+        settings.provider === 'local' ? settings.localBaseUrl : undefined,
+      prompt,
+      localOnly: Boolean(localOnlyPolicy),
     });
 
     const rawIssues = Array.isArray(parsed?.issues) ? parsed.issues : [];
@@ -214,8 +163,9 @@ export async function runGeminiQa(
       const seg = segmentByIndex.get(Number(item.segmentIndex));
       if (!seg) continue;
 
-      const category: IssueCategory = VALID_AI_CATEGORIES.has(item.category)
-        ? item.category
+      const rawCategory = item.category as IssueCategory;
+      const category: IssueCategory = VALID_AI_CATEGORIES.has(rawCategory)
+        ? rawCategory
         : 'unnatural_phrasing';
 
       const defaultSeverity: Severity =
@@ -225,8 +175,9 @@ export async function runGeminiQa(
             ? 'warning'
             : 'suggestion';
 
-      const severity: Severity = VALID_SEVERITIES.has(item.severity)
-        ? item.severity
+      const rawSeverity = item.severity as Severity;
+      const severity: Severity = VALID_SEVERITIES.has(rawSeverity)
+        ? rawSeverity
         : defaultSeverity;
 
       collectedIssues.push({
@@ -253,3 +204,5 @@ export async function runGeminiQa(
 
   return collectedIssues;
 }
+
+export const runSemanticAiQa = runGeminiQa;

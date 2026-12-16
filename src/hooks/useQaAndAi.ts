@@ -1,0 +1,676 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { runDeterministicQa } from '../engine/deterministicQa';
+import { preTranslateSegmentWithContext } from '../engine/geminiPreTranslate';
+import { runGeminiQa } from '../engine/geminiQa';
+import type {
+  AiSettings,
+  ApiKeyStatus,
+  GlossaryTerm,
+  LanguageCode,
+  Project,
+  QaEditorSettings,
+  QaIssue,
+  Segment,
+  SettingsTab,
+} from '../types/qa';
+import { applySegmentsToProject } from './useProjects';
+import { useEventCallback } from './useEventCallback';
+import type { NotifyFn } from './useAppSettings';
+
+export interface ToastState {
+  message: string;
+  variant: 'success' | 'error' | 'info';
+  action?: {
+    label: string;
+    onClick: () => void;
+  };
+}
+
+export interface ProjectQaState {
+  issues: QaIssue[];
+  hasRunQa: boolean;
+  aiError: string | null;
+}
+
+export const EMPTY_QA_STATE: ProjectQaState = {
+  issues: [],
+  hasRunQa: false,
+  aiError: null,
+};
+
+/**
+ * Shared toast notification state used across QA, AI, Project, and Export hooks.
+ */
+export function useToast() {
+  const [toastState, setToastState] = useState<ToastState | null>(null);
+
+  const showToast: NotifyFn = useCallback(
+    (
+      msg: string,
+      variant: 'success' | 'error' | 'info' = 'success',
+      action?: { label: string; onClick: () => void }
+    ) => {
+      setToastState({ message: msg, variant, action });
+    },
+    []
+  );
+
+  const dismissToast = useCallback(() => {
+    setToastState(null);
+  }, []);
+
+  useEffect(() => {
+    if (!toastState) return;
+    const duration = toastState.action
+      ? 6000
+      : toastState.variant === 'error'
+        ? 4500
+        : 2800;
+    const timer = setTimeout(() => setToastState(null), duration);
+    return () => clearTimeout(timer);
+  }, [toastState]);
+
+  return { toastState, showToast, dismissToast };
+}
+
+export interface UseQaAndAiOptions {
+  activeProject: Project;
+  segments: Segment[];
+  glossaryTerms: GlossaryTerm[];
+  sourceLang: LanguageCode;
+  targetLang: LanguageCode;
+  activeLocalOnly: boolean;
+  aiSettings: AiSettings;
+  geminiKeyStatus: ApiKeyStatus;
+  qaEditorSettings: QaEditorSettings;
+  onSaveAiSettings: (next: AiSettings) => void;
+  updateActiveProject: (updater: (proj: Project) => Project) => void;
+  applyAiTranslatedTarget: (
+    segmentId: string,
+    translatedText: string,
+    baseSegments: Segment[]
+  ) => Segment[];
+  handleFocusSegment: (segmentId: string) => void;
+  openSettingsAtTab: (tab: SettingsTab) => void;
+  onOpenQaPanel: () => void;
+  showToast: NotifyFn;
+}
+
+/**
+ * Manages deterministic QA, semantic AI QA (Gemini / Local LLM with NDA guard),
+ * context-aware single & batch AI pre-translation, one-click QA fix application,
+ * and per-project QA report state.
+ */
+export function useQaAndAi({
+  activeProject,
+  segments,
+  glossaryTerms,
+  sourceLang,
+  targetLang,
+  activeLocalOnly,
+  aiSettings,
+  geminiKeyStatus,
+  qaEditorSettings,
+  onSaveAiSettings,
+  updateActiveProject,
+  applyAiTranslatedTarget,
+  handleFocusSegment,
+  openSettingsAtTab,
+  onOpenQaPanel,
+  showToast,
+}: UseQaAndAiOptions) {
+  const [qaByProject, setQaByProject] = useState<
+    Record<string, ProjectQaState>
+  >({});
+  const [isAiLoading, setIsAiLoading] = useState(false);
+
+  // Context-Aware AI Pre-Translate state
+  const [translatingSegmentId, setTranslatingSegmentId] = useState<
+    string | null
+  >(null);
+  const [batchProgress, setBatchProgress] = useState<{
+    current: number;
+    total: number;
+  } | null>(null);
+  const batchAbortRef = useRef<AbortController | null>(null);
+
+  const activeQa = qaByProject[activeProject.id] ?? EMPTY_QA_STATE;
+  const openQaCount = useMemo(
+    () => activeQa.issues.filter((i) => !i.applied).length,
+    [activeQa.issues]
+  );
+
+  const isActiveProviderReady =
+    aiSettings.provider === 'local'
+      ? aiSettings.localModel.trim().length > 0
+      : geminiKeyStatus.hasKey;
+  const isCloudBlockedByNda =
+    activeLocalOnly && aiSettings.provider === 'gemini';
+
+  const updateActiveQa = useCallback(
+    (updater: (state: ProjectQaState) => ProjectQaState) => {
+      setQaByProject((prev) => ({
+        ...prev,
+        [activeProject.id]: updater(prev[activeProject.id] ?? EMPTY_QA_STATE),
+      }));
+    },
+    [activeProject.id]
+  );
+
+  const setProjectQa = useCallback(
+    (projectId: string, qaState: ProjectQaState) => {
+      setQaByProject((prev) => ({
+        ...prev,
+        [projectId]: qaState,
+      }));
+    },
+    []
+  );
+
+  const clearProjectQa = useCallback((projectId: string) => {
+    setQaByProject((prev) => {
+      const next = { ...prev };
+      delete next[projectId];
+      return next;
+    });
+  }, []);
+
+  const resetActiveQa = useCallback(() => {
+    updateActiveQa(() => EMPTY_QA_STATE);
+  }, [updateActiveQa]);
+
+  // Refresh/clean stale QA findings when segment boundaries/indices change via Split or Merge
+  const syncQaAfterStructuralChange = useCallback(
+    (nextSegments: Segment[], affectedSegmentIds: Set<string>) => {
+      updateActiveQa((prevQa) => {
+        if (!prevQa.hasRunQa) return prevQa;
+        const freshDet = runDeterministicQa(
+          nextSegments,
+          glossaryTerms,
+          qaEditorSettings,
+          sourceLang,
+          targetLang
+        );
+        const indexById = new Map<string, number>();
+        for (const s of nextSegments) {
+          indexById.set(s.id, s.index);
+        }
+        const survivingAiIssues = prevQa.issues
+          .filter(
+            (issue) =>
+              issue.engine === 'ai' &&
+              !affectedSegmentIds.has(issue.segmentId) &&
+              indexById.has(issue.segmentId)
+          )
+          .map((issue) => ({
+            ...issue,
+            segmentIndex: indexById.get(issue.segmentId)!,
+          }));
+
+        return {
+          ...prevQa,
+          issues: [...freshDet, ...survivingAiIssues],
+        };
+      });
+    },
+    [updateActiveQa, glossaryTerms, qaEditorSettings, sourceLang, targetLang]
+  );
+
+  const handleGeminiButtonClick = useCallback(() => {
+    if (isCloudBlockedByNda) {
+      openSettingsAtTab('ai-api');
+      showToast(
+        'Bu proje NDA / Yalnızca Yerel Modda kilitli; bulut AI kullanılamaz. Yerel LLM sağlayıcısına geçebilirsiniz.',
+        'error'
+      );
+      return;
+    }
+    if (!isActiveProviderReady) {
+      openSettingsAtTab('ai-api');
+      return;
+    }
+    const nextEnabled = !aiSettings.enabled;
+    onSaveAiSettings({ ...aiSettings, enabled: nextEnabled });
+    const providerLabel =
+      aiSettings.provider === 'local' ? 'Yerel LLM' : 'Gemini AI';
+    showToast(
+      nextEnabled
+        ? `${providerLabel} denetimi açıldı.`
+        : `${providerLabel} denetimi kapatıldı.`
+    );
+  }, [
+    isCloudBlockedByNda,
+    isActiveProviderReady,
+    aiSettings,
+    openSettingsAtTab,
+    onSaveAiSettings,
+    showToast,
+  ]);
+
+  const handleRunQa = useCallback(async () => {
+    if (segments.length === 0) return;
+
+    onOpenQaPanel();
+    const projectIdAtStart = activeProject.id;
+    const localOnlyAtStart = activeLocalOnly;
+    const deterministicIssues = runDeterministicQa(
+      segments,
+      glossaryTerms,
+      qaEditorSettings,
+      sourceLang,
+      targetLang
+    );
+
+    setQaByProject((prev) => ({
+      ...prev,
+      [projectIdAtStart]: {
+        issues: deterministicIssues,
+        hasRunQa: true,
+        aiError: null,
+      },
+    }));
+
+    if (aiSettings.enabled && isCloudBlockedByNda) {
+      showToast(
+        'NDA Modu aktif: yalnızca kural tabanlı QA çalıştırıldı (bulut AI atlandı).',
+        'info'
+      );
+      return;
+    }
+
+    if (isActiveProviderReady && aiSettings.enabled) {
+      setIsAiLoading(true);
+      try {
+        const aiIssues = await runGeminiQa(
+          segments,
+          glossaryTerms,
+          aiSettings,
+          sourceLang,
+          targetLang,
+          undefined,
+          localOnlyAtStart
+        );
+        setQaByProject((prev) => ({
+          ...prev,
+          [projectIdAtStart]: {
+            issues: [...deterministicIssues, ...aiIssues],
+            hasRunQa: true,
+            aiError: null,
+          },
+        }));
+      } catch (err) {
+        const message =
+          err instanceof Error
+            ? err.message
+            : 'Yapay zekâ denetimi sırasında beklenmeyen bir hata oluştu.';
+        setQaByProject((prev) => ({
+          ...prev,
+          [projectIdAtStart]: {
+            issues: deterministicIssues,
+            hasRunQa: true,
+            aiError: message,
+          },
+        }));
+      } finally {
+        setIsAiLoading(false);
+      }
+    }
+  }, [
+    activeProject.id,
+    activeLocalOnly,
+    segments,
+    glossaryTerms,
+    qaEditorSettings,
+    aiSettings,
+    isActiveProviderReady,
+    isCloudBlockedByNda,
+    sourceLang,
+    targetLang,
+    onOpenQaPanel,
+    showToast,
+  ]);
+
+  const handlePreTranslateSegment = useCallback(
+    async (segmentId: string) => {
+      if (isCloudBlockedByNda) {
+        showToast(
+          'Bu proje NDA / Yalnızca Yerel Modda kilitli; bulut AI kullanılamaz. Ayarlar → AI & API sekmesinden Yerel LLM seçebilirsiniz.',
+          'error'
+        );
+        return;
+      }
+      if (!isActiveProviderReady) {
+        showToast(
+          aiSettings.provider === 'local'
+            ? 'Yerel LLM için Ayarlar → AI & API sekmesinden bir model adı belirtin.'
+            : 'AI Ön Çeviri için Ayarlar → AI & API sekmesinden Gemini API anahtarını OS kasasına kaydedin.',
+          'error'
+        );
+        return;
+      }
+
+      const idx = segments.findIndex((s) => s.id === segmentId);
+      if (idx === -1) return;
+      if (segments[idx].locked) {
+        showToast(
+          `Segment #${segments[idx].index} kilitli — AI Ön Çeviri uygulanmadı.`,
+          'info'
+        );
+        return;
+      }
+
+      setTranslatingSegmentId(segmentId);
+      try {
+        const translated = await preTranslateSegmentWithContext({
+          segments,
+          segmentIndexInList: idx,
+          glossaryTerms,
+          settings: aiSettings,
+          sourceLang,
+          targetLang,
+          localOnlyPolicy: activeLocalOnly,
+        });
+        if (translated) {
+          applyAiTranslatedTarget(segmentId, translated, segments);
+          showToast(
+            `Segment #${segments[idx].index} AI ile ön çevrildi (inceleme bekliyor).`
+          );
+        }
+      } catch (err) {
+        showToast(
+          err instanceof Error
+            ? err.message
+            : 'AI ön çeviri sırasında hata oluştu.',
+          'error'
+        );
+      } finally {
+        setTranslatingSegmentId(null);
+      }
+    },
+    [
+      isCloudBlockedByNda,
+      isActiveProviderReady,
+      aiSettings,
+      activeLocalOnly,
+      segments,
+      glossaryTerms,
+      sourceLang,
+      targetLang,
+      applyAiTranslatedTarget,
+      showToast,
+    ]
+  );
+
+  // Stable per-row wrapper (avoids re-creating an inline arrow on every App render)
+  const handlePreTranslateSegmentStable = useEventCallback(
+    (segmentId: string) => {
+      void handlePreTranslateSegment(segmentId);
+    }
+  );
+
+  const handleCancelBatchPreTranslate = useCallback(() => {
+    batchAbortRef.current?.abort();
+  }, []);
+
+  const handlePreTranslateEmptySegments = useCallback(async () => {
+    if (isCloudBlockedByNda) {
+      showToast(
+        'Bu proje NDA / Yalnızca Yerel Modda kilitli; bulut AI kullanılamaz. Ayarlar → AI & API sekmesinden Yerel LLM seçebilirsiniz.',
+        'error'
+      );
+      return;
+    }
+    if (!isActiveProviderReady) {
+      showToast(
+        aiSettings.provider === 'local'
+          ? 'Toplu Yerel LLM ön çeviri için Ayarlar → AI & API sekmesinden bir model adı belirtin.'
+          : 'Toplu AI Ön Çeviri için Ayarlar → AI & API sekmesinden Gemini API anahtarını OS kasasına kaydedin.',
+        'error'
+      );
+      return;
+    }
+
+    const emptyIndices = segments
+      .map((s, idx) =>
+        !s.locked &&
+        s.source.trim().length > 0 &&
+        s.target.trim().length === 0
+          ? idx
+          : -1
+      )
+      .filter((idx) => idx !== -1);
+
+    if (emptyIndices.length === 0) {
+      showToast('Ön çevrilecek boş segment bulunamadı.', 'info');
+      return;
+    }
+
+    const controller = new AbortController();
+    batchAbortRef.current = controller;
+    setBatchProgress({ current: 0, total: emptyIndices.length });
+
+    let workingSegments = [...segments];
+    let completed = 0;
+    let skipped = 0;
+    const localOnlyAtStart = activeLocalOnly;
+
+    try {
+      for (let i = 0; i < emptyIndices.length; i++) {
+        if (controller.signal.aborted) break;
+        const segIdx = emptyIndices[i];
+        const seg = workingSegments[segIdx];
+        setBatchProgress({ current: i + 1, total: emptyIndices.length });
+        setTranslatingSegmentId(seg.id);
+
+        try {
+          const translated = await preTranslateSegmentWithContext({
+            segments: workingSegments,
+            segmentIndexInList: segIdx,
+            glossaryTerms,
+            settings: aiSettings,
+            sourceLang,
+            targetLang,
+            localOnlyPolicy: localOnlyAtStart,
+            signal: controller.signal,
+          });
+
+          if (translated) {
+            workingSegments = applyAiTranslatedTarget(
+              seg.id,
+              translated,
+              workingSegments
+            );
+            completed++;
+          } else {
+            skipped++;
+          }
+        } catch (segErr) {
+          if (segErr instanceof DOMException && segErr.name === 'AbortError') {
+            throw segErr;
+          }
+          const msg = segErr instanceof Error ? segErr.message : '';
+          // Recover from single-segment malformed JSON / empty content errors without aborting the entire batch
+          const isRecoverableParseError =
+            msg.includes('JSON') ||
+            msg.includes('boş içerik') ||
+            msg.includes('çeviri metni üretmedi') ||
+            msg.includes('güvenlik');
+          if (isRecoverableParseError) {
+            skipped++;
+          } else {
+            throw segErr;
+          }
+        }
+
+        // Gentle throttle between sequential calls to avoid rate-limit spikes
+        if (i < emptyIndices.length - 1 && !controller.signal.aborted) {
+          await new Promise((r) => setTimeout(r, 250));
+        }
+      }
+
+      if (controller.signal.aborted) {
+        showToast(
+          `Toplu ön çeviri iptal edildi (${completed} segment çevrildi).`,
+          'info'
+        );
+      } else if (skipped > 0) {
+        showToast(
+          `${completed} segment AI ile ön çevrildi, ${skipped} segment yanıt hatası nedeniyle atlandı.`,
+          completed > 0 ? 'info' : 'error'
+        );
+      } else {
+        showToast(
+          `${completed} boş segment bağlamlı AI ile ön çevrildi (Taslak/AI).`
+        );
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        showToast(
+          `Toplu ön çeviri iptal edildi (${completed} segment çevrildi).`,
+          'info'
+        );
+      } else {
+        const baseMsg =
+          err instanceof Error
+            ? err.message
+            : 'Toplu ön çeviri sırasında hata oluştu.';
+        const suffix =
+          completed > 0 ? ` (Tamamlanan ${completed} segment korundu.)` : '';
+        showToast(`${baseMsg}${suffix}`, 'error');
+      }
+    } finally {
+      setTranslatingSegmentId(null);
+      setBatchProgress(null);
+      batchAbortRef.current = null;
+    }
+  }, [
+    isCloudBlockedByNda,
+    isActiveProviderReady,
+    aiSettings,
+    activeLocalOnly,
+    segments,
+    glossaryTerms,
+    sourceLang,
+    targetLang,
+    applyAiTranslatedTarget,
+    showToast,
+  ]);
+
+  const handleSelectIssue = useCallback(
+    (issue: QaIssue) => {
+      handleFocusSegment(issue.segmentId);
+    },
+    [handleFocusSegment]
+  );
+
+  const handleApplyFix = useCallback(
+    (issue: QaIssue, customFix?: string) => {
+      const fixText = customFix ?? issue.suggestedFix;
+      if (!fixText) return;
+      const targetSeg = segments.find((s) => s.id === issue.segmentId);
+      if (targetSeg?.locked) {
+        showToast(
+          `Segment #${targetSeg.index} kilitli — düzeltme uygulanmadı. Önce kilidi açın.`,
+          'info'
+        );
+        return;
+      }
+
+      const updatedSegments = segments.map((seg) =>
+        seg.id === issue.segmentId ? { ...seg, target: fixText } : seg
+      );
+
+      updateActiveProject((p) => applySegmentsToProject(p, updatedSegments));
+      handleFocusSegment(issue.segmentId);
+
+      const refreshedDet = runDeterministicQa(
+        updatedSegments,
+        glossaryTerms,
+        qaEditorSettings,
+        sourceLang,
+        targetLang
+      );
+
+      updateActiveQa((state) => ({
+        ...state,
+        issues: state.issues.map((item) => {
+          if (item.id === issue.id) {
+            return { ...item, applied: true };
+          }
+
+          if (!item.applied && item.engine === 'deterministic') {
+            if (
+              item.category === 'source_to_target_inconsistency' ||
+              item.category === 'target_to_source_inconsistency'
+            ) {
+              const stillExists = refreshedDet.find(
+                (r) =>
+                  r.segmentId === item.segmentId && r.category === item.category
+              );
+              if (!stillExists) {
+                return { ...item, applied: true };
+              }
+              return {
+                ...item,
+                title: stillExists.title,
+                description: stillExists.description,
+                suggestedFix: stillExists.suggestedFix,
+                conflictingSegments: stillExists.conflictingSegments,
+              };
+            }
+
+            if (item.segmentId === issue.segmentId) {
+              const matchingRefreshed = refreshedDet.find(
+                (r) =>
+                  r.segmentId === item.segmentId &&
+                  r.category === item.category &&
+                  r.title === item.title
+              );
+              if (matchingRefreshed) {
+                return {
+                  ...item,
+                  description: matchingRefreshed.description,
+                  suggestedFix: matchingRefreshed.suggestedFix,
+                };
+              }
+            }
+          }
+          return item;
+        }),
+      }));
+    },
+    [
+      segments,
+      glossaryTerms,
+      qaEditorSettings,
+      sourceLang,
+      targetLang,
+      updateActiveProject,
+      handleFocusSegment,
+      updateActiveQa,
+      showToast,
+    ]
+  );
+
+  return {
+    activeQa,
+    openQaCount,
+    isAiLoading,
+    translatingSegmentId,
+    batchProgress,
+    isActiveProviderReady,
+    isCloudBlockedByNda,
+    updateActiveQa,
+    setProjectQa,
+    clearProjectQa,
+    resetActiveQa,
+    syncQaAfterStructuralChange,
+    handleGeminiButtonClick,
+    handleRunQa,
+    handlePreTranslateSegmentStable,
+    handlePreTranslateEmptySegments,
+    handleCancelBatchPreTranslate,
+    handleSelectIssue,
+    handleApplyFix,
+  };
+}
