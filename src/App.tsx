@@ -12,6 +12,7 @@ import { Sidebar, type NavSection } from './components/Sidebar';
 import { SideBySideEditor } from './components/SideBySideEditor';
 import { TmManagerView } from './components/TmManagerView';
 import { TxtImportModal } from './components/TxtImportModal';
+import { XlsxImportModal } from './components/XlsxImportModal';
 import { EditorContextPanel } from './components/editor/EditorContextPanel';
 import type { RightPanelTab } from './components/editor/types';
 import { useAppSettings } from './hooks/useAppSettings';
@@ -192,6 +193,7 @@ export default function App() {
     isEditorActive: activeSection === 'editor',
     isModalBlocking:
       Boolean(fileImport.pendingTxtImport) ||
+      Boolean(fileImport.pendingXlsxImport) ||
       Boolean(exportFlow.pendingEmptyExport),
     segmentCount: proj.segments.length,
     activeSegment: proj.activeSegment,
@@ -245,7 +247,7 @@ export default function App() {
       <input
         ref={fileImport.fileImportInputRef}
         type="file"
-        accept=".docx,.txt,.srt,.json,.xliff,.xlf"
+        accept=".docx,.xlsx,.txt,.md,.markdown,.srt,.json,.yaml,.yml,.po,.pot,.xliff,.xlf,.sdlxliff,.mqxliff"
         onChange={fileImport.handleFileInputChange}
         className="hidden"
         aria-label="Çeviri dosyası içe aktar"
@@ -327,6 +329,8 @@ export default function App() {
                     shortcutBindings={settings.shortcutBindings}
                     showInvisibles={settings.showInvisibles}
                     onToggleShowInvisibles={settings.handleToggleShowInvisibles}
+                    compactTags={settings.compactTags}
+                    onToggleCompactTags={settings.handleToggleCompactTags}
                     defaultMaxChars={proj.activeProject.defaultMaxChars}
                     onSetProjectDefaultMaxChars={
                       proj.handleSetProjectDefaultMaxChars
@@ -616,6 +620,14 @@ export default function App() {
           initialMode={fileImport.txtImportMode}
           onConfirm={fileImport.handleConfirmTxtImport}
           onCancel={fileImport.cancelTxtImport}
+        />
+      )}
+
+      {fileImport.pendingXlsxImport && (
+        <XlsxImportModal
+          preview={fileImport.pendingXlsxImport.preview}
+          onConfirm={fileImport.handleConfirmXlsxImport}
+          onCancel={fileImport.cancelXlsxImport}
         />
       )}
 

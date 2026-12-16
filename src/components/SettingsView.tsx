@@ -33,6 +33,7 @@ import { isTauriRuntime } from '../services/tmService';
 import { HermesLogo } from './HermesLogo';
 import { QaChecklistEditor } from './QaChecklistEditor';
 import { ShortcutSettingsPanel } from './ShortcutSettingsPanel';
+import { SrxSettingsCard } from './SrxSettingsCard';
 import {
   AI_TONE_PROFILES,
   DEFAULT_LOCAL_LLM_BASE_URL,
@@ -923,6 +924,9 @@ export function SettingsView({
                     </button>
                   </div>
                 </div>
+
+                {/* v1.6.0 Faz 4B — SRX 2.0 Segmentation Engine */}
+                <SrxSettingsCard onNotify={onNotify} />
               </>
             ) : activeTab === 'shortcuts' ? (
               <ShortcutSettingsPanel

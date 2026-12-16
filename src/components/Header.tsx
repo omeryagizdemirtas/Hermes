@@ -55,10 +55,16 @@ interface HeaderProps {
 
 const FORMAT_EXT_LABEL: Record<ImportedFileFormat, string> = {
   docx: '.docx',
+  xlsx: '.xlsx',
   txt: '.txt',
+  md: '.md',
   srt: '.srt',
   json: '.json',
+  yaml: '.yaml',
+  po: '.po',
   xliff: '.xliff',
+  sdlxliff: '.sdlxliff',
+  mqxliff: '.mqxliff',
 };
 
 export function Header({

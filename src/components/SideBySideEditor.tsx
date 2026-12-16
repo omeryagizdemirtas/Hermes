@@ -24,6 +24,7 @@ import { SplitSegmentModal } from './SplitSegmentModal';
 import { EditorEmptyState } from './editor/EditorEmptyState';
 import { EditorToolbar } from './editor/EditorToolbar';
 import { SegmentRow } from './editor/SegmentRow';
+import type { TargetEditorHandle } from './editor/AtomicTargetEditor';
 import type {
   ClearAction,
   FilterCounts,
@@ -47,6 +48,8 @@ export function SideBySideEditor({
   shortcutBindings,
   showInvisibles,
   onToggleShowInvisibles,
+  compactTags,
+  onToggleCompactTags,
   defaultMaxChars,
   onSetProjectDefaultMaxChars,
   onSetSegmentMaxChars,
@@ -109,10 +112,16 @@ export function SideBySideEditor({
     source: string;
     target: string;
   } | null>(null);
+  // Single active editing segment — mounts CodeMirror 6 ONLY on this row (0 instances on passive rows)
+  const [activeEdit, setActiveEdit] = useState<{
+    segmentId: string;
+    clickCoords: { x: number; y: number } | null;
+    selection: { start: number; end: number } | null;
+  } | null>(null);
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const segmentRefs = useRef<Record<string, HTMLDivElement | null>>({});
-  const textareaRefs = useRef<Record<string, HTMLTextAreaElement | null>>({});
+  const editorHandlesRef = useRef<Record<string, TargetEditorHandle | null>>({});
   const lastHighlightTokenRef = useRef<number>(highlightToken);
   const pendingScrollActionRef = useRef<{
     segmentId: string;
@@ -285,13 +294,25 @@ export function SideBySideEditor({
     if (effectiveLayoutEpoch > 0 || annotationMode) {
       rowVirtualizer.measure();
     }
-  }, [effectiveLayoutEpoch, showInvisibles, annotationMode, rowVirtualizer]);
+  }, [effectiveLayoutEpoch, showInvisibles, compactTags, annotationMode, rowVirtualizer]);
+
+  const handleActivateEdit = useCallback(
+    (segmentId: string, clickCoords?: { x: number; y: number }) => {
+      onSelectSegment(segmentId);
+      setActiveEdit({
+        segmentId,
+        clickCoords: clickCoords ?? null,
+        selection: null,
+      });
+    },
+    [onSelectSegment]
+  );
 
   /**
    * Reliable programmatic scroll + focus transfer for virtualized rows:
    * 1. Clears active filter if the target row is currently hidden.
-   * 2. Calls `rowVirtualizer.scrollToIndex(visIdx, { align: 'center' })` to mount the row.
-   * 3. Retries across animation frames until the row's `<textarea>` mounts, then focuses it
+   * 2. Mounts CodeMirror 6 on `segmentId` (and unmounts from previous row) & calls `scrollToIndex`.
+   * 3. Retries across animation frames until `AtomicTargetEditor` registers its handle, then focuses it
    *    with `preventScroll: true` so the browser never fights the virtualizer offset.
    */
   const scrollToAndFocusSegment = useCallback(
@@ -309,13 +330,21 @@ export function SideBySideEditor({
       }
 
       onSelectSegment(segmentId);
+      const shouldFocus = options.focusTextarea !== false;
+      const selectionRange = options.selectionRange;
+      if (shouldFocus || selectionRange) {
+        setActiveEdit({
+          segmentId,
+          clickCoords: null,
+          selection: selectionRange ?? null,
+        });
+      }
+
       rowVirtualizer.scrollToIndex(visIdx, {
         align: 'center',
         behavior: 'auto',
       });
 
-      const shouldFocus = options.focusTextarea !== false;
-      const selectionRange = options.selectionRange;
       if (!shouldFocus && !selectionRange) return;
 
       let attempts = 0;
@@ -323,24 +352,16 @@ export function SideBySideEditor({
 
       const tryFocus = () => {
         attempts++;
-        const ta = textareaRefs.current[segmentId];
-        if (ta && ta.isConnected) {
+        const handle = editorHandlesRef.current[segmentId];
+        if (handle && handle.isConnected()) {
           if (shouldFocus) {
-            ta.focus({ preventScroll: true });
+            handle.focus({ preventScroll: true });
           }
           if (selectionRange) {
-            const safeStart = Math.max(
-              0,
-              Math.min(selectionRange.start, ta.value.length)
-            );
-            const safeEnd = Math.max(
-              safeStart,
-              Math.min(selectionRange.end, ta.value.length)
-            );
-            ta.setSelectionRange(safeStart, safeEnd);
+            handle.setSelectionRange(selectionRange.start, selectionRange.end);
           } else if (shouldFocus) {
-            const len = ta.value.length;
-            ta.setSelectionRange(len, len);
+            const len = handle.getValue().length;
+            handle.setSelectionRange(len, len);
           }
           return;
         }
@@ -491,7 +512,7 @@ export function SideBySideEditor({
     activeFilter,
     setActiveFilter,
     segmentRefs,
-    textareaRefs,
+    editorHandlesRef,
     onSelectSegment,
     onScrollToMatch: handleScrollToFindMatch,
     onSegmentTargetChange,
@@ -499,13 +520,25 @@ export function SideBySideEditor({
     onNotify,
   });
 
+  const handleActivateAndFocusSegment = useCallback(
+    (segmentId: string, selectionRange?: { start: number; end: number }) => {
+      scrollToAndFocusSegment(segmentId, {
+        focusTextarea: true,
+        selectionRange,
+        allowFilterReset: false,
+      });
+    },
+    [scrollToAndFocusSegment]
+  );
+
   const { recordCursor, handleInsertGlossaryTerm, handleInsertTag } =
     useEditorCursorInsert({
       isStructuredFile,
       segmentationMode,
       segmentsByIdRef,
-      textareaRefs,
+      editorHandlesRef,
       onSegmentTargetChange,
+      onActivateAndFocusSegment: handleActivateAndFocusSegment,
       onNotify,
     });
 
@@ -518,13 +551,13 @@ export function SideBySideEditor({
         return;
       }
       onSegmentTargetChange(seg.id, seg.source);
+      const len = seg.source.length;
+      recordCursor(seg.id, len, len);
       requestAnimationFrame(() => {
-        const ta = textareaRefs.current[seg.id];
-        if (ta) {
-          ta.focus({ preventScroll: true });
-          const len = seg.source.length;
-          ta.setSelectionRange(len, len);
-          recordCursor(seg.id, ta);
+        const handle = editorHandlesRef.current[seg.id];
+        if (handle && handle.isConnected()) {
+          handle.focus({ preventScroll: true });
+          handle.setSelectionRange(len, len);
         }
       });
       onNotify(`Kaynak metin Segment #${seg.index} hedefine kopyalandı.`);
@@ -585,7 +618,7 @@ export function SideBySideEditor({
     visibleSegmentsRef,
     confirmedSegmentIdsRef,
     segmentRefs,
-    textareaRefs,
+    editorHandlesRef,
     onOpenFind: findReplace.openFind,
     onOpenGoToSegment: handleOpenGoToSegment,
     onOpenQuickAddTerm: handleOpenQuickAddTerm,
@@ -634,10 +667,10 @@ export function SideBySideEditor({
     []
   );
 
-  const registerTextareaRef = useCallback(
-    (segmentId: string, el: HTMLTextAreaElement | null) => {
-      if (el) textareaRefs.current[segmentId] = el;
-      else delete textareaRefs.current[segmentId];
+  const registerEditorHandle = useCallback(
+    (segmentId: string, handle: TargetEditorHandle | null) => {
+      if (handle) editorHandlesRef.current[segmentId] = handle;
+      else delete editorHandlesRef.current[segmentId];
     },
     []
   );
@@ -665,6 +698,8 @@ export function SideBySideEditor({
         onRequestClear={setPendingClear}
         showInvisibles={showInvisibles}
         onToggleShowInvisibles={onToggleShowInvisibles}
+        compactTags={compactTags}
+        onToggleCompactTags={onToggleCompactTags}
         annotationMode={annotationMode}
         onToggleAnnotationMode={onToggleAnnotationMode}
         errorSpanCount={errorSpans?.length ?? 0}
@@ -765,6 +800,7 @@ export function SideBySideEditor({
                       autoSuggestEnabled={autoSuggestEnabled}
                       spellCheckEnabled={spellCheckEnabled}
                       showInvisibles={showInvisibles}
+                      compactTags={compactTags}
                       defaultMaxChars={defaultMaxChars}
                       targetLangIso={targetLangIso}
                       shortcutBindings={shortcutBindings}
@@ -772,6 +808,17 @@ export function SideBySideEditor({
                       hasRunQa={hasRunQa}
                       layoutEpoch={effectiveLayoutEpoch}
                       isHighlighted={highlightedSegmentId === segment.id}
+                      isEditingActive={activeEdit?.segmentId === segment.id}
+                      initialClickCoords={
+                        activeEdit?.segmentId === segment.id
+                          ? activeEdit.clickCoords
+                          : null
+                      }
+                      initialSelection={
+                        activeEdit?.segmentId === segment.id
+                          ? activeEdit.selection
+                          : null
+                      }
                       isConfirmed={Boolean(confirmedSegmentIds[segment.id])}
                       isAiDraft={Boolean(aiTranslatedSegmentIds[segment.id])}
                       pendingSuggestion={pendingSuggestions?.[segment.id] ?? null}
@@ -796,6 +843,7 @@ export function SideBySideEditor({
                       canMergeNext={mergeCheck.canMerge}
                       mergeDisabledReason={mergeCheck.reason}
                       onSelectSegment={onSelectSegment}
+                      onActivateEdit={handleActivateEdit}
                       onSegmentTargetChange={onSegmentTargetChange}
                       onToggleConfirmSegment={onToggleConfirmSegment}
                       onPreTranslateSegment={onPreTranslateSegment}
@@ -809,7 +857,7 @@ export function SideBySideEditor({
                       onKeyDown={handleSegmentKeyDown}
                       onRecordCursor={recordCursor}
                       registerRowRef={registerRowRef}
-                      registerTextareaRef={registerTextareaRef}
+                      registerEditorHandle={registerEditorHandle}
                     />
                   </div>
                 );

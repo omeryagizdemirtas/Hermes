@@ -1,25 +1,31 @@
 import { useCallback, useRef, type RefObject } from 'react';
+import type { TargetEditorHandle } from '../components/editor/AtomicTargetEditor';
 import type { Segment, SegmentationMode } from '../types/qa';
 
 export interface UseEditorCursorInsertOptions {
   isStructuredFile: boolean;
   segmentationMode: SegmentationMode;
   segmentsByIdRef: RefObject<Map<string, Segment>>;
-  textareaRefs: RefObject<Record<string, HTMLTextAreaElement | null>>;
+  editorHandlesRef: RefObject<Record<string, TargetEditorHandle | null>>;
   onSegmentTargetChange: (segmentId: string, newTarget: string) => void;
+  onActivateAndFocusSegment?: (
+    segmentId: string,
+    selectionRange?: { start: number; end: number }
+  ) => void;
   onNotify: (msg: string) => void;
 }
 
 /**
- * Tracks per-segment textarea cursor offsets and handles click-to-insert for
- * source glossary terms (with smart punctuation/spacing) and inline tags.
+ * Tracks per-segment target cursor offsets (CodeMirror 6 or passive rows) and
+ * handles click-to-insert for source glossary terms and atomic inline tags.
  */
 export function useEditorCursorInsert({
   isStructuredFile,
   segmentationMode,
   segmentsByIdRef,
-  textareaRefs,
+  editorHandlesRef,
   onSegmentTargetChange,
+  onActivateAndFocusSegment,
   onNotify,
 }: UseEditorCursorInsertOptions) {
   const cursorPositionsRef = useRef<
@@ -27,24 +33,22 @@ export function useEditorCursorInsert({
   >({});
 
   const recordCursor = useCallback(
-    (segmentId: string, el: HTMLTextAreaElement) => {
-      cursorPositionsRef.current[segmentId] = {
-        start: el.selectionStart ?? el.value.length,
-        end: el.selectionEnd ?? el.value.length,
-      };
+    (segmentId: string, start: number, end: number) => {
+      cursorPositionsRef.current[segmentId] = { start, end };
     },
     []
   );
 
   const getInsertionRange = useCallback(
     (segment: Segment) => {
-      const textarea = textareaRefs.current?.[segment.id];
+      const handle = editorHandlesRef.current?.[segment.id];
       const currentVal = segment.target;
 
-      if (textarea && document.activeElement === textarea) {
+      if (handle && handle.isConnected()) {
+        const range = handle.getSelectionRange();
         return {
-          start: textarea.selectionStart ?? currentVal.length,
-          end: textarea.selectionEnd ?? currentVal.length,
+          start: Math.min(range.start, currentVal.length),
+          end: Math.min(range.end, currentVal.length),
         };
       }
       if (cursorPositionsRef.current[segment.id]) {
@@ -61,25 +65,38 @@ export function useEditorCursorInsert({
       }
       return { start: currentVal.length, end: currentVal.length };
     },
-    [textareaRefs]
+    [editorHandlesRef]
   );
 
   const commitInsertion = useCallback(
-    (segmentId: string, nextValue: string, nextCaret: number) => {
-      onSegmentTargetChange(segmentId, nextValue);
+    (
+      segmentId: string,
+      insertedText: string,
+      replaceFrom: number,
+      replaceTo: number,
+      fallbackFullValue: string
+    ) => {
+      const nextCaret = replaceFrom + insertedText.length;
       cursorPositionsRef.current[segmentId] = {
         start: nextCaret,
         end: nextCaret,
       };
-      requestAnimationFrame(() => {
-        const el = textareaRefs.current?.[segmentId];
-        if (el) {
-          el.focus();
-          el.setSelectionRange(nextCaret, nextCaret);
-        }
+
+      const activeHandle = editorHandlesRef.current?.[segmentId];
+      if (activeHandle && activeHandle.isConnected()) {
+        // Dispatch directly into CodeMirror 6 so atomicRanges & Ctrl+Z history stay intact
+        activeHandle.insertTextAtCursor(insertedText, replaceFrom, replaceTo);
+        return;
+      }
+
+      // Passive row: update value and mount/focus CodeMirror right at the inserted caret
+      onSegmentTargetChange(segmentId, fallbackFullValue);
+      onActivateAndFocusSegment?.(segmentId, {
+        start: nextCaret,
+        end: nextCaret,
       });
     },
-    [onSegmentTargetChange, textareaRefs]
+    [editorHandlesRef, onSegmentTargetChange, onActivateAndFocusSegment]
   );
 
   const handleInsertGlossaryTerm = useCallback(
@@ -115,8 +132,10 @@ export function useEditorCursorInsert({
       }`;
       commitInsertion(
         segmentId,
-        before + insertion + after,
-        before.length + insertion.length
+        insertion,
+        start,
+        end,
+        before + insertion + after
       );
     },
     [
@@ -141,11 +160,7 @@ export function useEditorCursorInsert({
       const { start, end } = getInsertionRange(segment);
       const before = currentVal.slice(0, start);
       const after = currentVal.slice(end);
-      commitInsertion(
-        segmentId,
-        before + tag + after,
-        before.length + tag.length
-      );
+      commitInsertion(segmentId, tag, start, end, before + tag + after);
     },
     [segmentsByIdRef, getInsertionRange, commitInsertion, onNotify]
   );

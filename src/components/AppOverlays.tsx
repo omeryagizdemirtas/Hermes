@@ -35,7 +35,8 @@ export function AppOverlays({
             <p className="text-[13px] leading-relaxed text-fg-secondary">
               Desteklenen formatlar:{' '}
               <span className="font-mono text-xs text-cyan-fg">
-                .docx, .txt, .srt, .json, .xliff, .xlf
+                .docx, .xlsx, .txt, .md, .srt, .json, .yaml, .po, .xliff,
+                .sdlxliff, .mqxliff
               </span>
             </p>
           </div>

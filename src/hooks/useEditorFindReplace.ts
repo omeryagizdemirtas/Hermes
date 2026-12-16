@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { FindScope } from '../components/FindReplaceBar';
+import type { TargetEditorHandle } from '../components/editor/AtomicTargetEditor';
 import type { FlatMatch, SegmentFilter } from '../components/editor/types';
 import type { Segment } from '../types/qa';
 import {
@@ -13,7 +14,7 @@ export interface UseEditorFindReplaceOptions {
   activeFilter: SegmentFilter;
   setActiveFilter: (filter: SegmentFilter) => void;
   segmentRefs: RefObject<Record<string, HTMLDivElement | null>>;
-  textareaRefs: RefObject<Record<string, HTMLTextAreaElement | null>>;
+  editorHandlesRef: RefObject<Record<string, TargetEditorHandle | null>>;
   onSelectSegment: (segmentId: string) => void;
   onScrollToMatch?: (
     segmentId: string,
@@ -33,7 +34,7 @@ export function useEditorFindReplace({
   activeFilter,
   setActiveFilter,
   segmentRefs,
-  textareaRefs,
+  editorHandlesRef,
   onSelectSegment,
   onScrollToMatch,
   onSegmentTargetChange,
@@ -156,9 +157,9 @@ export function useEditorFindReplace({
       const row = segmentRefs.current?.[match.segmentId];
       row?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       if (match.field === 'target') {
-        const ta = textareaRefs.current?.[match.segmentId];
-        if (ta) {
-          ta.setSelectionRange(match.start, match.end);
+        const handle = editorHandlesRef.current?.[match.segmentId];
+        if (handle) {
+          handle.setSelectionRange(match.start, match.end);
         }
       }
     });

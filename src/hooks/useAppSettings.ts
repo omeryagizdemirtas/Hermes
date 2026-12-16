@@ -44,6 +44,7 @@ const STORAGE_KEYS = {
   legacyAiEnabled: 'lingoguard_gemini_enabled',
   qaEditorSettings: 'lingoguard_qa_editor_settings',
   showInvisibles: 'hermes_show_invisibles_v1',
+  compactTags: 'hermes_compact_tags_v1',
   globalChecklist: 'hermes_qa_checklist_v1',
 };
 
@@ -80,6 +81,15 @@ function loadInitialShowInvisibles(): boolean {
     return localStorage.getItem(STORAGE_KEYS.showInvisibles) === 'true';
   } catch {
     return false;
+  }
+}
+
+function loadInitialCompactTags(): boolean {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.compactTags);
+    return raw === null ? true : raw === 'true';
+  } catch {
+    return true;
   }
 }
 
@@ -169,6 +179,9 @@ export function useAppSettings({ showToast }: UseAppSettingsOptions) {
   );
   const [showInvisibles, setShowInvisibles] = useState<boolean>(
     loadInitialShowInvisibles
+  );
+  const [compactTags, setCompactTags] = useState<boolean>(
+    loadInitialCompactTags
   );
   const [globalChecklistRules, setGlobalChecklistRules] = useState<
     QaChecklistRule[]
@@ -377,6 +390,18 @@ export function useAppSettings({ showToast }: UseAppSettingsOptions) {
     });
   }, []);
 
+  const handleToggleCompactTags = useCallback(() => {
+    setCompactTags((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(STORAGE_KEYS.compactTags, String(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
   return {
     themePreference,
     resolvedTheme,
@@ -386,6 +411,7 @@ export function useAppSettings({ showToast }: UseAppSettingsOptions) {
     localTokenStatus,
     qaEditorSettings,
     showInvisibles,
+    compactTags,
     globalChecklistRules,
     shortcutConfig,
     shortcutBindings,
@@ -399,6 +425,7 @@ export function useAppSettings({ showToast }: UseAppSettingsOptions) {
     handleSaveQaEditorSettings,
     handleSaveGlobalChecklistRules,
     handleToggleShowInvisibles,
+    handleToggleCompactTags,
     handleSelectShortcutProfile,
     handleUpdateShortcutOverride,
     handleResetShortcuts,

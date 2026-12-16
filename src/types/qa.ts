@@ -171,7 +171,18 @@ export interface PendingAiSuggestion {
   createdAt: number;
 }
 
-export type ImportedFileFormat = 'docx' | 'txt' | 'srt' | 'json' | 'xliff';
+export type ImportedFileFormat =
+  | 'docx'
+  | 'txt'
+  | 'srt'
+  | 'json'
+  | 'xliff'
+  | 'sdlxliff'
+  | 'mqxliff'
+  | 'po'
+  | 'yaml'
+  | 'md'
+  | 'xlsx';
 
 export type TxtSegmentationMode = 'paragraph' | 'sentence';
 
@@ -191,28 +202,53 @@ export interface SegmentMeta {
   // JSON metadata
   keyPath?: string;
   jsonPath?: Array<string | number>;
-  // XLIFF metadata
+  // XLIFF / SDLXLIFF / MQXLIFF metadata
   unitId?: string;
   xliffVersion?: '1.2' | '2.0';
   xliffOrderIndex?: number;
+  sdlMid?: string;
+  sdlConf?: string;
+  mqStatus?: string;
   // TXT metadata (preserves blank lines & paragraph structure across round-trip)
   txtParagraphIndex?: number;
   txtLeadingNewlines?: string;
-  // PO / key-based unit metadata (structural boundary protection)
+  // PO / POT (GNU Gettext) metadata
   poMsgId?: string;
   poContext?: string;
+  poEntryIndex?: number;
+  poPluralIndex?: number;
+  poDeveloperComment?: string;
+  // YAML AST key path metadata
+  yamlPath?: Array<string | number>;
+  // Markdown slot & protected inline structures
+  mdSlotId?: string;
+  mdLinks?: Record<string, string>;
+  mdInlineCodes?: Record<string, string>;
+  // XLSX (Excel) worksheet & cell coordinate metadata
+  xlsxSheetPath?: string;
+  xlsxSheetName?: string;
+  xlsxRow?: number;
+  xlsxSourceCol?: string;
+  xlsxTargetCol?: string;
+  xlsxTargetCellRef?: string;
 }
 
 export interface ImportedFileInfo {
   format: ImportedFileFormat;
   fileName: string;
   // Original file payload for lossless round-trip export:
-  // - docx: base64 ZIP string (or in-memory asset key)
-  // - json: original formatted JSON string
-  // - xliff: original XML string
+  // - docx / xlsx: base64 ZIP string (or in-memory asset key)
+  // - json / yaml / po / md / xliff / sdlxliff / mqxliff: original raw text/XML
   // - srt: optional original raw text
   originalPayload?: string;
   docxAssetKey?: string;
+  xlsxAssetKey?: string;
+  // XLSX import column mapping
+  xlsxMode?: 'columns' | 'all-text';
+  xlsxSourceCol?: string;
+  xlsxTargetCol?: string;
+  // Markdown lossless template with slot placeholders
+  mdTemplate?: string;
   // TXT round-trip metadata
   txtSegmentationMode?: TxtSegmentationMode;
   txtLeadingWhitespace?: string;

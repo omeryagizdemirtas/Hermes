@@ -1,6 +1,12 @@
 import { memo, useMemo } from 'react';
+import { AlertCircle } from 'lucide-react';
 import type { GlossaryTerm } from '../types/qa';
-import { extractTags, type TagMatch } from '../utils/tagUtils';
+import {
+  getAtomicTagChipClasses,
+  getMissingSourceTagIndices,
+  parseAtomicTags,
+  type AtomicTagKind,
+} from '../utils/atomicTags';
 import {
   containsTurkishSpecificChars,
   findNormalizedWordMatches,
@@ -18,10 +24,12 @@ export interface CompiledGlossaryHighlighter {
 
 interface HighlightedSourceTextProps {
   text: string;
+  targetText?: string;
   compiledGlossary?: CompiledGlossaryHighlighter | null;
   glossaryTerms?: GlossaryTerm[];
   segmentId: string;
   showInvisibles?: boolean;
+  compactTags?: boolean;
   onInsertTerm: (segmentId: string, targetTerm: string) => void;
   onInsertTag: (segmentId: string, tag: string) => void;
 }
@@ -34,7 +42,13 @@ type RenderPart =
       term: GlossaryTerm;
       forbiddenAlternatives: string[];
     }
-  | { type: 'tag'; content: string; kind: TagMatch['kind'] };
+  | {
+      type: 'tag';
+      raw: string;
+      compactLabel: string;
+      kind: AtomicTagKind;
+      isMissing: boolean;
+    };
 
 export function compileGlossaryHighlighter(
   glossaryTerms: GlossaryTerm[],
@@ -81,21 +95,6 @@ export function compileGlossaryHighlighter(
     anyByKey,
     forbiddenByKey,
   };
-}
-
-function getTagBadgeClasses(kind: TagMatch['kind']): string {
-  switch (kind) {
-    case 'docx':
-      return 'border-cyan-border bg-cyan-soft text-cyan-fg hover:bg-cyan-soft-hover';
-    case 'html':
-      return 'border-fuchsia-border bg-fuchsia-soft text-fuchsia-fg hover:bg-fuchsia-soft-hover';
-    case 'placeholder':
-      return 'border-warning-border bg-warning-soft text-warning-fg hover:bg-warning-soft-hover';
-    case 'printf':
-      return 'border-orange-border bg-orange-soft text-orange-fg hover:bg-orange-soft-hover';
-    case 'escape':
-      return 'border-info-border bg-info-soft text-info-fg hover:bg-info-soft-hover';
-  }
 }
 
 function splitGlossaryTermsWithCompiled(
@@ -151,10 +150,12 @@ function splitGlossaryTermsWithCompiled(
 
 export const HighlightedSourceText = memo(function HighlightedSourceText({
   text,
+  targetText,
   compiledGlossary,
   glossaryTerms,
   segmentId,
   showInvisibles = false,
+  compactTags = true,
   onInsertTerm,
   onInsertTag,
 }: HighlightedSourceTextProps) {
@@ -165,15 +166,21 @@ export const HighlightedSourceText = memo(function HighlightedSourceText({
 
   const parts = useMemo<RenderPart[]>(() => {
     if (!text) return [];
-    const tags = extractTags(text);
-    if (tags.length === 0) {
+    const tokens = parseAtomicTags(text);
+    if (tokens.length === 0) {
       return splitGlossaryTermsWithCompiled(text, effectiveCompiled);
     }
+
+    const missingIndices =
+      targetText !== undefined
+        ? getMissingSourceTagIndices(text, targetText)
+        : new Set<number>();
 
     const result: RenderPart[] = [];
     let cursor = 0;
 
-    for (const t of tags) {
+    for (let i = 0; i < tokens.length; i++) {
+      const t = tokens[i];
       if (t.start > cursor) {
         result.push(
           ...splitGlossaryTermsWithCompiled(
@@ -182,7 +189,13 @@ export const HighlightedSourceText = memo(function HighlightedSourceText({
           )
         );
       }
-      result.push({ type: 'tag', content: t.tag, kind: t.kind });
+      result.push({
+        type: 'tag',
+        raw: t.raw,
+        compactLabel: t.compactLabel,
+        kind: t.kind,
+        isMissing: missingIndices.has(i),
+      });
       cursor = t.end;
     }
 
@@ -193,12 +206,13 @@ export const HighlightedSourceText = memo(function HighlightedSourceText({
     }
 
     return result;
-  }, [text, effectiveCompiled]);
+  }, [text, targetText, effectiveCompiled]);
 
   return (
     <span className="whitespace-pre-wrap">
       {parts.map((part, idx) => {
         if (part.type === 'tag') {
+          const displayLabel = compactTags ? part.compactLabel : part.raw;
           return (
             <span key={idx} className="group/tag relative mx-0.5 inline-block">
               <button
@@ -206,25 +220,46 @@ export const HighlightedSourceText = memo(function HighlightedSourceText({
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={(e) => {
                   e.stopPropagation();
-                  onInsertTag(segmentId, part.content);
+                  onInsertTag(segmentId, part.raw);
                 }}
-                title={`Etiket: ${part.content} (Hedef imlece eklemek için tıklayın)`}
-                className={`inline-flex cursor-pointer items-center rounded-xs border px-1.5 py-0.5 font-mono text-xs font-semibold leading-none transition ${getTagBadgeClasses(
-                  part.kind
+                title={
+                  part.isMissing
+                    ? `Eksik etiket: ${part.raw} (Hedef imlece eklemek için tıklayın)`
+                    : `Etiket: ${part.raw} (Hedef imlece eklemek için tıklayın)`
+                }
+                className={`inline-flex cursor-pointer items-center gap-1 rounded-xs border px-1.5 py-0.5 font-mono text-xs font-semibold leading-none transition ${getAtomicTagChipClasses(
+                  part.kind,
+                  part.isMissing
                 )}`}
               >
+                {part.isMissing && (
+                  <AlertCircle
+                    className="h-3 w-3 shrink-0 text-danger-icon"
+                    aria-hidden="true"
+                  />
+                )}
                 {showInvisibles ? (
-                  <InvisibleText text={part.content} />
+                  <InvisibleText text={displayLabel} />
                 ) : (
-                  part.content
+                  displayLabel
                 )}
               </button>
 
-              <span className="pointer-events-none invisible absolute bottom-full left-1/2 z-30 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-control border border-cyan-border bg-elevated px-2.5 py-1 text-xs shadow-popover opacity-0 transition group-hover/tag:visible group-hover/tag:opacity-100">
-                <span className="font-mono font-semibold text-cyan-fg">
-                  {part.content}
+              <span
+                className={`pointer-events-none invisible absolute bottom-full left-1/2 z-30 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-control border bg-elevated px-2.5 py-1 text-xs shadow-popover opacity-0 transition group-hover/tag:visible group-hover/tag:opacity-100 ${
+                  part.isMissing ? 'border-danger-border' : 'border-cyan-border'
+                }`}
+              >
+                <span
+                  className={`font-mono font-semibold ${
+                    part.isMissing ? 'text-danger-fg' : 'text-cyan-fg'
+                  }`}
+                >
+                  {part.raw}
                 </span>
-                <span className="ml-1.5 text-fg-muted">• etiket ekle</span>
+                <span className="ml-1.5 text-fg-muted">
+                  {part.isMissing ? '• hedefte eksik (ekle)' : '• etiket ekle'}
+                </span>
               </span>
             </span>
           );
