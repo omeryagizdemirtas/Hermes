@@ -388,7 +388,7 @@ fn build_fuzzy_fts5_query(query_norm: &str) -> Option<String> {
     }
 
     // Prioritize longer, more informative words over 3-char stopwords
-    word_tokens.sort_by(|a, b| b.chars().count().cmp(&a.chars().count()));
+    word_tokens.sort_by_key(|t| std::cmp::Reverse(t.chars().count()));
     word_tokens.truncate(12);
 
     let mut terms: Vec<String> = Vec::new();
@@ -1042,10 +1042,10 @@ pub(crate) fn fuzzy_search_inner(
             .optional()
             .map_err(|e| format!("TM tam eşleşme sorgusu başarısız: {e}"))?;
 
-        if let Some(hit) = exact {
-            if hit.score >= min_score {
-                return Ok(vec![hit]);
-            }
+        if let Some(hit) = exact
+            && hit.score >= min_score
+        {
+            return Ok(vec![hit]);
         }
     }
 

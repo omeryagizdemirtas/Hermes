@@ -64,10 +64,10 @@ pub async fn save_export_file(
 
     let chosen_path = tauri::async_runtime::spawn_blocking(move || {
         let mut dialog = rfd::FileDialog::new().set_file_name(&safe_name);
-        if let Some(dir) = default_dir {
-            if dir.exists() {
-                dialog = dialog.set_directory(dir);
-            }
+        if let Some(dir) = default_dir
+            && dir.exists()
+        {
+            dialog = dialog.set_directory(dir);
         }
         if !ext.is_empty() {
             let (label, exts) = filter_for_extension(&ext);
@@ -82,11 +82,11 @@ pub async fn save_export_file(
         return Ok(None);
     };
 
-    if let Some(parent) = target_path.parent() {
-        if !parent.as_os_str().is_empty() {
-            std::fs::create_dir_all(parent)
-                .map_err(|e| format!("Hedef klasör oluşturulamadı: {e}"))?;
-        }
+    if let Some(parent) = target_path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent)
+            .map_err(|e| format!("Hedef klasör oluşturulamadı: {e}"))?;
     }
 
     std::fs::write(&target_path, &bytes)

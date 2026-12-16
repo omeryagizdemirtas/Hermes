@@ -1,8 +1,8 @@
-/// Language-aware text normalization shared across SQLite FTS5 indexing,
-/// fuzzy TM matching, concordance search, and word-level diffs.
-///
-/// Mirrors `src/utils/textNorm.ts` 1:1 so Rust and frontend produce identical
-/// normalized strings for Turkish/Azerbaijani (`İ/i/I/ı`) and non-Turkic locales.
+//! Language-aware text normalization shared across SQLite FTS5 indexing,
+//! fuzzy TM matching, concordance search, and word-level diffs.
+//!
+//! Mirrors `src/utils/textNorm.ts` 1:1 so Rust and frontend produce identical
+//! normalized strings for Turkish/Azerbaijani (`İ/i/I/ı`) and non-Turkic locales.
 
 pub fn is_turkic_lang(lang: Option<&str>) -> bool {
     let Some(raw) = lang else {
@@ -138,7 +138,10 @@ mod tests {
     fn normalizes_english_and_default_without_breaking_uppercase_i() {
         assert_eq!(normalize_for_search("INTERNET", Some("en")), "internet");
         assert_eq!(normalize_for_search("INTERNET", Some("EN")), "internet");
-        assert_eq!(normalize_for_search("I am here", Some("en-US")), "i am here");
+        assert_eq!(
+            normalize_for_search("I am here", Some("en-US")),
+            "i am here"
+        );
         assert_eq!(normalize_for_search("INTERNET", None), "internet");
         // Turkish capital İ in English text still normalizes cleanly without stray U+0307
         assert_eq!(normalize_for_search("İstanbul", Some("en")), "istanbul");

@@ -229,12 +229,11 @@ fn parse_structured_json(raw: &str, context_label: &str) -> Result<Value, String
         return Ok(val);
     }
 
-    if let (Some(first), Some(last)) = (cleaned.find('{'), cleaned.rfind('}')) {
-        if last > first {
-            if let Ok(val) = serde_json::from_str::<Value>(&cleaned[first..=last]) {
-                return Ok(val);
-            }
-        }
+    if let (Some(first), Some(last)) = (cleaned.find('{'), cleaned.rfind('}'))
+        && last > first
+        && let Ok(val) = serde_json::from_str::<Value>(&cleaned[first..=last])
+    {
+        return Ok(val);
     }
 
     Err(format!(
@@ -457,6 +456,7 @@ async fn request_gemini_json(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn request_local_chat_completion(
     client: &Client,
     base_url: &Url,
@@ -600,14 +600,14 @@ async fn fetch_local_models(client: &Client, base_url: &Url) -> Result<Vec<Strin
 
     if status.is_success() {
         let body_text = resp.text().await.unwrap_or_default();
-        if let Ok(json_val) = serde_json::from_str::<Value>(&body_text) {
-            if let Some(arr) = json_val.get("data").and_then(|d| d.as_array()) {
-                for item in arr {
-                    if let Some(id) = item.get("id").and_then(|s| s.as_str()) {
-                        let clean = id.trim();
-                        if !clean.is_empty() {
-                            models.insert(clean.to_string());
-                        }
+        if let Ok(json_val) = serde_json::from_str::<Value>(&body_text)
+            && let Some(arr) = json_val.get("data").and_then(|d| d.as_array())
+        {
+            for item in arr {
+                if let Some(id) = item.get("id").and_then(|s| s.as_str()) {
+                    let clean = id.trim();
+                    if !clean.is_empty() {
+                        models.insert(clean.to_string());
                     }
                 }
             }
@@ -629,20 +629,16 @@ async fn fetch_local_models(client: &Client, base_url: &Url) -> Result<Vec<Strin
                 .timeout(Duration::from_secs(6))
                 .send()
                 .await
+                && tags_resp.status().is_success()
+                && let Ok(text) = tags_resp.text().await
+                && let Ok(json_val) = serde_json::from_str::<Value>(&text)
+                && let Some(arr) = json_val.get("models").and_then(|m| m.as_array())
             {
-                if tags_resp.status().is_success() {
-                    if let Ok(text) = tags_resp.text().await {
-                        if let Ok(json_val) = serde_json::from_str::<Value>(&text) {
-                            if let Some(arr) = json_val.get("models").and_then(|m| m.as_array()) {
-                                for item in arr {
-                                    if let Some(name) = item.get("name").and_then(|s| s.as_str()) {
-                                        let clean = name.trim();
-                                        if !clean.is_empty() {
-                                            models.insert(clean.to_string());
-                                        }
-                                    }
-                                }
-                            }
+                for item in arr {
+                    if let Some(name) = item.get("name").and_then(|s| s.as_str()) {
+                        let clean = name.trim();
+                        if !clean.is_empty() {
+                            models.insert(clean.to_string());
                         }
                     }
                 }
