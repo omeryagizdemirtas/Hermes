@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { history, historyKeymap } from '@codemirror/commands';
+import { history, historyKeymap, standardKeymap } from '@codemirror/commands';
 import {
   Compartment,
   EditorState,
@@ -421,7 +421,7 @@ export function AtomicTargetEditor({
       doc: init.value,
       extensions: [
         history(),
-        keymap.of(historyKeymap),
+        keymap.of([...standardKeymap, ...historyKeymap]),
         EditorView.lineWrapping,
         comps.readOnly.of([
           EditorState.readOnly.of(init.readOnly),
