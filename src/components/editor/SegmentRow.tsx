@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   Circle,
+  CircleDashed,
   Clock,
   FileCode2,
   Info,
@@ -12,6 +13,7 @@ import {
   Lock,
   Merge,
   MessageSquare,
+  Ruler,
   Scissors,
   Sparkles,
   Trash2,
@@ -26,9 +28,16 @@ import {
   getTextareaCaretCoords,
   type CaretViewportCoords,
 } from '../../utils/caretCoords';
-import { computeSubtitleMetrics } from '../../utils/tagUtils';
+import { summarizeInvisibleChars } from '../../utils/invisibleChars';
+import { matchesShortcut } from '../../utils/shortcutProfiles';
+import {
+  computeSubtitleMetrics,
+  countTextCharsWithoutTags,
+  evaluateCharLimit,
+} from '../../utils/tagUtils';
 import { AutoSuggestPopover } from '../AutoSuggestPopover';
 import { HighlightedSourceText } from '../HighlightedSourceText';
+import { InvisibleText } from '../InvisibleText';
 import type { SegmentRowProps } from './types';
 
 /**
@@ -43,7 +52,10 @@ export const SegmentRow = memo(function SegmentRow({
   autoSuggestGlossary,
   autoSuggestEnabled,
   spellCheckEnabled,
+  showInvisibles,
+  defaultMaxChars,
   targetLangIso,
+  shortcutBindings,
   issueCounts,
   hasRunQa,
   layoutEpoch,
@@ -66,6 +78,7 @@ export const SegmentRow = memo(function SegmentRow({
   onPreTranslateSegment,
   onToggleLockSegment,
   onSetSegmentComment,
+  onSetSegmentMaxChars,
   onOpenSplitModal,
   onMergeWithNext,
   onInsertTerm,
@@ -75,9 +88,11 @@ export const SegmentRow = memo(function SegmentRow({
   registerRowRef,
   registerTextareaRef,
 }: SegmentRowProps) {
-  // Row-local comment editor & focus state (never touches sibling rows)
+  // Row-local comment, limit editor & focus state (never touches sibling rows)
   const [commentOpen, setCommentOpen] = useState(false);
   const [commentDraft, setCommentDraft] = useState('');
+  const [limitEditorOpen, setLimitEditorOpen] = useState(false);
+  const [limitDraft, setLimitDraft] = useState('');
   const [isTextareaFocused, setIsTextareaFocused] = useState(false);
 
   // Row-local AutoSuggest state (keeps typing & popover navigation isolated to this row)
@@ -93,17 +108,23 @@ export const SegmentRow = memo(function SegmentRow({
   const isLocked = Boolean(segment.locked);
   const comment = segment.comment ?? '';
   const hasComment = comment.trim().length > 0;
+  const showPassiveInvisibles =
+    showInvisibles && !isTextareaFocused && segment.target.length > 0;
 
   const adjustTextareaHeight = useCallback(() => {
     const el = localTextareaRef.current;
     if (!el) return;
+    if (showPassiveInvisibles) {
+      el.style.height = '';
+      return;
+    }
     el.style.height = 'auto';
     el.style.height = `${Math.max(56, el.scrollHeight)}px`;
-  }, []);
+  }, [showPassiveInvisibles]);
 
   useLayoutEffect(() => {
     adjustTextareaHeight();
-  }, [segment.target, layoutEpoch, adjustTextareaHeight]);
+  }, [segment.target, layoutEpoch, showPassiveInvisibles, adjustTextareaHeight]);
 
   const closeSuggest = useCallback(() => {
     setSuggestState(null);
@@ -177,14 +198,12 @@ export const SegmentRow = memo(function SegmentRow({
   ) => {
     const isCtrlOrMeta = e.ctrlKey || e.metaKey;
 
-    // Manual AutoSuggest trigger: Ctrl+Space (works even with 0 characters)
+    // Manual AutoSuggest trigger (profile-driven, default Ctrl+Space)
     if (
       !isLocked &&
       autoSuggestEnabled &&
-      isCtrlOrMeta &&
-      !e.altKey &&
-      !e.shiftKey &&
-      (e.code === 'Space' || e.key === ' ')
+      shortcutBindings.auto_suggest &&
+      matchesShortcut(e.nativeEvent, shortcutBindings.auto_suggest)
     ) {
       e.preventDefault();
       e.stopPropagation();
@@ -290,8 +309,40 @@ export const SegmentRow = memo(function SegmentRow({
     subMetrics && (subMetrics.cpsExceeded || subMetrics.lineLengthExceeded)
   );
 
+  const effectiveMaxChars = segment.maxChars ?? defaultMaxChars;
+  const charMetrics =
+    effectiveMaxChars !== undefined && effectiveMaxChars > 0
+      ? evaluateCharLimit(segment.target, effectiveMaxChars)
+      : null;
+  const isCharLimitExceeded = charMetrics?.status === 'exceeded';
+  const showCharFooter =
+    charMetrics !== null ||
+    isHighlighted ||
+    isTextareaFocused ||
+    limitEditorOpen;
+  const displayCharCount = charMetrics
+    ? charMetrics.charCount
+    : showCharFooter
+      ? countTextCharsWithoutTags(segment.target)
+      : 0;
+
+  const targetInvisibleSummary =
+    showInvisibles && isTextareaFocused && segment.target.length > 0
+      ? summarizeInvisibleChars(segment.target)
+      : null;
+
   const showRowActions =
     isHighlighted || isTextareaFocused || commentOpen || isTranslatingThis;
+
+  const targetSurfaceClass = isLocked
+    ? 'cursor-default border-dashed border-warning-border/60 bg-input-readonly/60 pr-24 text-fg-muted opacity-90 placeholder:text-fg-subtle focus:border-warning-border focus:ring-warning-ring'
+    : isQaFlagged || isCharLimitExceeded
+      ? 'border-qa-flagged-border bg-qa-flagged-bg text-fg placeholder:text-qa-flagged-placeholder focus:border-danger-solid focus:ring-danger-ring'
+      : hasSubtitleAlert || charMetrics?.status === 'warning'
+        ? 'border-warning-border bg-warning-soft/30 text-fg focus:border-warning-solid focus:ring-warning-ring'
+        : isHighlighted
+          ? 'border-line-subtle bg-input text-fg placeholder:text-fg-subtle focus:border-accent focus:ring-accent-ring'
+          : 'border-transparent bg-transparent text-fg placeholder:text-fg-subtle/75 hover:border-line-subtle hover:bg-input/70 focus:border-accent focus:bg-input focus:ring-accent-ring';
 
   return (
     <div
@@ -305,7 +356,7 @@ export const SegmentRow = memo(function SegmentRow({
             ? 'bg-warning-row'
             : isLocked
               ? 'bg-row-locked hover:bg-subtle/70'
-              : hasCritical || hasSubtitleAlert
+              : hasCritical || hasSubtitleAlert || isCharLimitExceeded
                 ? 'bg-danger-row hover:bg-subtle/70'
                 : 'hover:bg-subtle/50'
       }`}
@@ -419,7 +470,10 @@ export const SegmentRow = memo(function SegmentRow({
         </div>
 
         {/* Source Segment — Clean borderless document typography */}
-        <div className="min-w-0 break-words px-1 py-1.5 text-[14.5px] font-normal leading-relaxed text-fg">
+        <div
+          data-segment-source-id={segment.id}
+          className="min-w-0 break-words px-1 py-1.5 text-[14.5px] font-normal leading-[var(--lg-editor-line-height)] text-fg"
+        >
           {segment.meta?.keyPath && (
             <div className="mb-1.5 inline-flex items-center gap-1 rounded-xs border border-warning-border bg-warning-soft px-1.5 py-0.5 font-mono text-xs text-warning-fg">
               <KeyRound className="h-3 w-3" />
@@ -438,6 +492,7 @@ export const SegmentRow = memo(function SegmentRow({
                 text={segment.source}
                 compiledGlossary={compiledGlossary}
                 segmentId={segment.id}
+                showInvisibles={showInvisibles}
                 onInsertTerm={onInsertTerm}
                 onInsertTag={onInsertTag}
               />
@@ -450,110 +505,310 @@ export const SegmentRow = memo(function SegmentRow({
         </div>
 
         {/* Target Segment — Quiet passive surface, crisp cobalt border on focus */}
-        <div className="relative min-w-0">
-          {isLocked && (
-            <span
-              className="pointer-events-none absolute right-2 top-2 z-[1] inline-flex items-center gap-1 rounded-badge border border-warning-border bg-warning-soft px-1.5 py-0.5 text-xs font-semibold text-warning-fg"
-              aria-hidden="true"
-            >
-              <Lock className="h-3 w-3" />
-              Salt-okunur
-            </span>
-          )}
-          <textarea
-            ref={(el) => {
-              localTextareaRef.current = el;
-              registerTextareaRef(segment.id, el);
-            }}
-            aria-label={`Hedef segment ${segment.index}`}
-            aria-readonly={isLocked}
-            aria-autocomplete={autoSuggestEnabled && !isLocked ? 'list' : 'none'}
-            readOnly={isLocked}
-            spellCheck={spellCheckEnabled}
-            lang={spellCheckEnabled ? targetLangIso : undefined}
-            value={segment.target}
-            onChange={(e) => {
-              if (isLocked) return;
-              const nextVal = e.target.value;
-              const caretPos = e.target.selectionStart ?? nextVal.length;
-              onSegmentTargetChange(segment.id, nextVal);
-              onRecordCursor(segment.id, e.target);
-              suggestDismissedRef.current = false;
-              runAutoSuggest(e.target, nextVal, caretPos, false);
-            }}
-            onFocus={(e) => {
-              setIsTextareaFocused(true);
-              onSelectSegment(segment.id);
-              onRecordCursor(segment.id, e.currentTarget);
-            }}
-            onSelect={(e) => onRecordCursor(segment.id, e.currentTarget)}
-            onKeyUp={(e) => {
-              onRecordCursor(segment.id, e.currentTarget);
-              if (
-                suggestState &&
-                (e.key === 'ArrowLeft' ||
-                  e.key === 'ArrowRight' ||
-                  e.key === 'Home' ||
-                  e.key === 'End')
-              ) {
+        <div className="min-w-0">
+          <div className="relative">
+            {isLocked && (
+              <span
+                className="pointer-events-none absolute right-2 top-2 z-[2] inline-flex items-center gap-1 rounded-badge border border-warning-border bg-warning-soft px-1.5 py-0.5 text-xs font-semibold text-warning-fg"
+                aria-hidden="true"
+              >
+                <Lock className="h-3 w-3" />
+                Salt-okunur
+              </span>
+            )}
+
+            {showPassiveInvisibles && (
+              <div
+                aria-hidden="true"
+                className={`min-h-[56px] w-full whitespace-pre-wrap break-words rounded-control border px-3 py-1.5 text-[14.5px] font-normal leading-[var(--lg-editor-line-height)] transition ${targetSurfaceClass}`}
+              >
+                <InvisibleText text={segment.target} />
+              </div>
+            )}
+
+            <textarea
+              data-segment-target-id={segment.id}
+              ref={(el) => {
+                localTextareaRef.current = el;
+                registerTextareaRef(segment.id, el);
+              }}
+              aria-label={`Hedef segment ${segment.index}`}
+              aria-readonly={isLocked}
+              aria-autocomplete={autoSuggestEnabled && !isLocked ? 'list' : 'none'}
+              readOnly={isLocked}
+              spellCheck={spellCheckEnabled}
+              lang={spellCheckEnabled ? targetLangIso : undefined}
+              value={segment.target}
+              onChange={(e) => {
+                if (isLocked) return;
+                const nextVal = e.target.value;
+                const caretPos = e.target.selectionStart ?? nextVal.length;
+                onSegmentTargetChange(segment.id, nextVal);
+                onRecordCursor(segment.id, e.target);
+                suggestDismissedRef.current = false;
+                runAutoSuggest(e.target, nextVal, caretPos, false);
+              }}
+              onFocus={(e) => {
+                setIsTextareaFocused(true);
+                onSelectSegment(segment.id);
+                onRecordCursor(segment.id, e.currentTarget);
+              }}
+              onSelect={(e) => onRecordCursor(segment.id, e.currentTarget)}
+              onKeyUp={(e) => {
+                onRecordCursor(segment.id, e.currentTarget);
+                if (
+                  suggestState &&
+                  (e.key === 'ArrowLeft' ||
+                    e.key === 'ArrowRight' ||
+                    e.key === 'Home' ||
+                    e.key === 'End')
+                ) {
+                  setSuggestState(null);
+                }
+              }}
+              onClick={(e) => {
+                onRecordCursor(segment.id, e.currentTarget);
+                if (suggestState) {
+                  setSuggestState(null);
+                }
+              }}
+              onBlur={(e) => {
+                setIsTextareaFocused(false);
+                onRecordCursor(segment.id, e.currentTarget);
                 setSuggestState(null);
-              }
-            }}
-            onClick={(e) => {
-              onRecordCursor(segment.id, e.currentTarget);
-              if (suggestState) {
-                setSuggestState(null);
-              }
-            }}
-            onBlur={(e) => {
-              setIsTextareaFocused(false);
-              onRecordCursor(segment.id, e.currentTarget);
-              setSuggestState(null);
-            }}
-            onKeyDown={handleTextareaKeyDown}
-            rows={2}
-            placeholder={
-              isLocked
-                ? isTextareaFocused
-                  ? 'Kilitli segment — düzenlemek için kilidi açın (Ctrl+L)'
-                  : ''
-                : isTextareaFocused
-                  ? isSubtitleMode
-                    ? 'Altyazı çevirisini buraya yazın (satır kırmak için Enter)...'
-                    : isQaFlagged && isEmptyTarget
-                      ? 'Çeviri eksik — yazın veya Alt+T ile AI Çevir kullanın...'
-                      : 'Çevirinizi buraya yazın veya Alt+T ile AI Çevir kullanın...'
-                  : isEmptyTarget
-                    ? isQaFlagged
-                      ? 'Çeviri eksik...'
-                      : 'Çeviri...'
+              }}
+              onKeyDown={handleTextareaKeyDown}
+              rows={2}
+              placeholder={
+                isLocked
+                  ? isTextareaFocused
+                    ? `Kilitli segment — düzenlemek için kilidi açın${
+                        shortcutBindings.toggle_lock
+                          ? ` (${shortcutBindings.toggle_lock})`
+                          : ''
+                      }`
                     : ''
-            }
-            className={`w-full overflow-hidden resize-none rounded-control border px-3 py-1.5 text-[14.5px] font-normal leading-relaxed transition focus:outline-none focus:ring-2 ${
-              isLocked
-                ? 'cursor-default border-transparent bg-input-readonly/60 pr-24 text-fg-muted opacity-85 placeholder:text-fg-subtle focus:border-warning-border focus:ring-warning-ring'
-                : isQaFlagged
-                  ? 'border-qa-flagged-border bg-qa-flagged-bg text-fg placeholder:text-qa-flagged-placeholder focus:border-danger-solid focus:ring-danger-ring'
-                  : hasSubtitleAlert
-                    ? 'border-warning-border bg-warning-soft/30 text-fg focus:border-warning-solid focus:ring-warning-ring'
-                    : isHighlighted
-                      ? 'border-line-subtle bg-input text-fg placeholder:text-fg-subtle focus:border-accent focus:ring-accent-ring'
-                      : 'border-transparent bg-transparent text-fg placeholder:text-fg-subtle/75 hover:border-line-subtle hover:bg-input/70 focus:border-accent focus:bg-input focus:ring-accent-ring'
-            }`}
-          />
-          {suggestState && (
-            <AutoSuggestPopover
-              items={suggestState.items}
-              activeIndex={suggestState.activeIndex}
-              coords={suggestState.coords}
-              onSelect={applySuggestion}
-              onHoverIndex={(idx) =>
-                setSuggestState((prev) =>
-                  prev ? { ...prev, activeIndex: idx } : null
-                )
+                  : isTextareaFocused
+                    ? isSubtitleMode
+                      ? 'Altyazı çevirisini buraya yazın (satır kırmak için Enter)...'
+                      : isQaFlagged && isEmptyTarget
+                        ? `Çeviri eksik — yazın${
+                            shortcutBindings.ai_translate
+                              ? ` veya ${shortcutBindings.ai_translate} ile AI Çevir kullanın`
+                              : ''
+                          }...`
+                        : `Çevirinizi buraya yazın${
+                            shortcutBindings.ai_translate
+                              ? ` veya ${shortcutBindings.ai_translate} ile AI Çevir kullanın`
+                              : ''
+                          }...`
+                    : isEmptyTarget
+                      ? isQaFlagged
+                        ? 'Çeviri eksik...'
+                        : 'Çeviri...'
+                      : ''
               }
-              onDismiss={closeSuggest}
+              className={
+                showPassiveInvisibles
+                  ? 'absolute inset-0 z-[1] h-full w-full resize-none overflow-hidden opacity-0'
+                  : `w-full overflow-hidden resize-none rounded-control border px-3 py-1.5 text-[14.5px] font-normal leading-[var(--lg-editor-line-height)] transition focus:outline-none focus:ring-2 ${targetSurfaceClass}`
+              }
             />
+
+            {suggestState && (
+              <AutoSuggestPopover
+                items={suggestState.items}
+                activeIndex={suggestState.activeIndex}
+                coords={suggestState.coords}
+                onSelect={applySuggestion}
+                onHoverIndex={(idx) =>
+                  setSuggestState((prev) =>
+                    prev ? { ...prev, activeIndex: idx } : null
+                  )
+                }
+                onDismiss={closeSuggest}
+              />
+            )}
+          </div>
+
+          {/* Live Tag-Stripped Character Counter, Progress Bar & Focused Invisible Anomaly Cues */}
+          {(showCharFooter || targetInvisibleSummary?.hasAnomalies) && (
+            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 px-1">
+              {/* Left: Focused invisible anomalies (if any) */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {targetInvisibleSummary?.hasAnomalies && (
+                  <>
+                    {targetInvisibleSummary.doubleSpaces > 0 && (
+                      <span className="inline-flex items-center gap-1 rounded-xs border border-warning-border bg-warning-soft px-1.5 py-0.5 font-mono text-[11px] font-medium text-warning-fg">
+                        <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                        Çift boşluk ({targetInvisibleSummary.doubleSpaces})
+                      </span>
+                    )}
+                    {targetInvisibleSummary.nbspCount > 0 && (
+                      <span className="inline-flex items-center gap-1 rounded-xs border border-warning-border bg-warning-soft px-1.5 py-0.5 font-mono text-[11px] font-medium text-warning-fg">
+                        ° NBSP ({targetInvisibleSummary.nbspCount})
+                      </span>
+                    )}
+                    {targetInvisibleSummary.zeroWidthCount > 0 && (
+                      <span className="inline-flex items-center gap-1 rounded-xs border border-danger-border bg-danger-soft px-1.5 py-0.5 font-mono text-[11px] font-medium text-danger-fg">
+                        <AlertCircle className="h-3 w-3" aria-hidden="true" />
+                        Gizli Unicode ({targetInvisibleSummary.zeroWidthCount})
+                      </span>
+                    )}
+                  </>
+                )}
+              </div>
+
+              {/* Right: Live Character Counter + Limit Progress / Inline Limit Editor */}
+              {limitEditorOpen ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const trimmed = limitDraft.trim();
+                    if (!trimmed) {
+                      onSetSegmentMaxChars(segment.id, undefined);
+                      setLimitEditorOpen(false);
+                      return;
+                    }
+                    const parsed = Number.parseInt(trimmed, 10);
+                    if (Number.isFinite(parsed) && parsed > 0) {
+                      onSetSegmentMaxChars(segment.id, parsed);
+                      setLimitEditorOpen(false);
+                    }
+                  }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="ml-auto flex items-center gap-1"
+                >
+                  <label
+                    htmlFor={`seg-limit-${segment.id}`}
+                    className="text-[11px] font-medium text-fg-muted"
+                  >
+                    Limit:
+                  </label>
+                  <input
+                    id={`seg-limit-${segment.id}`}
+                    type="number"
+                    min={1}
+                    max={100000}
+                    autoFocus
+                    value={limitDraft}
+                    onChange={(e) => setLimitDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setLimitEditorOpen(false);
+                      }
+                    }}
+                    placeholder="Örn. 60"
+                    className="w-18 rounded-xs border border-line bg-input px-1.5 py-0.5 font-mono text-xs text-fg focus:border-accent focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    className="rounded-xs bg-accent px-2 py-0.5 text-[11px] font-semibold text-on-accent hover:bg-accent-hover"
+                  >
+                    Kaydet
+                  </button>
+                  {segment.maxChars !== undefined && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSetSegmentMaxChars(segment.id, undefined);
+                        setLimitEditorOpen(false);
+                      }}
+                      className="rounded-xs border border-line bg-surface px-1.5 py-0.5 text-[11px] text-danger-fg hover:bg-danger-soft"
+                    >
+                      Kaldır
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setLimitEditorOpen(false)}
+                    className="rounded-xs px-1.5 py-0.5 text-[11px] text-fg-muted hover:text-fg"
+                  >
+                    İptal
+                  </button>
+                </form>
+              ) : charMetrics ? (
+                <div className="ml-auto flex items-center gap-2">
+                  <div
+                    className="h-1.5 w-20 overflow-hidden rounded-xs bg-muted sm:w-28"
+                    role="progressbar"
+                    aria-label="Karakter limiti doluluk oranı"
+                    aria-valuenow={Math.min(100, charMetrics.percentage)}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                  >
+                    <div
+                      className={`h-full rounded-xs transition-all duration-150 ${
+                        charMetrics.status === 'exceeded'
+                          ? 'bg-danger-bar'
+                          : charMetrics.status === 'warning'
+                            ? 'bg-warning-bar'
+                            : 'bg-accent/70'
+                      }`}
+                      style={{
+                        width: `${Math.min(100, charMetrics.percentage)}%`,
+                      }}
+                    />
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setLimitDraft(String(segment.maxChars ?? effectiveMaxChars ?? ''));
+                      setLimitEditorOpen(true);
+                    }}
+                    title={
+                      segment.maxChars !== undefined
+                        ? `Segment karakter limiti (${segment.maxChars}) — düzenlemek için tıklayın`
+                        : `Proje karakter limiti (${effectiveMaxChars}) — bu segment için özel limit atamak için tıklayın`
+                    }
+                    className={`inline-flex items-center gap-1 rounded-xs px-1.5 py-0.5 font-mono text-xs tabular-nums transition hover:bg-subtle-hover ${
+                      charMetrics.status === 'exceeded'
+                        ? 'bg-danger-soft font-semibold text-danger-fg'
+                        : charMetrics.status === 'warning'
+                          ? 'bg-warning-soft font-semibold text-warning-fg'
+                          : 'text-fg-muted'
+                    }`}
+                  >
+                    {charMetrics.status === 'exceeded' && (
+                      <AlertCircle className="h-3 w-3 shrink-0 text-danger-icon" aria-hidden="true" />
+                    )}
+                    {charMetrics.status === 'warning' && (
+                      <AlertTriangle className="h-3 w-3 shrink-0 text-warning-icon" aria-hidden="true" />
+                    )}
+                    <span>
+                      {charMetrics.charCount} / {charMetrics.maxChars}
+                    </span>
+                    {charMetrics.overflow > 0 && (
+                      <span className="rounded-xs bg-danger-solid px-1 py-0 text-[11px] font-bold text-danger-on-solid">
+                        +{charMetrics.overflow}
+                      </span>
+                    )}
+                  </button>
+                </div>
+              ) : (
+                <div className="ml-auto flex items-center gap-2 text-xs tabular-nums text-fg-subtle">
+                  <span className="font-mono">{displayCharCount} krk</span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setLimitDraft('');
+                      setLimitEditorOpen(true);
+                    }}
+                    title="Bu segment için karakter limiti belirle"
+                    className="inline-flex items-center gap-1 rounded-xs px-1.5 py-0.5 text-[11px] font-medium text-fg-muted transition hover:bg-subtle-hover hover:text-fg"
+                  >
+                    <Ruler className="h-3 w-3" />
+                    <span>Limit</span>
+                  </button>
+                </div>
+              )}
+            </div>
           )}
         </div>
 
@@ -570,7 +825,11 @@ export const SegmentRow = memo(function SegmentRow({
             title={
               isConfirmed
                 ? 'Onaylandı — Taslak durumuna almak için tıklayın'
-                : 'Taslak — Onaylamak için tıklayın (veya Ctrl+Enter)'
+                : `Taslak — Onaylamak için tıklayın${
+                    shortcutBindings.confirm_next_unconfirmed
+                      ? ` (veya ${shortcutBindings.confirm_next_unconfirmed})`
+                      : ''
+                  }`
             }
             className={`inline-flex items-center justify-center gap-1 rounded-badge px-2 py-1 text-xs font-medium transition ${
               isConfirmed
@@ -582,6 +841,11 @@ export const SegmentRow = memo(function SegmentRow({
               <>
                 <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-success-icon" />
                 <span>Onaylandı</span>
+              </>
+            ) : isEmptyTarget ? (
+              <>
+                <CircleDashed className="h-3.5 w-3.5 shrink-0 text-fg-subtle/80" />
+                <span>Boş</span>
               </>
             ) : (
               <>
@@ -598,7 +862,11 @@ export const SegmentRow = memo(function SegmentRow({
                 {isLocked && (
                   <span
                     className="inline-flex h-6 w-6 items-center justify-center rounded-xs text-warning-icon"
-                    title="Kilitli segment (Ctrl+L)"
+                    title={`Kilitli segment${
+                      shortcutBindings.toggle_lock
+                        ? ` (${shortcutBindings.toggle_lock})`
+                        : ''
+                    }`}
                   >
                     <Lock className="h-3.5 w-3.5" />
                   </span>
@@ -637,7 +905,11 @@ export const SegmentRow = memo(function SegmentRow({
                 title={
                   isLocked
                     ? 'Kilitli segment — AI Çevir devre dışı'
-                    : 'Bağlamlı AI Ön Çevir (Alt+T)'
+                    : `Bağlamlı AI Ön Çevir${
+                        shortcutBindings.ai_translate
+                          ? ` (${shortcutBindings.ai_translate})`
+                          : ''
+                      }`
                 }
                 className="inline-flex items-center justify-center gap-1 rounded-badge px-2 py-1 text-xs font-medium text-ai-btn-fg transition hover:bg-ai-btn-bg-hover disabled:cursor-not-allowed disabled:opacity-35"
               >
@@ -670,8 +942,16 @@ export const SegmentRow = memo(function SegmentRow({
                   }
                   title={
                     isLocked
-                      ? 'Kilitli — Kilidi açmak için tıklayın (Ctrl+L)'
-                      : 'Segmenti kilitle (Ctrl+L)'
+                      ? `Kilitli — Kilidi açmak için tıklayın${
+                          shortcutBindings.toggle_lock
+                            ? ` (${shortcutBindings.toggle_lock})`
+                            : ''
+                        }`
+                      : `Segmenti kilitle${
+                          shortcutBindings.toggle_lock
+                            ? ` (${shortcutBindings.toggle_lock})`
+                            : ''
+                        }`
                   }
                   className={`inline-flex h-6 w-6 items-center justify-center rounded-xs transition ${
                     isLocked
@@ -716,7 +996,11 @@ export const SegmentRow = memo(function SegmentRow({
                     isBatchRunning
                       ? 'Toplu ön çeviri çalışırken bölme yapılamaz'
                       : canSplit
-                        ? 'Segmenti böl (Alt+Shift+S)'
+                        ? `Segmenti böl${
+                            shortcutBindings.split_segment
+                              ? ` (${shortcutBindings.split_segment})`
+                              : ''
+                          }`
                         : (splitDisabledReason ?? 'Bu segment bölünemez')
                   }
                 >
@@ -739,7 +1023,11 @@ export const SegmentRow = memo(function SegmentRow({
                     isBatchRunning
                       ? 'Toplu ön çeviri çalışırken birleştirme yapılamaz'
                       : canMergeNext
-                        ? 'Sonraki segment ile birleştir (Alt+Shift+M)'
+                        ? `Sonraki segment ile birleştir${
+                            shortcutBindings.merge_segment
+                              ? ` (${shortcutBindings.merge_segment})`
+                              : ''
+                          }`
                         : (mergeDisabledReason ??
                           'Sonraki segment ile birleştirilemez')
                   }

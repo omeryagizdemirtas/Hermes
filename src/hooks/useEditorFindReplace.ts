@@ -15,6 +15,10 @@ export interface UseEditorFindReplaceOptions {
   segmentRefs: RefObject<Record<string, HTMLDivElement | null>>;
   textareaRefs: RefObject<Record<string, HTMLTextAreaElement | null>>;
   onSelectSegment: (segmentId: string) => void;
+  onScrollToMatch?: (
+    segmentId: string,
+    selectionRange?: { start: number; end: number }
+  ) => void;
   onSegmentTargetChange: (segmentId: string, newTarget: string) => void;
   onBulkUpdateTargets: (updates: Record<string, string>) => void;
   onNotify: (msg: string) => void;
@@ -31,6 +35,7 @@ export function useEditorFindReplace({
   segmentRefs,
   textareaRefs,
   onSelectSegment,
+  onScrollToMatch,
   onSegmentTargetChange,
   onBulkUpdateTargets,
   onNotify,
@@ -136,6 +141,15 @@ export function useEditorFindReplace({
 
   const focusMatch = (match: FlatMatch | undefined) => {
     if (!match) return;
+    if (onScrollToMatch) {
+      onScrollToMatch(
+        match.segmentId,
+        match.field === 'target'
+          ? { start: match.start, end: match.end }
+          : undefined
+      );
+      return;
+    }
     if (activeFilter !== 'all') setActiveFilter('all');
     onSelectSegment(match.segmentId);
     requestAnimationFrame(() => {

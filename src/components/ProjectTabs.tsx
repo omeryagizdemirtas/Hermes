@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FolderKanban, Lock, Plus, X } from 'lucide-react';
+import { FolderKanban, Keyboard, Lock, Plus, X } from 'lucide-react';
 import type { Project, Segment } from '../types/qa';
+import {
+  getShortcutProfileMeta,
+  type ShortcutProfileId,
+} from '../utils/shortcutProfiles';
 
 interface ProjectTabsProps {
   projects: Project[];
@@ -9,6 +13,10 @@ interface ProjectTabsProps {
   confirmedSegmentIds: Record<string, boolean>;
   localOnlyPolicy?: boolean;
   onToggleLocalOnlyPolicy?: () => void;
+  shortcutProfileId?: ShortcutProfileId;
+  hasCustomShortcuts?: boolean;
+  hasShortcutConflicts?: boolean;
+  onOpenShortcutSettings?: () => void;
   onSelectProject: (projectId: string) => void;
   onCreateProject: () => void;
   onRenameProject: (projectId: string, newName: string) => void;
@@ -28,6 +36,10 @@ export function ProjectTabs({
   confirmedSegmentIds,
   localOnlyPolicy = false,
   onToggleLocalOnlyPolicy,
+  shortcutProfileId = 'hermes',
+  hasCustomShortcuts = false,
+  hasShortcutConflicts = false,
+  onOpenShortcutSettings,
   onSelectProject,
   onCreateProject,
   onRenameProject,
@@ -211,8 +223,35 @@ export function ProjectTabs({
           <Plus className="h-3.5 w-3.5" />
         </button>
 
-        {/* Right-side: Project NDA / Local-Only Toggle + Compact Single-Line Progress Summary */}
-        <div className="ml-auto flex shrink-0 items-center gap-3 pb-1">
+        {/* Right-side: Quiet Shortcut Profile Indicator + Project NDA Toggle + Progress Summary */}
+        <div className="ml-auto flex shrink-0 items-center gap-2.5 pb-1">
+          {onOpenShortcutSettings && (
+            <button
+              type="button"
+              onClick={onOpenShortcutSettings}
+              title={`Aktif klavye kısayol profili: ${getShortcutProfileMeta(shortcutProfileId).shortName}${
+                hasCustomShortcuts ? ' (özelleştirilmiş)' : ''
+              }${
+                hasShortcutConflicts ? ' — çakışma var' : ''
+              }. Değiştirmek veya düzenlemek için tıklayın.`}
+              className="hidden items-center gap-1 rounded-badge border border-transparent px-2 py-0.5 text-xs font-medium text-fg-muted transition hover:border-line hover:bg-surface hover:text-fg sm:inline-flex"
+            >
+              <Keyboard className="h-3 w-3 text-fg-subtle" />
+              <span>{getShortcutProfileMeta(shortcutProfileId).shortName}</span>
+              {hasShortcutConflicts ? (
+                <span
+                  className="h-1.5 w-1.5 rounded-full bg-danger-icon"
+                  aria-label="Kısayol çakışması"
+                />
+              ) : hasCustomShortcuts ? (
+                <span
+                  className="h-1.5 w-1.5 rounded-full bg-accent"
+                  aria-label="Özelleştirilmiş kısayollar"
+                />
+              ) : null}
+            </button>
+          )}
+
           {onToggleLocalOnlyPolicy && (
             <button
               type="button"

@@ -1,5 +1,7 @@
 import { useRef } from 'react';
 import {
+  AlertTriangle,
+  CheckCircle2,
   Database,
   Download,
   Search,
@@ -11,6 +13,11 @@ import {
 } from 'lucide-react';
 import { getTmBackendLabel, isSqliteTmBackend } from '../services/tmService';
 import type { LanguageCode, Segment, TmEntry, TmMatch } from '../types/qa';
+import {
+  formatTmShortcutSummary,
+  TM_INSERT_ACTION_IDS,
+  type ShortcutBindings,
+} from '../utils/shortcutProfiles';
 import { splitTextForHighlight } from '../utils/textNorm';
 import { computeTmDiffParts } from '../utils/wordDiff';
 
@@ -19,6 +26,7 @@ interface TmPanelProps {
   activeSegment: Segment | null;
   sourceLang?: LanguageCode;
   targetLang?: LanguageCode;
+  shortcutBindings?: ShortcutBindings;
   fuzzyMatches: TmMatch[];
   isSearchingFuzzy: boolean;
   concordanceQuery: string;
@@ -39,7 +47,7 @@ function getScoreBadgeClasses(score: number): string {
   if (score >= 75) {
     return 'border-orange-border bg-orange-soft text-orange-fg';
   }
-  return 'border-yellow-border bg-yellow-soft text-yellow-fg';
+  return 'border-dashed border-yellow-border bg-yellow-soft text-yellow-fg';
 }
 
 function formatDateShort(ts: number): string {
@@ -91,6 +99,7 @@ export function TmPanel({
   activeSegment,
   sourceLang,
   targetLang,
+  shortcutBindings,
   fuzzyMatches,
   isSearchingFuzzy,
   concordanceQuery,
@@ -107,6 +116,11 @@ export function TmPanel({
   const backendLabel = getTmBackendLabel();
   const isSqlite = isSqliteTmBackend();
   const isConcordanceMode = concordanceQuery.trim().length > 0;
+  const concordanceHint = shortcutBindings?.concordance || 'F3';
+  const confirmHint = shortcutBindings?.confirm_next_unconfirmed || 'Ctrl+Enter';
+  const tmSummaryHint = shortcutBindings
+    ? formatTmShortcutSummary(shortcutBindings)
+    : 'Ctrl+1..9';
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -182,7 +196,7 @@ export function TmPanel({
             aria-label="Bağlam içi arama (Concordance)"
             value={concordanceQuery}
             onChange={(e) => onConcordanceQueryChange(e.target.value)}
-            placeholder="Bağlam içi arama (Concordance)... (Seç + F3)"
+            placeholder={`Bağlam içi arama (Concordance)... (Seç + ${concordanceHint})`}
             className="w-full rounded-control border border-line bg-input py-2 pl-8 pr-8 text-[13px] text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
           />
           {concordanceQuery && (
@@ -319,8 +333,8 @@ export function TmPanel({
                     </span>
                   </span>
                   {fuzzyMatches.length > 0 && (
-                    <span className="text-xs text-fg-subtle">
-                      Ctrl+1 / 2 / 3
+                    <span className="font-mono text-xs text-fg-subtle">
+                      {tmSummaryHint}
                     </span>
                   )}
                 </div>
@@ -335,7 +349,7 @@ export function TmPanel({
                       %50 ve üzeri TM eşleşmesi bulunamadı
                     </p>
                     <p className="mt-1.5 text-xs leading-relaxed text-fg-muted">
-                      Segmentleri <code className="text-fg">Ctrl+Enter</code>{' '}
+                      Segmentleri <code className="text-fg">{confirmHint}</code>{' '}
                       veya onay butonuyla onayladığınızda çeviri belleğine
                       otomatik eklenir.
                     </p>
@@ -360,19 +374,40 @@ export function TmPanel({
                         <div className="flex flex-wrap items-center justify-between gap-1.5">
                           <div className="flex items-center gap-1.5">
                             <span
-                              className={`inline-flex items-center rounded-badge border px-2 py-0.5 text-xs font-bold tabular-nums ${getScoreBadgeClasses(
+                              className={`inline-flex items-center gap-1 rounded-badge border px-2 py-0.5 text-xs font-bold tabular-nums ${getScoreBadgeClasses(
                                 match.score
                               )}`}
                             >
+                              {match.score >= 100 ? (
+                                <CheckCircle2
+                                  className="h-3 w-3 shrink-0"
+                                  aria-hidden="true"
+                                />
+                              ) : match.score >= 75 ? (
+                                <Sparkles
+                                  className="h-3 w-3 shrink-0"
+                                  aria-hidden="true"
+                                />
+                              ) : (
+                                <AlertTriangle
+                                  className="h-3 w-3 shrink-0"
+                                  aria-hidden="true"
+                                />
+                              )}
                               %{match.score}
                               {match.score === 100 ? ' Tam' : ''}
                             </span>
 
-                            {idx < 3 && (
-                              <kbd className="rounded-xs border border-line bg-surface px-1.5 py-0.5 font-mono text-xs text-fg-secondary">
-                                Ctrl+{idx + 1}
-                              </kbd>
-                            )}
+                            {idx < 9 &&
+                              (shortcutBindings
+                                ? shortcutBindings[TM_INSERT_ACTION_IDS[idx]]
+                                : `Ctrl+${idx + 1}`) && (
+                                <kbd className="rounded-xs border border-line bg-surface px-1.5 py-0.5 font-mono text-xs text-fg-secondary">
+                                  {shortcutBindings
+                                    ? shortcutBindings[TM_INSERT_ACTION_IDS[idx]]
+                                    : `Ctrl+${idx + 1}`}
+                                </kbd>
+                              )}
                           </div>
 
                           <div className="flex items-center gap-1.5">
@@ -407,9 +442,10 @@ export function TmPanel({
                                 return (
                                   <span
                                     key={tIdx}
-                                    className="rounded-xs bg-danger-soft px-1 text-danger-fg line-through"
+                                    className="rounded-xs bg-danger-soft px-1 text-danger-fg line-through decoration-2"
                                     title="Mevcut kaynakta var, TM kaydında yok"
                                   >
+                                    <span className="sr-only">silinen: </span>
                                     {tok.text}
                                   </span>
                                 );
@@ -418,9 +454,10 @@ export function TmPanel({
                                 return (
                                   <span
                                     key={tIdx}
-                                    className="rounded-xs bg-success-soft px-1 text-success-fg underline decoration-success-icon"
+                                    className="rounded-xs bg-success-soft px-1 text-success-fg underline decoration-success-icon decoration-2 underline-offset-2"
                                     title="TM kaydında farklı/ek kelime"
                                   >
+                                    <span className="sr-only">eklenen: </span>
                                     {tok.text}
                                   </span>
                                 );

@@ -189,7 +189,8 @@ export function useQaAndAi({
           glossaryTerms,
           qaEditorSettings,
           sourceLang,
-          targetLang
+          targetLang,
+          activeProject.defaultMaxChars
         );
         const indexById = new Map<string, number>();
         for (const s of nextSegments) {
@@ -213,7 +214,14 @@ export function useQaAndAi({
         };
       });
     },
-    [updateActiveQa, glossaryTerms, qaEditorSettings, sourceLang, targetLang]
+    [
+      updateActiveQa,
+      glossaryTerms,
+      qaEditorSettings,
+      sourceLang,
+      targetLang,
+      activeProject.defaultMaxChars,
+    ]
   );
 
   const handleGeminiButtonClick = useCallback(() => {
@@ -258,7 +266,8 @@ export function useQaAndAi({
       glossaryTerms,
       qaEditorSettings,
       sourceLang,
-      targetLang
+      targetLang,
+      activeProject.defaultMaxChars
     );
 
     setQaByProject((prev) => ({
@@ -317,6 +326,7 @@ export function useQaAndAi({
     }
   }, [
     activeProject.id,
+    activeProject.defaultMaxChars,
     activeLocalOnly,
     segments,
     glossaryTerms,
@@ -588,7 +598,8 @@ export function useQaAndAi({
         glossaryTerms,
         qaEditorSettings,
         sourceLang,
-        targetLang
+        targetLang,
+        activeProject.defaultMaxChars
       );
 
       updateActiveQa((state) => ({
@@ -640,6 +651,7 @@ export function useQaAndAi({
       }));
     },
     [
+      activeProject.defaultMaxChars,
       segments,
       glossaryTerms,
       qaEditorSettings,

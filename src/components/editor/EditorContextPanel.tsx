@@ -10,6 +10,7 @@ import type {
 } from '../../types/qa';
 import { QaReportPanel } from '../QaReportPanel';
 import { TmPanel } from '../TmPanel';
+import type { ShortcutBindings } from '../../utils/shortcutProfiles';
 import type { RightPanelTab } from './types';
 
 export interface EditorContextPanelProps {
@@ -39,6 +40,7 @@ export interface EditorContextPanelProps {
   activeSegment: Segment | null;
   sourceLang: LanguageCode;
   targetLang: LanguageCode;
+  shortcutBindings?: ShortcutBindings;
   fuzzyMatches: TmMatch[];
   isSearchingFuzzy: boolean;
   concordanceQuery: string;
@@ -81,6 +83,7 @@ export function EditorContextPanel({
   activeSegment,
   sourceLang,
   targetLang,
+  shortcutBindings,
   fuzzyMatches,
   isSearchingFuzzy,
   concordanceQuery,
@@ -184,6 +187,7 @@ export function EditorContextPanel({
             activeSegment={activeSegment}
             sourceLang={sourceLang}
             targetLang={targetLang}
+            shortcutBindings={shortcutBindings}
             fuzzyMatches={fuzzyMatches}
             isSearchingFuzzy={isSearchingFuzzy}
             concordanceQuery={concordanceQuery}

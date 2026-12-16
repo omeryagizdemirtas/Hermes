@@ -1,6 +1,6 @@
 export type SegmentationMode = 'auto' | 'line';
 
-export type SettingsTab = 'qa-editor' | 'ai-api';
+export type SettingsTab = 'qa-editor' | 'shortcuts' | 'ai-api';
 
 export type Severity = 'critical' | 'warning' | 'suggestion';
 
@@ -50,6 +50,7 @@ export type IssueCategory =
   | 'forbidden_term'
   | 'tag_mismatch'
   | 'subtitle_limit'
+  | 'char_limit_exceeded'
   | 'source_to_target_inconsistency'
   | 'target_to_source_inconsistency'
   | 'mistranslation'
@@ -121,6 +122,8 @@ export interface Segment {
   // v1.1.0 — optional for backward compatibility with older saved projects
   locked?: boolean;
   comment?: string;
+  // v1.4.0 — optional segment-level character limit (auto-imported from XLIFF maxwidth or set manually)
+  maxChars?: number;
 }
 
 export interface GlossaryTerm {
@@ -240,6 +243,9 @@ export interface Project {
   // Structured (imported) projects store these inline on `structuredSegments`.
   lockedSegmentIds?: Record<string, boolean>;
   segmentComments?: Record<string, string>;
+  // v1.4.0 — per-segment & project-wide character limit overrides
+  maxCharsBySegmentId?: Record<string, number>;
+  defaultMaxChars?: number;
   importedFile?: ImportedFileInfo;
   structuredSegments?: Segment[];
   // v1.3.0 — Project-level NDA / Local-Only lock (enforced in Rust network layer)
@@ -284,6 +290,7 @@ export const CATEGORY_LABELS: Record<IssueCategory, string> = {
   forbidden_term: 'Yasaklı Terim Kullanımı',
   tag_mismatch: 'Etiket (Tag) Uyuşmazlığı',
   subtitle_limit: 'Altyazı Kısıtı (CPS / Satır)',
+  char_limit_exceeded: 'Karakter Limiti Aşımı',
   source_to_target_inconsistency: 'Kaynak → Hedef Tutarsızlığı',
   target_to_source_inconsistency: 'Hedef → Kaynak Tutarsızlığı',
   mistranslation: 'Anlam Kayması',

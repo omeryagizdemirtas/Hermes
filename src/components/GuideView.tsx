@@ -9,15 +9,29 @@ import {
   Keyboard,
   Scissors,
   Search,
+  Settings,
   ShieldCheck,
   Sparkles,
   Wand2,
   X,
 } from 'lucide-react';
+import {
+  formatComboKeys,
+  formatTmShortcutSummary,
+  getShortcutProfileMeta,
+  SHORTCUT_ACTIONS,
+  TM_INSERT_ACTION_IDS,
+  type ShortcutBindings,
+  type ShortcutProfileId,
+} from '../utils/shortcutProfiles';
 
 interface GuideViewProps {
   onBackToEditor: () => void;
   hasActiveSegments: boolean;
+  shortcutProfileId: ShortcutProfileId;
+  shortcutBindings: ShortcutBindings;
+  hasCustomShortcuts: boolean;
+  onOpenShortcutSettings: () => void;
 }
 
 type GuideCategoryId =
@@ -48,287 +62,288 @@ interface GuideSectionConfig {
 
 interface ShortcutRow {
   keys: string[];
+  rawCombo: string;
   action: string;
   scope: string;
   detail: string;
 }
 
-const GUIDE_SECTIONS: GuideSectionConfig[] = [
-  {
-    id: 'editor',
-    title: 'Editör & Hızlı Çeviri Akışı',
-    subtitle: 'Onaylama, ilerleme takibi, segment kilitleme ve çevirmen notları',
-    icon: Columns2,
-    badge: '1. İş Akışı',
-    items: [
-      {
-        title: 'Hızlı Onaylama ve Sonraki Segmente Geçiş',
-        body: 'Hedef kutusunda Ctrl+Enter tuşuna bastığınızda segment Onaylandı olarak işaretlenir, yerel SQLite TM veritabanına kaydedilir, tekrar eden segmentlere otomatik yayılır ve odak doğrudan bir sonraki görünür segmente geçer.',
-        keys: ['Ctrl', 'Enter'],
-      },
-      {
-        title: 'Taslak vs Onaylı İlerleme Mantığı',
-        body: 'Yeni yazılan veya AI ile ön çevrilen segmentler insan incelemesi için Taslak durumunda kalır. Üstteki ilerleme çubuğu yalnızca Onaylandı durumundaki segmentleri yüzdelik tamamlanma olarak sayar.',
-      },
-      {
-        title: 'Segment Kilitleme (Salt-Okunur Koruma)',
-        body: 'Ctrl+L veya satırdaki kilit düğmesiyle segmenti kilitleyebilirsiniz. Kilitli segmentler elle düzenlemeye kapanır; toplu AI Ön Çeviri, Otomatik Yayılım, Bul & Değiştir ve Hedefleri Temizle işlemlerinde dokunulmadan korunur.',
-        keys: ['Ctrl', 'L'],
-      },
-      {
-        title: 'Çevirmen Yorumları ve AI Bağlamına Aktarım',
-        body: 'Her segmente terim teyidi, üslup uyarısı veya müşteri sorusu gibi notlar ekleyebilirsiniz. Boş olmayan yorumlar hem Gemini AI Ön Çeviri hem de AI QA denetim istemlerine otomatik olarak bağlam şeklinde iletilir.',
-      },
-    ],
-  },
-  {
-    id: 'split-merge',
-    title: 'Segment Bölme & Birleştirme',
-    subtitle: 'İmleç konumu, tek tıkla geri alma ve dosya biçimi koruması',
-    icon: Scissors,
-    badge: '2. Yapısal Düzen',
-    items: [
-      {
-        title: 'Akıllı Bölme ve Canlı Önizleme',
-        body: 'Alt+Shift+S veya makas simgesiyle bölme penceresi açılır. İmleç otomatik olarak ilk geçerli cümle sınırına veya metin ortasına yerleştirilir; kaynak ve hedef bölme noktasını iki parça önizlemesiyle hassas biçimde ayarlayabilirsiniz.',
-        keys: ['Alt', 'Shift', 'S'],
-      },
-      {
-        title: 'Ardışık Segment Birleştirme',
-        body: 'Alt+Shift+M veya birleştir simgesi aktif segmenti hemen ardından gelen ardışık segmentle birleştirir. Filtre veya arama etkinken arada gizli segment varsa veri kaybını önlemek için birleştirme kilitlenir.',
-        keys: ['Alt', 'Shift', 'M'],
-      },
-      {
-        title: 'Tek Tıkla Geri Al (Undo)',
-        body: 'Her bölme veya birleştirme işlemi sonrası ekranın sağ altındaki bildirimde Geri Al düğmesi belirir. Tek tıkla proje segmentleri ve QA bulguları işlem öncesi anlık görüntüsüne geri döner.',
-      },
-      {
-        title: 'Format Sınır Koruması ve Round-Trip',
-        body: 'JSON anahtarları ve XLIFF çeviri birimleri yapı bütünlüğünü korumak için birleştirilmez (ancak aynı birimden bölünmüş parçalar yeniden birleştirilebilir). DOCX, SRT ve TXT projelerinde bölme/birleştirme sonuçları dışa aktarımda eksiksiz korunur.',
-      },
-    ],
-  },
-  {
-    id: 'autosuggest',
-    title: 'AutoSuggest & Terimce',
-    subtitle: 'Anlık tamamlama, Türkçe ek/yumuşama uyumu ve yasaklı terimler',
-    icon: Wand2,
-    badge: '3. Terminoloji',
-    items: [
-      {
-        title: 'Otomatik ve Manuel Öneri Penceresi',
-        body: 'Hedef kutusunda yazarken terimce karşılıkları, kaynak metindeki etiketler (<b>, {1}, [1]) ve sayı/URL yer tutucuları imleç altında önerilir. Ctrl+Space ile metin boşken bile manuel açabilir, Tab veya Enter ile ekleyebilirsiniz.',
-        keys: ['Ctrl', 'Space'],
-      },
-      {
-        title: 'Türkçe Ek ve Ünsüz Yumuşaması Uyumu',
-        body: 'Terimce denetleyici ve vurgulayıcı Türkçe sondan eklemeli yapıyı (örn. kitap → kitabı, ağaç → ağacı, kayıt → kaydı) ve İ/ı büyük-küçük harf dönüşümlerini tanır; çekimlenmiş terimleri hatalı olarak işaretlemez.',
-      },
-      {
-        title: 'Tıklanabilir Kaynak Vurgusu & Yasaklı Terim Kontrolü',
-        body: 'Kaynak segmentte vurgulanan terimlere veya etiketlere tıkladığınızda karşılıkları hedef kutusundaki imleç konumuna yerleştirilir. Terimce sekmesinde Yasaklı olarak işaretlenen ifadeler hedefte geçerse QA motoru kritik uyarı üretir.',
-      },
-    ],
-  },
-  {
-    id: 'tm',
-    title: 'Çeviri Belleği (TM) & Otomatik Yayılım',
-    subtitle:
-      'SQLite WAL + FTS5 hibrit arama, Türkçe İ/ı uyumu, Concordance ve TMX',
-    icon: Database,
-    badge: '4. Bellek (TM)',
-    items: [
-      {
-        title: 'Hızlı FTS5 Hibrit Fuzzy Eşleşmeler ve Kelime Farkı (Diff)',
-        body: 'SQLite WAL (1 Yazıcı / 4 Okuyucu) + FTS5 Trigram hibrit motoru, on binlerce TM kaydı içinde aktif segmentin %50 ve üzeri benzer eşleşmelerini milisaniyeler içinde kelime farklarıyla listeler. İlk 3 eşleşmeyi Ctrl+1, Ctrl+2 veya Ctrl+3 ile anında uygulayabilirsiniz.',
-        keys: ['Ctrl', '1 / 2 / 3'],
-      },
-      {
-        title: 'Türkçe İ/i/I/ı Duyarlı Concordance (Bağlam İçi) Arama',
-        body: 'Kaynak veya hedef metinde herhangi bir ifadeyi seçip F3 tuşuna bastığınızda FTS5 motoru Türkçe İ/i/I/ı normalizasyonuyla ("istanbul" ↔ "İSTANBUL", "ısparta" ↔ "ISPARTA") geçmiş projelerdeki tüm kullanımları anında getirir ve vurgular.',
-        keys: ['Seç', 'F3'],
-      },
-      {
-        title: 'Otomatik Yayılım (Auto-Propagation)',
-        body: 'Bir segment onaylandığında aynı kaynak metne sahip diğer kilitsiz tekrarların hedefi otomatik doldurulur. Onaylı tekrarların üzerine yazma ve yayılanları doğrudan onaylama seçeneklerini Ayarlar → QA & Editör altından yönetebilirsiniz.',
-      },
-      {
-        title: 'Standart TMX 1.4 İçe ve Dışa Aktarma',
-        body: 'Çeviri Belleği sekmesinden diğer CAT araçlarından (Trados, memoQ, OmegaT vb.) gelen .tmx dosyalarını topluca içe aktarabilir veya yerel TM veritabanınızı .tmx olarak dışa aktarabilirsiniz.',
-      },
-    ],
-  },
-  {
-    id: 'qa',
-    title: 'MQM Kalite Kontrol (QA) & Raporlama',
-    subtitle: 'Ceza puanı ağırlıkları, deterministik kurallar ve HTML/PDF sertifika',
-    icon: ShieldCheck,
-    badge: '5. Kalite (QA)',
-    items: [
-      {
-        title: 'Deterministik Kural Denetimi',
-        body: 'Üst çubuktaki Denetle butonu veya Ctrl+Shift+Enter ile eksik çeviri, sayı/tarih uyuşmazlığı, uzunluk anomalisi, terimce ve yasaklı terim ihlalleri, etiket uyuşmazlığı, altyazı CPS/satır limiti ve kaynak↔hedef tutarsızlıkları taranır.',
-        keys: ['Ctrl', 'Shift', 'Enter'],
-      },
-      {
-        title: 'MQM Ceza Puanı ve Geçme Eşikleri',
-        body: 'Açık bulgular MQM standart ağırlıklarıyla puanlanır: Kritik = ×5, Uyarı = ×2, Öneri = ×0.5 ceza puanı (en az 100 kelime tabanı). 95 ve üzeri Geçti, 85–94.9 Revizyon, 85 altı Kaldı olarak derecelendirilir.',
-      },
-      {
-        title: 'Raporlama ve Yazdırılabilir PDF Sertifika',
-        body: 'QA sonuçlarını Markdown (.md), Excel uyumlu UTF-8 BOM CSV (.csv) veya monokrom Hermes başlıklı MQM Kalite Kontrol Sertifikası (.html) olarak indirebilir; HTML raporunu tek tıkla PDF olarak yazdırabilirsiniz.',
-      },
-    ],
-  },
-  {
-    id: 'ai',
-    title: 'Yapay Zekâ & Yerel LLM (NDA Modu)',
-    subtitle: 'OS anahtar kasası, Gemini bulut, Ollama / LM Studio ve NDA kilidi',
-    icon: Sparkles,
-    badge: '6. Yapay Zekâ',
-    items: [
-      {
-        title: 'Tekil & Toplu Bağlamlı Ön Çeviri',
-        body: 'Satırdaki AI Çevir düğmesi (Alt+T) veya üst araç çubuğundaki Boşları Ön Çevir düğmesi; komşu segmentleri, terimceyi, TM eşleşmesini ve çevirmen notunu dikkate alarak seçili sağlayıcıyla (Gemini veya Yerel LLM) taslak çeviri üretir.',
-        keys: ['Alt', 'T'],
-      },
-      {
-        title: 'Yerel LLM (Ollama / LM Studio) ile %100 Çevrimdışı AI',
-        body: 'Ayarlar → AI & API sekmesinden Yerel LLM seçip Ollama (http://localhost:11434/v1) veya LM Studio (http://localhost:1234/v1) sunucunuza bağlanabilir, kurulu modelleri (qwen3:14b, gemma3:12b vb.) tek tıkla listeleyebilirsiniz.',
-      },
-      {
-        title: 'Proje Bazlı NDA / Yalnızca Yerel Mod Kilidi',
-        body: 'Gizli (NDA) projeler için sekme çubuğundan NDA Modu açıldığında Rust ağ katmanı tüm bulut AI isteklerini ağa çıkmadan reddeder ve yalnızca yerel loopback adreslerine (localhost, 127.0.0.1, ::1) izin verir.',
-      },
-      {
-        title: 'OS Anahtar Kasası (Keychain) Güvenliği',
-        body: 'API anahtarlarınız işletim sistemi kasasında (Windows Credential Manager / macOS Keychain / Linux Secret Service) saklanır; tüm LLM çağrıları Rust arka ucundan yürütülür ve gerçek anahtar önyüz JavaScript belleğine asla dönmez.',
-      },
-    ],
-  },
-  {
-    id: 'formats',
-    title: 'Desteklenen Formatlar',
-    subtitle: 'Kayıpsız içe/dışa aktarma (round-trip) ve format ipuçları',
-    icon: FileText,
-    badge: '7. Dosya Biçimleri',
-    items: [
-      {
-        title: 'Word (.docx)',
-        body: 'Paragraf düzeni, tablolar ve kalın/italik/renk gibi satır içi biçimlendirmeler [1]...[/1] etiketleriyle korunur. Dışa aktarımda orijinal Word şablonu güncellenir.',
-      },
-      {
-        title: 'Düz Metin (.txt)',
-        body: 'UTF-8 ve UTF-8 BOM temizliğiyle Türkçe karakterler eksiksiz okunur. İçe aktarırken Paragraf bazlı (edebi metinler ve belgeler için varsayılan) veya kısaltma duyarlı Cümle bazlı mod seçilebilir; boş satırlar ve Split/Merge değişiklikleri dışa aktarımda korunur.',
-      },
-      {
-        title: 'Altyazı (.srt)',
-        body: 'Zaman kodları ve çok satırlı diyaloglar korunur. Editörde her satır için canlı saniye başına karakter (CPS) ve satır uzunluğu (krk) göstergeleri yer alır.',
-      },
-      {
-        title: 'Yerelleştirme (.json) & CAT (.xliff / .xlf)',
-        body: 'JSON dosyalarında iç içe anahtarlar, diziler, noktalı anahtarlar ve sayı/boolean değerler bozulmadan güncellenir. XLIFF 1.2 ve 2.0 dosyalarında XML ad alanları ve birim kimlikleri kayıpsız korunur.',
-      },
-      {
-        title: 'Çeviri Belleği (.tmx) & Terimce (.tbx / .csv)',
-        body: 'TMX 1.4 ile çeviri belleği aktarımı, TBX ve CSV ile alan/not/yasaklı terim bilgilerini koruyan terimce paylaşımı desteklenir.',
-      },
-    ],
-  },
-];
+function comboDisplay(combo: string, fallback = 'Atanmamış'): string {
+  return combo || fallback;
+}
 
-const SHORTCUT_ROWS: ShortcutRow[] = [
-  {
-    keys: ['Ctrl', 'Enter'],
-    action: 'Segmenti onayla & sonrakine geç',
-    scope: 'Editör (Hedef)',
-    detail: 'Onaylar, TM’ye kaydeder, tekrarlara yayar ve sonraki segmente odaklanır.',
-  },
-  {
-    keys: ['Ctrl', 'Shift', 'Enter'],
-    action: 'QA Denetimini çalıştır',
-    scope: 'Genel',
-    detail: 'Deterministik (ve açıksa Gemini AI) kalite kontrolünü başlatır.',
-  },
-  {
-    keys: ['Alt', 'T'],
-    action: 'Aktif segmenti AI ile ön çevir',
-    scope: 'Editör (Hedef)',
-    detail: 'Bağlam, terimce ve yorumla birlikte Gemini AI ön çevirisi üretir.',
-  },
-  {
-    keys: ['Ctrl', 'Space'],
-    action: 'AutoSuggest önerilerini aç',
-    scope: 'Editör (Hedef)',
-    detail: 'Terimce, etiket ve yer tutucu önerilerini manuel olarak listeler.',
-  },
-  {
-    keys: ['Tab', '/', 'Enter'],
-    action: 'Seçili AutoSuggest önerisini ekle',
-    scope: 'AutoSuggest',
-    detail: 'Öneri penceresi açıkken vurgulu terimi/etiketi imleç konumuna yerleştirir.',
-  },
-  {
-    keys: ['Ctrl', 'L'],
-    action: 'Segmenti kilitle / kilidi aç',
-    scope: 'Editör (Hedef)',
-    detail: 'Salt-okunur koruma sağlar; toplu işlemlerden ve yayılmadan hariç tutar.',
-  },
-  {
-    keys: ['Alt', 'Shift', 'S'],
-    action: 'Aktif segmenti böl (Split)',
-    scope: 'Editör',
-    detail: 'Akıllı imleç konumu ve canlı önizlemeyle bölme penceresini açar.',
-  },
-  {
-    keys: ['Alt', 'Shift', 'M'],
-    action: 'Sonraki segmentle birleştir (Merge)',
-    scope: 'Editör',
-    detail: 'Aktif segmenti ardışık sonraki segmentle birleştirir (Geri Al destekli).',
-  },
-  {
-    keys: ['Ctrl', '1 / 2 / 3'],
-    action: 'İlk 3 Fuzzy TM eşleşmesini uygula',
-    scope: 'Genel',
-    detail: 'Aktif segment için bulunan 1., 2. veya 3. TM önerisini hedefe yazar.',
-  },
-  {
-    keys: ['Seç', 'F3'],
-    action: 'TM Concordance (bağlam) araması',
-    scope: 'Genel',
-    detail: 'Seçili metni yerel Çeviri Belleğinde arar ve sağ panelde gösterir.',
-  },
-  {
-    keys: ['Ctrl', 'F'],
-    action: 'Segmentlerde Bul',
-    scope: 'Editör',
-    detail: 'Kaynak, hedef veya her ikisinde metin arama çubuğunu açar.',
-  },
-  {
-    keys: ['Ctrl', 'H'],
-    action: 'Bul & Değiştir (etiket korumalı)',
-    scope: 'Editör',
-    detail: 'Hedef metinde etiketlere ve kilitli segmentlere dokunmadan toplu değiştirme yapar.',
-  },
-  {
-    keys: ['Ctrl', 'B'],
-    action: 'Sol kenar çubuğunu daralt / genişlet',
-    scope: 'Genel',
-    detail: 'Gezinme menüsünü simge veya tam metin görünümüne geçirir.',
-  },
-  {
-    keys: ['F1'],
-    action: 'Rehber & İpuçları sekmesini aç / kapat',
-    scope: 'Genel',
-    detail: 'Açık projeyi sıfırlamadan kullanım kılavuzuna geçiş yapar.',
-  },
-  {
-    keys: ['Esc'],
-    action: 'Açık menü, pencere veya öneriyi kapat',
-    scope: 'Genel',
-    detail: 'AutoSuggest, yorum düzenleyici, Bul/Değiştir veya modal pencereleri kapatır.',
-  },
-];
+function comboToKeys(combo: string, prefix?: string): string[] | undefined {
+  const parts = formatComboKeys(combo);
+  if (parts.length === 0) return undefined;
+  return prefix ? [prefix, ...parts] : parts;
+}
+
+function buildGuideSections(bindings: ShortcutBindings): GuideSectionConfig[] {
+  const confirmKey = comboDisplay(bindings.confirm_next_unconfirmed);
+  const confirmNextKey = comboDisplay(bindings.confirm_next);
+  const confirmNoTmKey = comboDisplay(bindings.confirm_without_tm);
+  const copySourceKey = comboDisplay(bindings.copy_source_to_target);
+  const nextTagKey = comboDisplay(bindings.insert_next_tag);
+  const lockKey = comboDisplay(bindings.toggle_lock);
+  const splitKey = comboDisplay(bindings.split_segment);
+  const mergeKey = comboDisplay(bindings.merge_segment);
+  const autoSuggestKey = comboDisplay(bindings.auto_suggest);
+  const quickTermKey = comboDisplay(bindings.quick_add_term);
+  const concordanceKey = comboDisplay(bindings.concordance);
+  const tmSummary = formatTmShortcutSummary(bindings);
+  const runQaKey = comboDisplay(bindings.run_qa);
+  const aiTranslateKey = comboDisplay(bindings.ai_translate);
+  const goToKey = comboDisplay(bindings.go_to_segment);
+
+  return [
+    {
+      id: 'editor',
+      title: 'Editör & Hızlı Çeviri Akışı',
+      subtitle:
+        'Fare-bağımsız onaylama, revizyon geçişi, kaynak kopyalama, etiket ve kilitleme',
+      icon: Columns2,
+      badge: '1. İş Akışı',
+      items: [
+        {
+          title: 'Onayla ve Sonraki Onaysıza Geç / Revizyon Akışı',
+          body: `${confirmKey} segmenti onaylayıp TM’ye yazar ve kilitli/onaylı satırları atlayarak sıradaki onaysız segmente odaklanır. Revizyon için ${confirmNextKey} hemen sonraki satıra geçer; istisnai çevirilerde ${confirmNoTmKey} TM’ye yazmadan onaylar.`,
+          keys: comboToKeys(bindings.confirm_next_unconfirmed),
+        },
+        {
+          title: 'Kaynağı Hedefe Kopyala, Sıradaki Etiket & Segmente Git',
+          body: `${copySourceKey} aktif kaynağın tamamını kilitsiz hedefe kopyalar; ${nextTagKey} kaynakta olup hedefte eksik kalan ilk etiketi (<g>, {0}, %s, [1] vb.) imleç konumuna yerleştirir. ${goToKey} ile herhangi bir segment numarasına anında atlayabilirsiniz.`,
+          keys: comboToKeys(bindings.insert_next_tag),
+        },
+        {
+          title: 'Segment Kilitleme (Salt-Okunur Koruma)',
+          body: `${lockKey} veya satırdaki kilit düğmesiyle segmenti kilitleyebilirsiniz. Kilitli segmentler elle düzenlemeye kapanır; toplu AI Ön Çeviri, Otomatik Yayılım, Bul & Değiştir ve Hedefleri Temizle işlemlerinde dokunulmadan korunur.`,
+          keys: comboToKeys(bindings.toggle_lock),
+        },
+        {
+          title: 'Çevirmen Yorumları ve AI Bağlamına Aktarım',
+          body: 'Her segmente terim teyidi, üslup uyarısı veya müşteri sorusu gibi notlar ekleyebilirsiniz. Boş olmayan yorumlar hem AI Ön Çeviri hem de AI QA denetim istemlerine otomatik olarak bağlam şeklinde iletilir.',
+        },
+      ],
+    },
+    {
+      id: 'split-merge',
+      title: 'Segment Bölme & Birleştirme',
+      subtitle: 'İmleç konumu, tek tıkla geri alma ve dosya biçimi koruması',
+      icon: Scissors,
+      badge: '2. Yapısal Düzen',
+      items: [
+        {
+          title: 'Akıllı Bölme ve Canlı Önizleme',
+          body: `${splitKey} veya makas simgesiyle bölme penceresi açılır. İmleç otomatik olarak ilk geçerli cümle sınırına veya metin ortasına yerleştirilir; kaynak ve hedef bölme noktasını iki parça önizlemesiyle hassas biçimde ayarlayabilirsiniz.`,
+          keys: comboToKeys(bindings.split_segment),
+        },
+        {
+          title: 'Ardışık Segment Birleştirme',
+          body: `${mergeKey} veya birleştir simgesi aktif segmenti hemen ardından gelen ardışık segmentle birleştirir. Filtre veya arama etkinken arada gizli segment varsa veri kaybını önlemek için birleştirme kilitlenir.`,
+          keys: comboToKeys(bindings.merge_segment),
+        },
+        {
+          title: 'Tek Tıkla Geri Al (Undo)',
+          body: 'Her bölme veya birleştirme işlemi sonrası ekranın sağ altındaki bildirimde Geri Al düğmesi belirir. Tek tıkla proje segmentleri ve QA bulguları işlem öncesi anlık görüntüsüne geri döner.',
+        },
+        {
+          title: 'Format Sınır Koruması ve Round-Trip',
+          body: 'JSON anahtarları ve XLIFF çeviri birimleri yapı bütünlüğünü korumak için birleştirilmez (ancak aynı birimden bölünmüş parçalar yeniden birleştirilebilir). DOCX, SRT ve TXT projelerinde bölme/birleştirme sonuçları dışa aktarımda eksiksiz korunur.',
+        },
+      ],
+    },
+    {
+      id: 'autosuggest',
+      title: 'AutoSuggest & Terimce',
+      subtitle: 'Anlık tamamlama, hızlı terim ekleme, Türkçe ek/yumuşama uyumu',
+      icon: Wand2,
+      badge: '3. Terminoloji',
+      items: [
+        {
+          title: 'Otomatik ve Manuel Öneri Penceresi',
+          body: `Hedef kutusunda yazarken terimce karşılıkları, kaynak metindeki etiketler (<b>, {1}, [1]) ve sayı/URL yer tutucuları imleç altında önerilir. ${autoSuggestKey} ile metin boşken bile manuel açabilir, Tab veya Enter ile ekleyebilirsiniz.`,
+          keys: comboToKeys(bindings.auto_suggest),
+        },
+        {
+          title: 'Hızlı Terim Ekleme (Fare-Bağımsız)',
+          body: `Kaynak veya hedef metinde bir terimi seçip ${quickTermKey} tuşuna bastığınızda seçimle ön doldurulmuş mini pencere açılır; Enter ile terimceye ekleyip odağı anında aktif segmente geri alırsınız.`,
+          keys: comboToKeys(bindings.quick_add_term),
+        },
+        {
+          title: 'Türkçe Ek ve Ünsüz Yumuşaması Uyumu',
+          body: 'Terimce denetleyici ve vurgulayıcı Türkçe sondan eklemeli yapıyı (örn. kitap → kitabı, ağaç → ağacı, kayıt → kaydı) ve İ/ı büyük-küçük harf dönüşümlerini tanır; çekimlenmiş terimleri hatalı olarak işaretlemez.',
+        },
+      ],
+    },
+    {
+      id: 'tm',
+      title: 'Çeviri Belleği (TM) & Otomatik Yayılım',
+      subtitle:
+        'SQLite WAL + FTS5 hibrit arama, Türkçe İ/ı uyumu, Concordance ve TMX',
+      icon: Database,
+      badge: '4. Bellek (TM)',
+      items: [
+        {
+          title: 'Hızlı FTS5 Hibrit Fuzzy Eşleşmeler ve Kelime Farkı (Diff)',
+          body: `SQLite WAL (1 Yazıcı / 4 Okuyucu) + FTS5 Trigram hibrit motoru, on binlerce TM kaydı içinde aktif segmentin %50 ve üzeri benzer eşleşmelerini milisaniyeler içinde kelime farklarıyla listeler. İlk 9 eşleşmeyi ${tmSummary} kısayollarıyla anında uygulayabilirsiniz.`,
+          keys: [tmSummary],
+        },
+        {
+          title: 'Türkçe İ/i/I/ı Duyarlı Concordance (Bağlam İçi) Arama',
+          body: `Kaynak veya hedef metinde herhangi bir ifadeyi seçip ${concordanceKey} tuşuna bastığınızda FTS5 motoru Türkçe İ/i/I/ı normalizasyonuyla ("istanbul" ↔ "İSTANBUL", "ısparta" ↔ "ISPARTA") geçmiş projelerdeki tüm kullanımları anında getirir ve vurgular.`,
+          keys: comboToKeys(bindings.concordance, 'Seç'),
+        },
+        {
+          title: 'Otomatik Yayılım (Auto-Propagation)',
+          body: 'Bir segment onaylandığında aynı kaynak metne sahip diğer kilitsiz tekrarların hedefi otomatik doldurulur. Onaylı tekrarların üzerine yazma ve yayılanları doğrudan onaylama seçeneklerini Ayarlar → QA & Editör altından yönetebilirsiniz.',
+        },
+        {
+          title: 'Standart TMX 1.4 İçe ve Dışa Aktarma',
+          body: 'Çeviri Belleği sekmesinden diğer CAT araçlarından (Trados, memoQ, OmegaT vb.) gelen .tmx dosyalarını topluca içe aktarabilir veya yerel TM veritabanınızı .tmx olarak dışa aktarabilirsiniz.',
+        },
+      ],
+    },
+    {
+      id: 'qa',
+      title: 'MQM Kalite Kontrol (QA) & Raporlama',
+      subtitle: 'Ceza puanı ağırlıkları, deterministik kurallar ve HTML/PDF sertifika',
+      icon: ShieldCheck,
+      badge: '5. Kalite (QA)',
+      items: [
+        {
+          title: 'Deterministik Kural Denetimi',
+          body: `Üst çubuktaki Denetle butonu veya ${runQaKey} ile eksik çeviri, sayı/tarih uyuşmazlığı, uzunluk anomalisi, terimce ve yasaklı terim ihlalleri, etiket uyuşmazlığı, altyazı CPS/satır limiti ve kaynak↔hedef tutarsızlıkları taranır.`,
+          keys: comboToKeys(bindings.run_qa),
+        },
+        {
+          title: 'MQM Ceza Puanı ve Geçme Eşikleri',
+          body: 'Açık bulgular MQM standart ağırlıklarıyla puanlanır: Kritik = ×5, Uyarı = ×2, Öneri = ×0.5 ceza puanı (en az 100 kelime tabanı). 95 ve üzeri Geçti, 85–94.9 Revizyon, 85 altı Kaldı olarak derecelendirilir.',
+        },
+        {
+          title: 'Raporlama ve Yazdırılabilir PDF Sertifika',
+          body: 'QA sonuçlarını Markdown (.md), Excel uyumlu UTF-8 BOM CSV (.csv) veya monokrom Hermes başlıklı MQM Kalite Kontrol Sertifikası (.html) olarak indirebilir; HTML raporunu tek tıkla PDF olarak yazdırabilirsiniz.',
+        },
+      ],
+    },
+    {
+      id: 'ai',
+      title: 'Yapay Zekâ & Yerel LLM (NDA Modu)',
+      subtitle: 'OS anahtar kasası, Gemini bulut, Ollama / LM Studio ve NDA kilidi',
+      icon: Sparkles,
+      badge: '6. Yapay Zekâ',
+      items: [
+        {
+          title: 'Tekil & Toplu Bağlamlı Ön Çeviri',
+          body: `Satırdaki AI Çevir düğmesi (${aiTranslateKey}) veya üst araç çubuğundaki Boşları Ön Çevir düğmesi; komşu segmentleri, terimceyi, TM eşleşmesini ve çevirmen notunu dikkate alarak seçili sağlayıcıyla (Gemini veya Yerel LLM) taslak çeviri üretir.`,
+          keys: comboToKeys(bindings.ai_translate),
+        },
+        {
+          title: 'Yerel LLM (Ollama / LM Studio) ile %100 Çevrimdışı AI',
+          body: 'Ayarlar → AI & API sekmesinden Yerel LLM seçip Ollama (http://localhost:11434/v1) veya LM Studio (http://localhost:1234/v1) sunucunuza bağlanabilir, kurulu modelleri (qwen3:14b, gemma3:12b vb.) tek tıkla listeleyebilirsiniz.',
+        },
+        {
+          title: 'Proje Bazlı NDA / Yalnızca Yerel Mod Kilidi',
+          body: 'Gizli (NDA) projeler için sekme çubuğundan NDA Modu açıldığında Rust ağ katmanı tüm bulut AI isteklerini ağa çıkmadan reddeder ve yalnızca yerel loopback adreslerine (localhost, 127.0.0.1, ::1) izin verir.',
+        },
+        {
+          title: 'OS Anahtar Kasası (Keychain) Güvenliği',
+          body: 'API anahtarlarınız işletim sistemi kasasında (Windows Credential Manager / macOS Keychain / Linux Secret Service) saklanır; tüm LLM çağrıları Rust arka ucundan yürütülür ve gerçek anahtar önyüz JavaScript belleğine asla dönmez.',
+        },
+      ],
+    },
+    {
+      id: 'formats',
+      title: 'Desteklenen Formatlar',
+      subtitle: 'Kayıpsız içe/dışa aktarma (round-trip) ve format ipuçları',
+      icon: FileText,
+      badge: '7. Dosya Biçimleri',
+      items: [
+        {
+          title: 'Word (.docx)',
+          body: 'Paragraf düzeni, tablolar, dipnot/sonnot referansları, yer imleri ve kalın/italik/renk biçimlendirmeleri [1]...[/1] etiketleriyle korunur. Dışa aktarımda orijinal Word şablonu kayıpsız güncellenir.',
+        },
+        {
+          title: 'Düz Metin (.txt)',
+          body: 'UTF-8 ve UTF-8 BOM temizliğiyle Türkçe karakterler eksiksiz okunur. İçe aktarırken Paragraf bazlı (edebi metinler ve belgeler için varsayılan) veya kısaltma duyarlı Cümle bazlı mod seçilebilir; boş satırlar ve Split/Merge değişiklikleri dışa aktarımda korunur.',
+        },
+        {
+          title: 'Altyazı (.srt)',
+          body: 'Zaman kodları ve çok satırlı diyaloglar korunur. Editörde her satır için canlı saniye başına karakter (CPS) ve satır uzunluğu (krk) göstergeleri yer alır.',
+        },
+        {
+          title: 'Yerelleştirme (.json) & CAT (.xliff / .xlf)',
+          body: 'JSON dosyalarında iç içe anahtarlar, diziler, noktalı anahtarlar ve sayı/boolean değerler bozulmadan güncellenir. XLIFF 1.2 ve 2.0 dosyalarında <g>, <x/>, <ph>, <pc> gibi satır içi XML etiketleri kayıpsız korunur.',
+        },
+        {
+          title: 'Çeviri Belleği (.tmx) & Terimce (.tbx / .csv)',
+          body: 'TMX 1.4 ile çeviri belleği aktarımı, TBX ve CSV ile alan/not/yasaklı terim bilgilerini koruyan terimce paylaşımı desteklenir.',
+        },
+      ],
+    },
+  ];
+}
+
+function buildShortcutRows(bindings: ShortcutBindings): ShortcutRow[] {
+  const rows: ShortcutRow[] = [];
+  const tmAllStandard = TM_INSERT_ACTION_IDS.every(
+    (id, idx) => bindings[id] === `Ctrl+${idx + 1}`
+  );
+  let tmSummaryAdded = false;
+
+  for (const meta of SHORTCUT_ACTIONS) {
+    if (TM_INSERT_ACTION_IDS.includes(meta.id)) {
+      if (tmAllStandard) {
+        if (!tmSummaryAdded) {
+          tmSummaryAdded = true;
+          rows.push({
+            keys: ['Ctrl', '1..9'],
+            rawCombo: 'Ctrl+1 Ctrl+2 Ctrl+3 Ctrl+4 Ctrl+5 Ctrl+6 Ctrl+7 Ctrl+8 Ctrl+9 Ctrl+1..9',
+            action: '1–9 arası Fuzzy TM eşleşmesini uygula',
+            scope: 'Editör',
+            detail:
+              'Sağ paneldeki 1. ile 9. arasındaki TM önerisini fareye dokunmadan aktif hedefe yerleştirir.',
+          });
+        }
+        continue;
+      }
+    }
+
+    const combo = bindings[meta.id] ?? '';
+    const keys =
+      meta.id === 'concordance'
+        ? comboToKeys(combo, 'Seç') ?? []
+        : formatComboKeys(combo);
+
+    rows.push({
+      keys,
+      rawCombo: combo || 'Atanmamış',
+      action: meta.label,
+      scope: meta.scope,
+      detail: meta.description,
+    });
+  }
+
+  rows.push(
+    {
+      keys: ['Tab', '/', 'Enter'],
+      rawCombo: 'Tab Enter',
+      action: 'Seçili AutoSuggest önerisini ekle',
+      scope: 'AutoSuggest',
+      detail:
+        'Öneri penceresi açıkken vurgulu terimi/etiketi imleç konumuna yerleştirir.',
+    },
+    {
+      keys: ['Esc'],
+      rawCombo: 'Esc',
+      action: 'Açık menü, pencere veya öneriyi kapat',
+      scope: 'Genel',
+      detail:
+        'AutoSuggest, hızlı terim, segmente git, Bul/Değiştir veya modal pencereleri kapatır.',
+    }
+  );
+
+  return rows;
+}
 
 const CATEGORY_PILLS: Array<{ id: GuideCategoryId; label: string }> = [
   { id: 'all', label: 'Tümü' },
@@ -347,6 +362,9 @@ function normalizeSearch(text: string): string {
 }
 
 function KeyCapList({ keys }: { keys: string[] }) {
+  if (keys.length === 0) {
+    return <span className="text-xs italic text-fg-subtle">Atanmamış</span>;
+  }
   return (
     <span className="inline-flex flex-wrap items-center gap-1">
       {keys.map((k, idx) =>
@@ -372,18 +390,31 @@ function KeyCapList({ keys }: { keys: string[] }) {
 export function GuideView({
   onBackToEditor,
   hasActiveSegments,
+  shortcutProfileId,
+  shortcutBindings,
+  hasCustomShortcuts,
+  onOpenShortcutSettings,
 }: GuideViewProps) {
   const [query, setQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState<GuideCategoryId>('all');
+
+  const profileMeta = getShortcutProfileMeta(shortcutProfileId);
+  const guideSections = useMemo(
+    () => buildGuideSections(shortcutBindings),
+    [shortcutBindings]
+  );
+  const shortcutRows = useMemo(
+    () => buildShortcutRows(shortcutBindings),
+    [shortcutBindings]
+  );
 
   const normalizedQuery = normalizeSearch(query);
 
   const filteredSections = useMemo(() => {
     if (activeCategory === 'shortcuts') return [];
 
-    return GUIDE_SECTIONS.filter(
-      (sec) => activeCategory === 'all' || sec.id === activeCategory
-    )
+    return guideSections
+      .filter((sec) => activeCategory === 'all' || sec.id === activeCategory)
       .map((sec) => {
         if (!normalizedQuery) return sec;
         const sectionMatches =
@@ -396,24 +427,25 @@ export function GuideView({
             normalizeSearch(item.title).includes(normalizedQuery) ||
             normalizeSearch(item.body).includes(normalizedQuery) ||
             (item.keys &&
-              normalizeSearch(item.keys.join(' ')).includes(normalizedQuery))
+              normalizeSearch(item.keys.join('+')).includes(normalizedQuery))
         );
         return { ...sec, items: matchingItems };
       })
       .filter((sec) => sec.items.length > 0);
-  }, [activeCategory, normalizedQuery]);
+  }, [guideSections, activeCategory, normalizedQuery]);
 
   const filteredShortcuts = useMemo(() => {
     if (activeCategory !== 'all' && activeCategory !== 'shortcuts') return [];
-    if (!normalizedQuery) return SHORTCUT_ROWS;
-    return SHORTCUT_ROWS.filter(
+    if (!normalizedQuery) return shortcutRows;
+    return shortcutRows.filter(
       (row) =>
         normalizeSearch(row.action).includes(normalizedQuery) ||
         normalizeSearch(row.scope).includes(normalizedQuery) ||
         normalizeSearch(row.detail).includes(normalizedQuery) ||
-        normalizeSearch(row.keys.join(' ')).includes(normalizedQuery)
+        normalizeSearch(row.rawCombo).includes(normalizedQuery) ||
+        normalizeSearch(row.keys.join('+')).includes(normalizedQuery)
     );
-  }, [activeCategory, normalizedQuery]);
+  }, [shortcutRows, activeCategory, normalizedQuery]);
 
   const totalMatches =
     filteredSections.reduce((sum, s) => sum + s.items.length, 0) +
@@ -432,13 +464,27 @@ export function GuideView({
               <h2 className="font-heading text-lg font-bold text-fg">
                 Rehber &amp; İpuçları
               </h2>
-              <kbd className="rounded-xs border border-line bg-surface px-1.5 py-0.5 font-mono text-xs text-fg-muted">
-                F1
-              </kbd>
+              {shortcutBindings.toggle_guide && (
+                <kbd className="rounded-xs border border-line bg-surface px-1.5 py-0.5 font-mono text-xs text-fg-muted">
+                  {shortcutBindings.toggle_guide}
+                </kbd>
+              )}
+              <button
+                type="button"
+                onClick={onOpenShortcutSettings}
+                className="inline-flex items-center gap-1 rounded-badge border border-line bg-surface px-2 py-0.5 text-xs font-medium text-fg-secondary transition hover:border-accent-border hover:text-accent-fg"
+                title="Kısayol profilini değiştir veya özelleştir"
+              >
+                <Keyboard className="h-3 w-3 text-accent-icon" />
+                <span>
+                  Profil: {profileMeta.shortName}
+                  {hasCustomShortcuts ? ' (Özel)' : ''}
+                </span>
+              </button>
             </div>
             <p className="text-[13px] text-fg-muted">
               Hermes — CAT &amp; QA Studio iş akışı rehberi, desteklenen dosya
-              biçimleri ve tam klavye kısayolları referansı
+              biçimleri ve seçili profilinize göre canlı klavye kısayolları
             </p>
           </div>
         </div>
@@ -461,7 +507,7 @@ export function GuideView({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Rehberde ve kısayollarda ara... (örn. Ctrl+Enter, .txt, MQM, yumuşama, kilit, TMX)"
+            placeholder="Rehberde ve kısayollarda ara... (örn. F8, Ctrl+G, .txt, MQM, etiket, kilit, TMX)"
             aria-label="Rehberde ara"
             className="w-full rounded-control border border-line bg-input py-2.5 pl-9 pr-10 text-[13.5px] text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
           />
@@ -581,7 +627,7 @@ export function GuideView({
             </div>
           )}
 
-          {/* 8. Full Keyboard Shortcuts Reference Table */}
+          {/* 8. Dynamic Keyboard Shortcuts Reference Table */}
           {filteredShortcuts.length > 0 && (
             <section className="overflow-hidden rounded-card border border-line-subtle bg-surface shadow-card">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle bg-subtle px-4 py-3.5">
@@ -591,17 +637,28 @@ export function GuideView({
                   </span>
                   <div>
                     <h3 className="font-heading text-[15px] font-semibold text-fg">
-                      Tam Klavye Kısayolları Tablosu
+                      Aktif Klavye Kısayolları ({profileMeta.shortName}
+                      {hasCustomShortcuts ? ' — Özelleştirilmiş' : ''})
                     </h3>
                     <p className="text-xs text-fg-muted">
-                      Türkçe Q klavye (AltGr) ile çakışmayan, tek elde hızlı
-                      çalışma için optimize edilmiş kısayollar
+                      Bu tablo seçili profilinizin ve özel tuş atamalarınızın
+                      anlık durumunu gösterir
                     </p>
                   </div>
                 </div>
-                <span className="rounded-badge border border-line-subtle bg-surface px-2 py-0.5 text-xs font-medium tabular-nums text-fg-muted">
-                  8. Kısayollar ({filteredShortcuts.length})
-                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={onOpenShortcutSettings}
+                    className="inline-flex items-center gap-1 rounded-control border border-line bg-surface px-2.5 py-1 text-xs font-medium text-fg-secondary transition hover:border-accent-border hover:text-accent-fg"
+                  >
+                    <Settings className="h-3.5 w-3.5" />
+                    <span>Özelleştir</span>
+                  </button>
+                  <span className="rounded-badge border border-line-subtle bg-surface px-2 py-0.5 text-xs font-medium tabular-nums text-fg-muted">
+                    8. Kısayollar ({filteredShortcuts.length})
+                  </span>
+                </div>
               </div>
 
               <div className="overflow-x-auto">

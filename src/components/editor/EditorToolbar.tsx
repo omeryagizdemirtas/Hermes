@@ -1,13 +1,18 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import {
+  AlertCircle,
   ChevronDown,
   Eraser,
   Loader2,
+  Lock,
+  MessageSquare,
   PanelRightOpen,
   RotateCcw,
+  Ruler,
   Search,
   Sparkles,
   StopCircle,
+  X,
 } from 'lucide-react';
 import { FindReplaceBar, type FindScope } from '../FindReplaceBar';
 import type {
@@ -26,9 +31,15 @@ export interface EditorToolbarProps {
   onPreTranslateEmptySegments: () => void;
   onCancelBatchPreTranslate: () => void;
   onRequestClear: (action: ClearAction) => void;
+  showInvisibles: boolean;
+  onToggleShowInvisibles: () => void;
+  defaultMaxChars?: number;
+  onSetProjectDefaultMaxChars: (maxChars: number | undefined) => void;
   isRightPanelCollapsed: boolean;
   onToggleRightPanel?: () => void;
   rightPanelBadgeCount?: number;
+  findShortcut?: string;
+  findReplaceShortcut?: string;
   // Find & Replace props
   findOpen: boolean;
   onToggleFindOpen: () => void;
@@ -66,9 +77,15 @@ export function EditorToolbar({
   onPreTranslateEmptySegments,
   onCancelBatchPreTranslate,
   onRequestClear,
+  showInvisibles,
+  onToggleShowInvisibles,
+  defaultMaxChars,
+  onSetProjectDefaultMaxChars,
   isRightPanelCollapsed,
   onToggleRightPanel,
   rightPanelBadgeCount,
+  findShortcut,
+  findReplaceShortcut,
   findOpen,
   onToggleFindOpen,
   onCloseFind,
@@ -92,21 +109,35 @@ export function EditorToolbar({
   findInputRef,
 }: EditorToolbarProps) {
   const [clearMenuOpen, setClearMenuOpen] = useState(false);
+  const [limitMenuOpen, setLimitMenuOpen] = useState(false);
+  const [limitDraft, setLimitDraft] = useState('');
   const clearMenuRef = useRef<HTMLDivElement | null>(null);
+  const limitMenuRef = useRef<HTMLDivElement | null>(null);
   const isBatchRunning = Boolean(batchProgress);
 
   useEffect(() => {
-    if (!clearMenuOpen) return;
+    if (!clearMenuOpen && !limitMenuOpen) return;
     const onPointerDown = (e: MouseEvent) => {
       if (
+        clearMenuOpen &&
         clearMenuRef.current &&
         !clearMenuRef.current.contains(e.target as Node)
       ) {
         setClearMenuOpen(false);
       }
+      if (
+        limitMenuOpen &&
+        limitMenuRef.current &&
+        !limitMenuRef.current.contains(e.target as Node)
+      ) {
+        setLimitMenuOpen(false);
+      }
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setClearMenuOpen(false);
+      if (e.key === 'Escape') {
+        setClearMenuOpen(false);
+        setLimitMenuOpen(false);
+      }
     };
     document.addEventListener('mousedown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
@@ -114,7 +145,7 @@ export function EditorToolbar({
       document.removeEventListener('mousedown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [clearMenuOpen]);
+  }, [clearMenuOpen, limitMenuOpen]);
 
   return (
     <>
@@ -173,6 +204,15 @@ export function EditorToolbar({
                         : 'text-fg-muted hover:bg-subtle-hover hover:text-fg'
                     }`}
                   >
+                    {f.id === 'qa_errors' && (
+                      <AlertCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    )}
+                    {f.id === 'locked' && (
+                      <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    )}
+                    {f.id === 'commented' && (
+                      <MessageSquare className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    )}
                     <span>{f.label}</span>
                     <span
                       className={`rounded-xs px-1.5 py-0.5 text-xs font-medium leading-none tabular-nums ${
@@ -217,9 +257,152 @@ export function EditorToolbar({
 
                 <button
                   type="button"
+                  onClick={onToggleShowInvisibles}
+                  aria-pressed={showInvisibles}
+                  aria-label="Görünmez karakterleri göster veya gizle"
+                  title="Görünmez karakterleri göster (boşluk ·, NBSP °, sekme →, satır sonu ↵, gizli Unicode)"
+                  className={`inline-flex items-center justify-center rounded-control border px-2 py-1.5 font-mono text-xs font-semibold leading-none transition ${
+                    showInvisibles
+                      ? 'border-accent-border bg-accent-soft text-accent-fg'
+                      : 'border-line bg-surface text-fg-secondary hover:bg-subtle'
+                  }`}
+                >
+                  ¶
+                </button>
+
+                {/* Project-wide Character Limit Popover */}
+                <div className="relative" ref={limitMenuRef}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLimitDraft(
+                        defaultMaxChars ? String(defaultMaxChars) : ''
+                      );
+                      setLimitMenuOpen((v) => !v);
+                    }}
+                    aria-haspopup="dialog"
+                    aria-expanded={limitMenuOpen}
+                    title={
+                      defaultMaxChars
+                        ? `Proje geneli karakter limiti: ${defaultMaxChars} (değiştirmek için tıklayın)`
+                        : 'Proje geneli karakter limiti belirle (UI / altyazı vb.)'
+                    }
+                    className={`inline-flex items-center gap-1 rounded-control border px-2 py-1.5 text-xs font-medium tabular-nums transition ${
+                      defaultMaxChars || limitMenuOpen
+                        ? 'border-accent-border bg-accent-soft text-accent-fg'
+                        : 'border-line bg-surface text-fg-secondary hover:bg-subtle'
+                    }`}
+                  >
+                    <Ruler className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">
+                      {defaultMaxChars ? `Max ${defaultMaxChars}` : 'Limit'}
+                    </span>
+                  </button>
+
+                  {limitMenuOpen && (
+                    <div
+                      role="dialog"
+                      aria-label="Proje karakter limiti"
+                      className="absolute right-0 top-full z-30 mt-1.5 w-64 rounded-card border border-line bg-elevated p-3 shadow-popover"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-fg">
+                          Proje Karakter Limiti
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setLimitMenuOpen(false)}
+                          aria-label="Kapat"
+                          className="rounded-xs p-0.5 text-fg-muted hover:bg-subtle-hover hover:text-fg"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+
+                      <p className="mt-1 text-[11px] leading-snug text-fg-muted">
+                        Etiketsiz hedef uzunluğunu tüm segmentlerde izler.
+                        XLIFF veya satır bazlı özel limitler korunur.
+                      </p>
+
+                      <div className="mt-2 flex flex-wrap gap-1">
+                        {[
+                          { val: 42, label: '42 (Altyazı)' },
+                          { val: 60, label: '60 (UI)' },
+                          { val: 120, label: '120' },
+                          { val: 160, label: '160' },
+                        ].map((preset) => (
+                          <button
+                            key={preset.val}
+                            type="button"
+                            onClick={() => {
+                              onSetProjectDefaultMaxChars(preset.val);
+                              setLimitMenuOpen(false);
+                            }}
+                            className={`rounded-xs border px-2 py-0.5 text-xs font-medium tabular-nums transition ${
+                              defaultMaxChars === preset.val
+                                ? 'border-accent-border bg-accent-soft text-accent-fg'
+                                : 'border-line bg-subtle text-fg-secondary hover:border-accent-border hover:text-fg'
+                            }`}
+                          >
+                            {preset.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const parsed = Number.parseInt(limitDraft.trim(), 10);
+                          if (Number.isFinite(parsed) && parsed > 0) {
+                            onSetProjectDefaultMaxChars(parsed);
+                            setLimitMenuOpen(false);
+                          }
+                        }}
+                        className="mt-2.5 flex items-center gap-1.5"
+                      >
+                        <input
+                          type="number"
+                          min={1}
+                          max={100000}
+                          value={limitDraft}
+                          onChange={(e) => setLimitDraft(e.target.value)}
+                          placeholder="Örn. 80"
+                          aria-label="Özel karakter limiti"
+                          className="w-full rounded-control border border-line bg-input px-2.5 py-1 font-mono text-xs text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none"
+                        />
+                        <button
+                          type="submit"
+                          className="shrink-0 rounded-control bg-accent px-2.5 py-1 text-xs font-semibold text-on-accent transition hover:bg-accent-hover"
+                        >
+                          Uygula
+                        </button>
+                      </form>
+
+                      {defaultMaxChars && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onSetProjectDefaultMaxChars(undefined);
+                            setLimitMenuOpen(false);
+                          }}
+                          className="mt-2 w-full rounded-control border border-line bg-surface py-1 text-xs font-medium text-danger-fg transition hover:border-danger-border hover:bg-danger-soft"
+                        >
+                          Proje Limitini Kaldır
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <button
+                  type="button"
                   onClick={onToggleFindOpen}
                   aria-expanded={findOpen}
-                  title="Bul & Değiştir (Ctrl+F / Ctrl+H)"
+                  title={`Bul & Değiştir${
+                    findShortcut || findReplaceShortcut
+                      ? ` (${[findShortcut, findReplaceShortcut].filter(Boolean).join(' / ')})`
+                      : ''
+                  }`}
                   className={`inline-flex items-center gap-1 rounded-control border px-2.5 py-1.5 text-xs font-medium transition ${
                     findOpen
                       ? 'border-accent-border bg-accent-soft text-accent-fg'

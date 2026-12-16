@@ -186,6 +186,7 @@
   --lg-scrollbar-track: #f4f6f9;
   --lg-scrollbar-thumb: #cbd5e1;
   --lg-scrollbar-thumb-hover: #94a3b8;
+  --lg-editor-line-height: 1.58;
 }
 
 [data-theme='dark'] {
@@ -197,34 +198,34 @@
   --lg-shadow-popover: 0 20px 35px -8px rgba(0, 0, 0, 0.65);
   --lg-shadow-modal: 0 25px 50px -12px rgba(0, 0, 0, 0.75);
 
-  /* Surfaces (preserves original dark palette) */
-  --lg-bg-canvas: #0b0f19;
-  --lg-bg-header: rgba(11, 15, 25, 0.95);
-  --lg-bg-surface: #111827;
-  --lg-bg-surface-alpha: rgba(17, 24, 39, 0.9);
-  --lg-bg-subtle: #0d1322;
-  --lg-bg-subtle-hover: #141c2f;
-  --lg-bg-muted: #1e293b;
-  --lg-bg-muted-hover: #283548;
-  --lg-bg-elevated: #111827;
-  --lg-bg-input: #0b0f19;
-  --lg-bg-input-readonly: rgba(15, 23, 42, 0.55);
-  --lg-bg-row-locked: rgba(15, 23, 42, 0.45);
-  --lg-bg-overlay: rgba(0, 0, 0, 0.62);
-  --lg-bg-drag-overlay: rgba(30, 27, 75, 0.72);
-  --lg-bg-counter-active: rgba(0, 0, 0, 0.25);
+  /* Surfaces (WCAG 2.2 AA tuned dark charcoal — avoids pure #000000 halation) */
+  --lg-bg-canvas: #121418;
+  --lg-bg-header: rgba(18, 20, 24, 0.94);
+  --lg-bg-surface: #1a1d24;
+  --lg-bg-surface-alpha: rgba(26, 29, 36, 0.92);
+  --lg-bg-subtle: #161920;
+  --lg-bg-subtle-hover: #212530;
+  --lg-bg-muted: #262b36;
+  --lg-bg-muted-hover: #303746;
+  --lg-bg-elevated: #1e222b;
+  --lg-bg-input: #14171d;
+  --lg-bg-input-readonly: rgba(20, 23, 29, 0.65);
+  --lg-bg-row-locked: rgba(30, 34, 43, 0.65);
+  --lg-bg-overlay: rgba(8, 10, 14, 0.68);
+  --lg-bg-drag-overlay: rgba(26, 29, 46, 0.78);
+  --lg-bg-counter-active: rgba(0, 0, 0, 0.28);
 
-  /* Borders */
-  --lg-border-subtle: rgba(51, 65, 85, 0.55);
-  --lg-border-default: rgba(51, 65, 85, 0.85);
-  --lg-border-strong: #475569;
+  /* Borders (WCAG 2.2 AA >= 3:1 non-text contrast against #1a1d24 surface) */
+  --lg-border-subtle: #666f7f;
+  --lg-border-default: #778194;
+  --lg-border-strong: #8e98ac;
 
-  /* Foreground / Text */
-  --lg-fg-primary: #f1f5f9;
-  --lg-fg-secondary: #cbd5e1;
-  --lg-fg-muted: #94a3b8;
-  --lg-fg-subtle: #64748b;
-  --lg-fg-on-accent: #ffffff;
+  /* Foreground / Text (comfortable off-white #eaecef — avoids #ffffff halation) */
+  --lg-fg-primary: #eaecef;
+  --lg-fg-secondary: #cfd5df;
+  --lg-fg-muted: #9da7b8;
+  --lg-fg-subtle: #8b96a8;
+  --lg-fg-on-accent: #f0f2f5;
 
   /* Brand Identity (Hermes Architectural Cobalt — Dark Mode) */
   --lg-brand-mark: #98b6ee;
@@ -276,7 +277,7 @@
   /* Danger (Rose) */
   --lg-danger-solid: #e11d48;
   --lg-danger-solid-hover: #f43f5e;
-  --lg-danger-on-solid: #ffffff;
+  --lg-danger-on-solid: #f0f2f5;
   --lg-danger-fg: #fda4af;
   --lg-danger-icon: #fb7185;
   --lg-danger-bar: #f43f5e;
@@ -289,7 +290,7 @@
   /* Warning (Amber) */
   --lg-warning-solid: #d97706;
   --lg-warning-solid-hover: #f59e0b;
-  --lg-warning-on-solid: #ffffff;
+  --lg-warning-on-solid: #f0f2f5;
   --lg-warning-fg: #fcd34d;
   --lg-warning-icon: #fbbf24;
   --lg-warning-bar: #fbbf24;
@@ -318,7 +319,7 @@
 
   --lg-ai-solid: #7c3aed;
   --lg-ai-solid-hover: #8b5cf6;
-  --lg-ai-on-solid: #ffffff;
+  --lg-ai-on-solid: #f0f2f5;
   --lg-ai-fg: #ddd6fe;
   --lg-ai-icon: #a78bfa;
   --lg-ai-soft: rgba(139, 92, 246, 0.16);
@@ -354,13 +355,14 @@
   --lg-yellow-soft-hover: rgba(234, 179, 8, 0.25);
   --lg-yellow-border: rgba(234, 179, 8, 0.45);
 
-  /* Progress & Scrollbar */
+  /* Progress & Scrollbar & Dark Reading Line-Height */
   --lg-progress-from: #6366f1;
   --lg-progress-via: #8b5cf6;
   --lg-progress-to: #34d399;
-  --lg-scrollbar-track: #0b0f19;
-  --lg-scrollbar-thumb: #1e293b;
-  --lg-scrollbar-thumb-hover: #334155;
+  --lg-scrollbar-track: #121418;
+  --lg-scrollbar-thumb: #303746;
+  --lg-scrollbar-thumb-hover: #475166;
+  --lg-editor-line-height: 1.65;
 }
 
 @theme {

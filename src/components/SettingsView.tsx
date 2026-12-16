@@ -6,6 +6,7 @@ import {
   Cloud,
   Eye,
   EyeOff,
+  Keyboard,
   KeyRound,
   Loader2,
   Lock,
@@ -30,6 +31,7 @@ import { AVAILABLE_GEMINI_MODELS } from '../engine/geminiQa';
 import { invokeLlmTestConnection } from '../services/llmService';
 import { isTauriRuntime } from '../services/tmService';
 import { HermesLogo } from './HermesLogo';
+import { ShortcutSettingsPanel } from './ShortcutSettingsPanel';
 import {
   DEFAULT_LOCAL_LLM_BASE_URL,
   DEFAULT_QA_EDITOR_SETTINGS,
@@ -40,6 +42,13 @@ import {
   type QaEditorSettings,
   type SettingsTab,
 } from '../types/qa';
+import type {
+  ShortcutActionId,
+  ShortcutBindings,
+  ShortcutConfig,
+  ShortcutConflict,
+  ShortcutProfileId,
+} from '../utils/shortcutProfiles';
 
 interface SettingsViewProps {
   activeTab: SettingsTab;
@@ -49,10 +58,18 @@ interface SettingsViewProps {
   localTokenStatus: ApiKeyStatus;
   activeProjectLocalOnly: boolean;
   qaEditorSettings: QaEditorSettings;
+  shortcutConfig: ShortcutConfig;
+  shortcutBindings: ShortcutBindings;
+  shortcutConflicts: ShortcutConflict[];
+  hasCustomShortcuts: boolean;
   onSaveAiSettings: (next: AiSettings) => void;
   onSaveApiKey: (provider: AiProvider, key: string) => Promise<boolean>;
   onDeleteApiKey: (provider: AiProvider) => Promise<void>;
   onSaveQaEditor: (next: QaEditorSettings) => void;
+  onSelectShortcutProfile: (profileId: ShortcutProfileId) => void;
+  onUpdateShortcutOverride: (actionId: ShortcutActionId, combo: string) => void;
+  onResetShortcuts: () => void;
+  onImportShortcutConfig: (config: ShortcutConfig) => void;
   onNotify: (msg: string, variant?: 'success' | 'error' | 'info') => void;
 }
 
@@ -64,10 +81,18 @@ export function SettingsView({
   localTokenStatus,
   activeProjectLocalOnly,
   qaEditorSettings,
+  shortcutConfig,
+  shortcutBindings,
+  shortcutConflicts,
+  hasCustomShortcuts,
   onSaveAiSettings,
   onSaveApiKey,
   onDeleteApiKey,
   onSaveQaEditor,
+  onSelectShortcutProfile,
+  onUpdateShortcutOverride,
+  onResetShortcuts,
+  onImportShortcutConfig,
   onNotify,
 }: SettingsViewProps) {
   const { themePreference, resolvedTheme, setThemePreference } = useTheme();
@@ -304,12 +329,18 @@ export function SettingsView({
   ];
 
   return (
-    <div className="mx-auto max-w-3xl space-y-5">
+    <div
+      className={`mx-auto space-y-5 ${
+        activeTab === 'shortcuts' ? 'max-w-4xl' : 'max-w-3xl'
+      }`}
+    >
       {/* Header */}
       <div className="flex items-center gap-3">
         <div className="flex h-10 w-10 items-center justify-center rounded-card bg-accent-soft text-accent-icon">
           {activeTab === 'qa-editor' ? (
             <SlidersHorizontal className="h-5 w-5" />
+          ) : activeTab === 'shortcuts' ? (
+            <Keyboard className="h-5 w-5" />
           ) : (
             <Sparkles className="h-5 w-5" />
           )}
@@ -319,8 +350,8 @@ export function SettingsView({
             Uygulama Ayarları
           </h2>
           <p className="text-[13px] text-fg-muted">
-            Hermes görünüm teması, deterministik QA eşikleri, editör tercihleri
-            ve Gemini API yapılandırması
+            Hermes görünüm teması, QA eşikleri, Trados/memoQ klavye kısayol
+            profilleri ve AI yapılandırması
           </p>
         </div>
       </div>
@@ -328,7 +359,7 @@ export function SettingsView({
       {/* Tabbed Container */}
       <div className="overflow-hidden rounded-modal border border-line-subtle bg-surface shadow-card">
         <div
-          className="grid grid-cols-2 gap-1 border-b border-line-subtle bg-subtle p-1.5"
+          className="grid grid-cols-3 gap-1 border-b border-line-subtle bg-subtle p-1.5"
           role="tablist"
           aria-label="Ayar sekmeleri"
         >
@@ -345,6 +376,27 @@ export function SettingsView({
           >
             <SlidersHorizontal className="h-3.5 w-3.5 text-accent-icon" />
             <span>QA &amp; Editör</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'shortcuts'}
+            onClick={() => onTabChange('shortcuts')}
+            className={`flex items-center justify-center gap-2 rounded-control px-3 py-2.5 text-[13px] font-semibold transition ${
+              activeTab === 'shortcuts'
+                ? 'bg-surface text-fg shadow-xs ring-1 ring-line'
+                : 'text-fg-muted hover:text-fg'
+            }`}
+          >
+            <Keyboard className="h-3.5 w-3.5 text-accent-icon" />
+            <span>Klavye Kısayolları</span>
+            {shortcutConflicts.length > 0 && (
+              <span
+                className="h-2 w-2 rounded-full bg-danger-icon"
+                title={`${shortcutConflicts.length} kısayol çakışması`}
+              />
+            )}
           </button>
 
           <button
@@ -793,6 +845,18 @@ export function SettingsView({
                   </div>
                 </div>
               </>
+            ) : activeTab === 'shortcuts' ? (
+              <ShortcutSettingsPanel
+                config={shortcutConfig}
+                bindings={shortcutBindings}
+                conflicts={shortcutConflicts}
+                hasCustomOverrides={hasCustomShortcuts}
+                onSelectProfile={onSelectShortcutProfile}
+                onUpdateOverride={onUpdateShortcutOverride}
+                onResetOverrides={onResetShortcuts}
+                onImportConfig={onImportShortcutConfig}
+                onNotify={onNotify}
+              />
             ) : (
               <>
                 {!isDesktop && (
@@ -1350,13 +1414,19 @@ export function SettingsView({
           </div>
 
           <div className="flex items-center justify-end border-t border-line-subtle bg-subtle px-5 py-3.5">
-            <button
-              type="submit"
-              className="inline-flex items-center gap-1.5 rounded-control bg-accent px-4 py-2 text-[13px] font-semibold text-on-accent shadow-xs transition hover:bg-accent-hover"
-            >
-              <Check className="h-3.5 w-3.5" />
-              Ayarları Kaydet
-            </button>
+            {activeTab === 'shortcuts' ? (
+              <span className="text-xs text-fg-muted">
+                Kısayol değişiklikleri anında uygulanır ve otomatik kaydedilir.
+              </span>
+            ) : (
+              <button
+                type="submit"
+                className="inline-flex items-center gap-1.5 rounded-control bg-accent px-4 py-2 text-[13px] font-semibold text-on-accent shadow-xs transition hover:bg-accent-hover"
+              >
+                <Check className="h-3.5 w-3.5" />
+                Ayarları Kaydet
+              </button>
+            )}
           </div>
         </form>
       </div>

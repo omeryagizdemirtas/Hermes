@@ -124,6 +124,10 @@ export default function App() {
     proj.confirmSegmentWithPropagation(segmentId, tm.saveSegmentToTm);
   });
 
+  const handleConfirmSegmentWithoutTm = useEventCallback((segmentId: string) => {
+    proj.confirmSegmentWithoutTm(segmentId);
+  });
+
   const handleToggleConfirmSegment = useEventCallback((segmentId: string) => {
     proj.toggleConfirmSegment(segmentId, tm.saveSegmentToTm);
   });
@@ -177,6 +181,11 @@ export default function App() {
   );
 
   useGlobalEditorShortcuts({
+    bindings: settings.shortcutBindings,
+    isEditorActive: activeSection === 'editor',
+    isModalBlocking:
+      Boolean(fileImport.pendingTxtImport) ||
+      Boolean(exportFlow.pendingEmptyExport),
     segmentCount: proj.segments.length,
     activeSegment: proj.activeSegment,
     fuzzyMatches: tm.fuzzyMatches,
@@ -193,6 +202,7 @@ export default function App() {
     }, [qa.handleRunQa]),
     onOpenConcordance: handleOpenConcordance,
     onApplyTmTarget: tm.handleApplyTmTarget,
+    onNotify: showToast,
   });
 
   const hasContent =
@@ -236,6 +246,7 @@ export default function App() {
         hasTargetText={hasTargetText}
         hasQaReport={qa.activeQa.hasRunQa}
         importedFormat={proj.activeProject.importedFile?.format}
+        runQaShortcut={settings.shortcutBindings.run_qa}
         onRunQa={() => void qa.handleRunQa()}
         onGeminiButtonClick={qa.handleGeminiButtonClick}
         onCopyTarget={exportFlow.handleCopyTarget}
@@ -267,6 +278,10 @@ export default function App() {
             confirmedSegmentIds={proj.activeProject.confirmedSegmentIds}
             localOnlyPolicy={proj.activeLocalOnly}
             onToggleLocalOnlyPolicy={proj.handleToggleLocalOnlyPolicy}
+            shortcutProfileId={settings.shortcutConfig.profileId}
+            hasCustomShortcuts={settings.hasCustomShortcuts}
+            hasShortcutConflicts={settings.shortcutConflicts.length > 0}
+            onOpenShortcutSettings={() => openSettingsAtTab('shortcuts')}
             onSelectProject={proj.handleSelectProject}
             onCreateProject={proj.handleCreateProject}
             onRenameProject={proj.handleRenameProject}
@@ -287,6 +302,14 @@ export default function App() {
                     segmentationMode={proj.activeProject.segmentationMode}
                     importedFile={proj.activeProject.importedFile}
                     qaEditorSettings={settings.qaEditorSettings}
+                    shortcutBindings={settings.shortcutBindings}
+                    showInvisibles={settings.showInvisibles}
+                    onToggleShowInvisibles={settings.handleToggleShowInvisibles}
+                    defaultMaxChars={proj.activeProject.defaultMaxChars}
+                    onSetProjectDefaultMaxChars={
+                      proj.handleSetProjectDefaultMaxChars
+                    }
+                    onSetSegmentMaxChars={proj.handleSetSegmentMaxChars}
                     sourceLang={proj.sourceLang}
                     targetLang={proj.targetLang}
                     targetLangIso={getLangIso(proj.targetLang)}
@@ -305,6 +328,8 @@ export default function App() {
                     onCancelBatchPreTranslate={qa.handleCancelBatchPreTranslate}
                     onToggleConfirmSegment={handleToggleConfirmSegment}
                     onConfirmSegment={handleConfirmSegment}
+                    onConfirmSegmentWithoutTm={handleConfirmSegmentWithoutTm}
+                    onAddGlossaryTerm={tm.handleAddTerm}
                     onSegmentTargetChange={proj.handleSegmentTargetChange}
                     onBulkUpdateTargets={proj.handleBulkUpdateTargets}
                     onToggleLockSegment={proj.handleToggleLockSegment}
@@ -376,6 +401,7 @@ export default function App() {
                     activeSegment={proj.activeSegment}
                     sourceLang={proj.sourceLang}
                     targetLang={proj.targetLang}
+                    shortcutBindings={settings.shortcutBindings}
                     fuzzyMatches={tm.fuzzyMatches}
                     isSearchingFuzzy={tm.isSearchingFuzzy}
                     concordanceQuery={tm.concordanceQuery}
@@ -487,6 +513,10 @@ export default function App() {
               <GuideView
                 hasActiveSegments={proj.segments.length > 0}
                 onBackToEditor={() => setActiveSection('editor')}
+                shortcutProfileId={settings.shortcutConfig.profileId}
+                shortcutBindings={settings.shortcutBindings}
+                hasCustomShortcuts={settings.hasCustomShortcuts}
+                onOpenShortcutSettings={() => openSettingsAtTab('shortcuts')}
               />
             )}
 
@@ -499,10 +529,18 @@ export default function App() {
                 localTokenStatus={settings.localTokenStatus}
                 activeProjectLocalOnly={proj.activeLocalOnly}
                 qaEditorSettings={settings.qaEditorSettings}
+                shortcutConfig={settings.shortcutConfig}
+                shortcutBindings={settings.shortcutBindings}
+                shortcutConflicts={settings.shortcutConflicts}
+                hasCustomShortcuts={settings.hasCustomShortcuts}
                 onSaveAiSettings={settings.handleSaveAiSettings}
                 onSaveApiKey={settings.handleSaveApiKey}
                 onDeleteApiKey={settings.handleDeleteApiKey}
                 onSaveQaEditor={settings.handleSaveQaEditorSettings}
+                onSelectShortcutProfile={settings.handleSelectShortcutProfile}
+                onUpdateShortcutOverride={settings.handleUpdateShortcutOverride}
+                onResetShortcuts={settings.handleResetShortcuts}
+                onImportShortcutConfig={settings.handleImportShortcutConfig}
                 onNotify={showToast}
               />
             )}
