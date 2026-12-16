@@ -749,4 +749,38 @@ describe('Phase 4B — Agency & Localization File Formats + SRX 2.0 Engine', () 
       'ikinci parça burada.',
     ]);
   });
+
+  it('keeps built-in SRX rules case-sensitive so lowercase rules do not match uppercase sentence starts', () => {
+    expect(
+      segmentTextWithSrx(
+        'The war ended in 1945. Everyone went home.',
+        'auto',
+        BUILT_IN_SRX_RULESET
+      )
+    ).toEqual(['The war ended in 1945.', 'Everyone went home.']);
+
+    expect(
+      segmentTextWithSrx(
+        'I said no. She left anyway.',
+        'auto',
+        BUILT_IN_SRX_RULESET
+      )
+    ).toEqual(['I said no.', 'She left anyway.']);
+
+    expect(
+      segmentTextWithSrx(
+        'He waited... Then he left.',
+        'auto',
+        BUILT_IN_SRX_RULESET
+      )
+    ).toEqual(['He waited...', 'Then he left.']);
+
+    expect(
+      segmentTextWithSrx('20. yüzyıl başladı.', 'auto', BUILT_IN_SRX_RULESET)
+    ).toEqual(['20. yüzyıl başladı.']);
+
+    expect(
+      segmentTextWithSrx('Dr. Smith arrived.', 'auto', BUILT_IN_SRX_RULESET)
+    ).toEqual(['Dr. Smith arrived.']);
+  });
 });

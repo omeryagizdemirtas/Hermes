@@ -32,7 +32,7 @@ export interface StoredSrxState {
 
 const SRX_STORAGE_KEY = 'hermes_srx_ruleset_v1';
 
-// Built-in Turkish non-break abbreviations (case-insensitive via (?i) -> JS 'iu' flag)
+// Built-in Turkish non-break abbreviations (case-sensitive to avoid matching lowercase words)
 const TR_ABBREVIATIONS = [
   'Dr',
   'Prof',
@@ -299,16 +299,15 @@ export function segmentTextWithSrx(
   const rules = resolveApplicableRules(activeRuleset, langCode || 'auto');
   if (rules.length === 0) return [trimmed];
 
-  const isBuiltIn = Boolean(activeRuleset.isBuiltIn);
   const compiled: CompiledRule[] = rules.map((r) => ({
     beforeRegex: r.beforeBreak
-      ? compileSrxPattern(r.beforeBreak, 'global', isBuiltIn)
+      ? compileSrxPattern(r.beforeBreak, 'global')
       : null,
     beforeSuffixRegex: r.beforeBreak
-      ? compileSrxPattern(r.beforeBreak, 'suffix', isBuiltIn)
+      ? compileSrxPattern(r.beforeBreak, 'suffix')
       : null,
     afterPrefixRegex: r.afterBreak
-      ? compileSrxPattern(r.afterBreak, 'prefix', isBuiltIn)
+      ? compileSrxPattern(r.afterBreak, 'prefix')
       : null,
     break: r.break,
   }));
