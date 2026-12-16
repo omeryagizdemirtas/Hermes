@@ -185,6 +185,18 @@ describe('Turkish morphology, consonant softening & suffix-tolerant glossary mat
   it('prevents false-positive prefix matches on unrelated Turkish words', () => {
     expect(matchesGlossaryTermInText('Salonda yeni kanepe var.', 'kan', 'TR')).toBe(false);
     expect(matchesGlossaryTermInText('Yeni kanun yürürlüğe girdi.', 'kan', 'TR')).toBe(false);
+    expect(matchesGlossaryTermInText('Durum gayet belli oldu.', 'bel', 'TR')).toBe(false);
+    expect(matchesGlossaryTermInText('Sistemde bir hata oluştu.', 'hat', 'TR')).toBe(false);
+    expect(matchesGlossaryTermInText('Para kasada duruyor.', 'kas', 'TR')).toBe(false);
+  });
+
+  it('matches short and multi-syllable inflected Turkish glossary terms via strict morphotactics', () => {
+    expect(matchesGlossaryTermInText('Hata kodu ekranda göründü.', 'kod', 'TR')).toBe(true);
+    expect(matchesGlossaryTermInText('Uygulama dili güncellendi.', 'dil', 'TR')).toBe(true);
+    expect(matchesGlossaryTermInText('Araç yolda kaldı.', 'yol', 'TR')).toBe(true);
+    expect(matchesGlossaryTermInText('Bu kitabın kapağı mavi.', 'kitap', 'TR')).toBe(true);
+    expect(matchesGlossaryTermInText('Bahçedeki ağacı budadık.', 'ağaç', 'TR')).toBe(true);
+    expect(matchesGlossaryTermInText('Raporun bölümlerinden biri eksik.', 'bölüm', 'TR')).toBe(true);
   });
 
   it('produces zero false-positive glossary violations on inflected Turkish targets in deterministic QA', () => {

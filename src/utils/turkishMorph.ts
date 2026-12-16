@@ -6,12 +6,63 @@ import {
 } from './textNorm';
 
 const TURKISH_VOWELS = new Set(['a', 'e', 'ı', 'i', 'o', 'ö', 'u', 'ü']);
+const VOICELESS_CONSONANTS = new Set(['f', 's', 't', 'k', 'ç', 'ş', 'h', 'p']);
 
 const CONSONANT_SOFTENING: Record<string, string> = {
   p: 'b',
   ç: 'c',
   t: 'd',
   k: 'ğ',
+};
+
+/**
+ * Closed set of monosyllabic Turkish nouns that undergo final-stop softening
+ * before vowel-initial suffixes (other monosyllabic stems like `kat`, `süt`,
+ * `top`, `hat` do not soften).
+ */
+const MONOSYLLABIC_SOFTENING_STEMS: Record<string, string> = {
+  kap: 'kab',
+  cep: 'ceb',
+  dip: 'dib',
+  uç: 'uc',
+  taç: 'tac',
+  güç: 'güc',
+  borç: 'borc',
+  harç: 'harc',
+  genç: 'genc',
+  tunç: 'tunc',
+  dinç: 'dinc',
+  çok: 'çoğ',
+  gök: 'göğ',
+  tat: 'tad',
+  but: 'bud',
+  yurt: 'yurd',
+  kurt: 'kurd',
+  dört: 'dörd',
+  kalp: 'kalb',
+  harp: 'harb',
+  darp: 'darb',
+  kulp: 'kulb',
+};
+
+/**
+ * Short Turkish loanwords with consonant gemination (ünsüz türemesi) before
+ * vowel-initial inflectional suffixes (e.g. `hat` -> `hattı`/`hatta`, NOT
+ * `hata`; `sır` -> `sırrı`, NOT `sıra`; `tıp` -> `tıbbı`, NOT `tıpa`).
+ */
+const CONSONANT_GEMINATION_STEMS: Record<string, string> = {
+  hat: 'hatt',
+  hak: 'hakk',
+  ret: 'redd',
+  sır: 'sırr',
+  zam: 'zamm',
+  tıp: 'tıbb',
+  his: 'hiss',
+  af: 'aff',
+  zan: 'zann',
+  şık: 'şıkk',
+  had: 'hadd',
+  şer: 'şerr',
 };
 
 /**
@@ -54,51 +105,19 @@ const VOWEL_DROP_STEMS: Record<string, string[]> = {
 };
 
 /**
- * Comprehensive set of productive Turkish inflectional and derivational
- * suffix morphemes (normalized to Turkish lowercase), ordered for fast DP
- * segmentation of agglutinative suffix chains (e.g. `bölümlerinden`,
- * `sözleşmelerimizdeki`, `kitabın`, `ağacı`, `istanbul'da`).
+ * Strict Turkish nominal inflectional morphotactics (no derivational suffixes
+ * like `-lı/-li`, `-lık/-lik`, `-cı/-ci` so lexicalized words such as `bel` ->
+ * `belli` do not false-match, and strict slot ordering so impossible case
+ * stacks such as `kas` + `-a` + `-da` = `kasada` are rejected).
+ *
+ * Known limitation (intentional — requires a full Turkish root lexicon rather
+ * than rule-based hacks): short stems whose valid single-letter dative/accusative
+ * inflection is homographic with another root (e.g. `kas` -> `kasa`, `kar` ->
+ * `kara`) still match as morphologically valid `stem + -a`.
  */
-const TURKISH_SUFFIX_MORPHEMES: readonly string[] = [
-  // Multi-syllable / compound common suffixes
-  'lerimiz',
-  'larımız',
-  'leriniz',
-  'larınız',
-  'lerden',
-  'lardan',
-  'lerde',
-  'larda',
-  'lerin',
-  'ların',
-  'leri',
-  'ları',
-  'lere',
-  'lara',
-  'ler',
-  'lar',
-  'ndaki',
-  'ndeki',
-  'daki',
-  'deki',
-  'taki',
-  'teki',
-  'ndan',
-  'nden',
-  'dan',
-  'den',
-  'tan',
-  'ten',
-  'nda',
-  'nde',
-  'da',
-  'de',
-  'ta',
-  'te',
-  'nın',
-  'nin',
-  'nun',
-  'nün',
+const PLURAL_SUFFIXES: readonly string[] = ['lar', 'ler'];
+
+const POSS_AFTER_CONSONANT_NON3: readonly string[] = [
   'ımız',
   'imiz',
   'umuz',
@@ -107,114 +126,6 @@ const TURKISH_SUFFIX_MORPHEMES: readonly string[] = [
   'iniz',
   'unuz',
   'ünüz',
-  'mız',
-  'miz',
-  'muz',
-  'müz',
-  'nız',
-  'niz',
-  'nuz',
-  'nüz',
-  'sınız',
-  'siniz',
-  'sunuz',
-  'sünüz',
-  'yla',
-  'yle',
-  'la',
-  'le',
-  'nca',
-  'nce',
-  'ca',
-  'ce',
-  'ça',
-  'çe',
-  'sız',
-  'siz',
-  'suz',
-  'süz',
-  'lık',
-  'lik',
-  'luk',
-  'lük',
-  'lığ',
-  'liğ',
-  'luğ',
-  'lüğ',
-  'cık',
-  'cik',
-  'cuk',
-  'cük',
-  'çık',
-  'çik',
-  'çuk',
-  'çük',
-  'sal',
-  'sel',
-  'dır',
-  'dir',
-  'dur',
-  'dür',
-  'tır',
-  'tir',
-  'tur',
-  'tür',
-  'mış',
-  'miş',
-  'muş',
-  'müş',
-  'yor',
-  'acak',
-  'ecek',
-  'acağ',
-  'eceğ',
-  'arak',
-  'erek',
-  'mak',
-  'mek',
-  'maz',
-  'mez',
-  'yken',
-  'ken',
-  'ysa',
-  'yse',
-  'yız',
-  'yiz',
-  'yuz',
-  'yüz',
-  'sın',
-  'sin',
-  'sun',
-  'sün',
-  'cı',
-  'ci',
-  'cu',
-  'cü',
-  'çı',
-  'çi',
-  'çu',
-  'çü',
-  'lı',
-  'li',
-  'lu',
-  'lü',
-  'ki',
-  'sı',
-  'si',
-  'su',
-  'sü',
-  'yı',
-  'yi',
-  'yu',
-  'yü',
-  'nı',
-  'ni',
-  'nu',
-  'nü',
-  'ya',
-  'ye',
-  'na',
-  'ne',
   'ım',
   'im',
   'um',
@@ -223,39 +134,522 @@ const TURKISH_SUFFIX_MORPHEMES: readonly string[] = [
   'in',
   'un',
   'ün',
+];
+
+const POSS_AFTER_CONSONANT_3: readonly string[] = ['ı', 'i', 'u', 'ü'];
+
+const POSS_AFTER_VOWEL_NON3: readonly string[] = [
+  'mız',
+  'miz',
+  'muz',
+  'müz',
+  'nız',
+  'niz',
+  'nuz',
+  'nüz',
+  'm',
+  'n',
+];
+
+const POSS_AFTER_VOWEL_3: readonly string[] = ['sı', 'si', 'su', 'sü'];
+
+interface CaseSuffixDef {
+  suffix: string;
+  allowsKi: boolean;
+}
+
+const CASE_AFTER_3SG_OR_KI: readonly CaseSuffixDef[] = [
+  { suffix: 'ndan', allowsKi: false },
+  { suffix: 'nden', allowsKi: false },
+  { suffix: 'nın', allowsKi: true },
+  { suffix: 'nin', allowsKi: true },
+  { suffix: 'nun', allowsKi: true },
+  { suffix: 'nün', allowsKi: true },
+  { suffix: 'nda', allowsKi: true },
+  { suffix: 'nde', allowsKi: true },
+  { suffix: 'yla', allowsKi: false },
+  { suffix: 'yle', allowsKi: false },
+  { suffix: 'nca', allowsKi: false },
+  { suffix: 'nce', allowsKi: false },
+  { suffix: 'nı', allowsKi: false },
+  { suffix: 'ni', allowsKi: false },
+  { suffix: 'nu', allowsKi: false },
+  { suffix: 'nü', allowsKi: false },
+  { suffix: 'na', allowsKi: false },
+  { suffix: 'ne', allowsKi: false },
+];
+
+const CASE_AFTER_CONSONANT_BASE: readonly CaseSuffixDef[] = [
+  { suffix: 'ın', allowsKi: true },
+  { suffix: 'in', allowsKi: true },
+  { suffix: 'un', allowsKi: true },
+  { suffix: 'ün', allowsKi: true },
+  { suffix: 'la', allowsKi: false },
+  { suffix: 'le', allowsKi: false },
+  { suffix: 'ı', allowsKi: false },
+  { suffix: 'i', allowsKi: false },
+  { suffix: 'u', allowsKi: false },
+  { suffix: 'ü', allowsKi: false },
+  { suffix: 'a', allowsKi: false },
+  { suffix: 'e', allowsKi: false },
+];
+
+const CASE_AFTER_CONSONANT_VOICED: readonly CaseSuffixDef[] = [
+  { suffix: 'dan', allowsKi: false },
+  { suffix: 'den', allowsKi: false },
+  { suffix: 'da', allowsKi: true },
+  { suffix: 'de', allowsKi: true },
+  { suffix: 'ca', allowsKi: false },
+  { suffix: 'ce', allowsKi: false },
+];
+
+const CASE_AFTER_CONSONANT_VOICELESS: readonly CaseSuffixDef[] = [
+  { suffix: 'tan', allowsKi: false },
+  { suffix: 'ten', allowsKi: false },
+  { suffix: 'ta', allowsKi: true },
+  { suffix: 'te', allowsKi: true },
+  { suffix: 'ça', allowsKi: false },
+  { suffix: 'çe', allowsKi: false },
+];
+
+const CASE_AFTER_VOWEL: readonly CaseSuffixDef[] = [
+  { suffix: 'dan', allowsKi: false },
+  { suffix: 'den', allowsKi: false },
+  { suffix: 'nın', allowsKi: true },
+  { suffix: 'nin', allowsKi: true },
+  { suffix: 'nun', allowsKi: true },
+  { suffix: 'nün', allowsKi: true },
+  { suffix: 'yla', allowsKi: false },
+  { suffix: 'yle', allowsKi: false },
+  { suffix: 'da', allowsKi: true },
+  { suffix: 'de', allowsKi: true },
+  { suffix: 'ca', allowsKi: false },
+  { suffix: 'ce', allowsKi: false },
+  { suffix: 'yı', allowsKi: false },
+  { suffix: 'yi', allowsKi: false },
+  { suffix: 'yu', allowsKi: false },
+  { suffix: 'yü', allowsKi: false },
+  { suffix: 'ya', allowsKi: false },
+  { suffix: 'ye', allowsKi: false },
+];
+
+const COPULA_ANY_VOICED: readonly string[] = [
+  'sınız',
+  'siniz',
+  'sunuz',
+  'sünüz',
+  'dır',
+  'dir',
+  'dur',
+  'dür',
+  'sın',
+  'sin',
+  'sun',
+  'sün',
+];
+
+const COPULA_ANY_VOICELESS: readonly string[] = [
+  'sınız',
+  'siniz',
+  'sunuz',
+  'sünüz',
+  'tır',
+  'tir',
+  'tur',
+  'tür',
+  'sın',
+  'sin',
+  'sun',
+  'sün',
+];
+
+const COPULA_AFTER_VOWEL: readonly string[] = [
+  'ymış',
+  'ymiş',
+  'ymuş',
+  'ymüş',
+  'yken',
+  'ydı',
+  'ydi',
+  'ydu',
+  'ydü',
+  'yım',
+  'yim',
+  'yum',
+  'yüm',
+  'yız',
+  'yiz',
+  'yuz',
+  'yüz',
+  'ysa',
+  'yse',
+];
+
+const COPULA_AFTER_CONSONANT_BASE: readonly string[] = [
+  'mış',
+  'miş',
+  'muş',
+  'müş',
+  'ken',
+  'ım',
+  'im',
+  'um',
+  'üm',
   'ız',
   'iz',
   'uz',
   'üz',
-  'ma',
-  'me',
   'sa',
   'se',
-  'm',
-  'n',
-  'a',
-  'e',
-  'ı',
-  'i',
-  'u',
-  'ü',
 ];
 
-const SUFFIX_SET = new Set<string>(TURKISH_SUFFIX_MORPHEMES);
-const MAX_MORPHEME_LEN = 7;
+const COPULA_AFTER_CONSONANT_VOICED: readonly string[] = ['dı', 'di', 'du', 'dü'];
+const COPULA_AFTER_CONSONANT_VOICELESS: readonly string[] = ['tı', 'ti', 'tu', 'tü'];
+
+export interface SuffixChainOptions {
+  stemEndsWithVowel?: boolean;
+  stemEndsWithVoiceless?: boolean;
+  stemLastVowel?: string | null;
+  forbidVowelStart?: boolean;
+}
 
 interface StemVariant {
   stem: string;
   requiresVowelSuffix: boolean;
+  forbidVowelSuffix?: boolean;
+}
+
+const UNROUNDED_VOWELS = new Set(['a', 'ı', 'e', 'i']);
+const FRONT_VOWELS = new Set(['e', 'i', 'ö', 'ü']);
+const BACK_VOWELS = new Set(['a', 'ı', 'o', 'u']);
+const ROUNDED_VOWELS = new Set(['o', 'ö', 'u', 'ü']);
+
+function findLastTurkishVowel(word: string): string | null {
+  for (let i = word.length - 1; i >= 0; i--) {
+    if (TURKISH_VOWELS.has(word[i])) return word[i];
+  }
+  return null;
+}
+
+function findFirstTurkishVowel(word: string): string | null {
+  for (let i = 0; i < word.length; i++) {
+    if (TURKISH_VOWELS.has(word[i])) return word[i];
+  }
+  return null;
+}
+
+function countTurkishVowels(word: string): number {
+  let count = 0;
+  for (let i = 0; i < word.length; i++) {
+    if (TURKISH_VOWELS.has(word[i])) count++;
+  }
+  return count;
+}
+
+function respectsHarmonyStep(
+  prevVowel: string | null | undefined,
+  suffix: string,
+  isFirstSuffix: boolean
+): boolean {
+  if (!prevVowel || !suffix) return true;
+  if (suffix === 'ki' || suffix === 'ken' || suffix === 'yken') return true;
+
+  const nextVowel = findFirstTurkishVowel(suffix);
+  if (!nextVowel) return true;
+
+  // Unrounded vowels (`a, ı, e, i`) never take rounded suffix vowels (`u, ü, o, ö`)
+  if (UNROUNDED_VOWELS.has(prevVowel) && ROUNDED_VOWELS.has(nextVowel)) {
+    return false;
+  }
+
+  // Front vowels (`e, i, ö, ü`) never take back suffix vowels (`a, ı, o, u`)
+  if (FRONT_VOWELS.has(prevVowel) && BACK_VOWELS.has(nextVowel)) {
+    return false;
+  }
+
+  // Suffix-to-suffix backness must also stay consistent (palatal loanword
+  // exceptions like `saati`/`kontrolü`/`kalbi` only occur at the stem boundary)
+  if (
+    !isFirstSuffix &&
+    BACK_VOWELS.has(prevVowel) &&
+    FRONT_VOWELS.has(nextVowel)
+  ) {
+    return false;
+  }
+
+  return true;
+}
+
+function getSurfaceEnding(
+  suffix: string,
+  prevEndsVowel: boolean | undefined,
+  prevVoiceless: boolean | undefined
+): { endsVowel: boolean | undefined; voiceless: boolean | undefined } {
+  if (!suffix) return { endsVowel: prevEndsVowel, voiceless: prevVoiceless };
+  const last = suffix[suffix.length - 1];
+  const endsVowel = TURKISH_VOWELS.has(last);
+  const voiceless = !endsVowel && VOICELESS_CONSONANTS.has(last);
+  return { endsVowel, voiceless };
+}
+
+function matchCopulaTail(
+  tail: string,
+  endsVowel: boolean | undefined,
+  voiceless: boolean | undefined,
+  prevVowel: string | null | undefined,
+  isFirstSuffix: boolean,
+  allow3PlCopula: boolean
+): boolean {
+  if (!tail) return true;
+
+  const candidates: string[] = [];
+  if (voiceless === true) {
+    candidates.push(...COPULA_ANY_VOICELESS);
+  } else if (voiceless === false) {
+    candidates.push(...COPULA_ANY_VOICED);
+  } else {
+    candidates.push(...COPULA_ANY_VOICED, ...COPULA_ANY_VOICELESS);
+  }
+
+  if (endsVowel === true) {
+    candidates.push(...COPULA_AFTER_VOWEL);
+    if (allow3PlCopula) candidates.push(...PLURAL_SUFFIXES);
+  } else if (endsVowel === false) {
+    candidates.push(...COPULA_AFTER_CONSONANT_BASE);
+    if (voiceless === true) {
+      candidates.push(...COPULA_AFTER_CONSONANT_VOICELESS);
+    } else if (voiceless === false) {
+      candidates.push(...COPULA_AFTER_CONSONANT_VOICED);
+    } else {
+      candidates.push(
+        ...COPULA_AFTER_CONSONANT_VOICED,
+        ...COPULA_AFTER_CONSONANT_VOICELESS
+      );
+    }
+  } else {
+    candidates.push(
+      ...COPULA_AFTER_VOWEL,
+      ...COPULA_AFTER_CONSONANT_BASE,
+      ...COPULA_AFTER_CONSONANT_VOICED,
+      ...COPULA_AFTER_CONSONANT_VOICELESS
+    );
+    if (allow3PlCopula) candidates.push(...PLURAL_SUFFIXES);
+  }
+
+  for (const cop of candidates) {
+    if (tail === cop && respectsHarmonyStep(prevVowel, cop, isFirstSuffix)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function matchNominalInflection(
+  str: string,
+  endsVowel: boolean | undefined,
+  voiceless: boolean | undefined,
+  prevVowel: string | null | undefined,
+  isFirstSuffix: boolean,
+  allowKiCycle: boolean,
+  afterKi = false
+): boolean {
+  if (!str) return true;
+
+  // Step helper: after Case (or skipped Case), check optional `-ki` cycle or Copula
+  const matchPostCase = (
+    rest: string,
+    ev: boolean | undefined,
+    vl: boolean | undefined,
+    pv: string | null | undefined,
+    first: boolean,
+    allowsKi: boolean,
+    hasCaseOrPoss: boolean
+  ): boolean => {
+    if (!rest) return true;
+
+    if (allowsKi && allowKiCycle && rest.startsWith('ki')) {
+      const afterKiRest = rest.slice(2);
+      if (!afterKiRest) return true;
+      if (matchNominalInflection(afterKiRest, true, false, 'i', false, false, true)) {
+        return true;
+      }
+    }
+
+    return matchCopulaTail(rest, ev, vl, pv, first, hasCaseOrPoss);
+  };
+
+  // Step helper: match optional Case slot (Slot 3)
+  const matchCaseSlot = (
+    rest: string,
+    ev: boolean | undefined,
+    vl: boolean | undefined,
+    pv: string | null | undefined,
+    first: boolean,
+    needsPronominalN: boolean,
+    hasPluralOrPoss: boolean
+  ): boolean => {
+    if (!rest) return true;
+
+    // 1. Skip Case -> optional Copula
+    if (matchPostCase(rest, ev, vl, pv, first, false, hasPluralOrPoss)) {
+      return true;
+    }
+
+    // 2. Try matching Case suffix
+    const caseDefs: CaseSuffixDef[] = [];
+    if (needsPronominalN) {
+      caseDefs.push(...CASE_AFTER_3SG_OR_KI);
+    } else if (ev === true) {
+      caseDefs.push(...CASE_AFTER_VOWEL);
+    } else if (ev === false) {
+      caseDefs.push(...CASE_AFTER_CONSONANT_BASE);
+      if (vl === true) {
+        caseDefs.push(...CASE_AFTER_CONSONANT_VOICELESS);
+      } else if (vl === false) {
+        caseDefs.push(...CASE_AFTER_CONSONANT_VOICED);
+      } else {
+        caseDefs.push(
+          ...CASE_AFTER_CONSONANT_VOICED,
+          ...CASE_AFTER_CONSONANT_VOICELESS
+        );
+      }
+    } else {
+      // Unknown stem ending (e.g. acronym after apostrophe): permit vowel/consonant case forms
+      caseDefs.push(
+        ...CASE_AFTER_VOWEL,
+        ...CASE_AFTER_CONSONANT_BASE,
+        ...CASE_AFTER_CONSONANT_VOICED,
+        ...CASE_AFTER_CONSONANT_VOICELESS,
+        ...CASE_AFTER_3SG_OR_KI
+      );
+    }
+
+    for (const def of caseDefs) {
+      if (!rest.startsWith(def.suffix)) continue;
+      if (!respectsHarmonyStep(pv, def.suffix, first)) continue;
+      const nextRest = rest.slice(def.suffix.length);
+      const nextEnd = getSurfaceEnding(def.suffix, ev, vl);
+      const nextVowel = findLastTurkishVowel(def.suffix) ?? pv;
+      if (
+        matchPostCase(
+          nextRest,
+          nextEnd.endsVowel,
+          nextEnd.voiceless,
+          nextVowel,
+          false,
+          def.allowsKi,
+          true
+        )
+      ) {
+        return true;
+      }
+    }
+
+    return false;
+  };
+
+  // Step helper: match optional Possessive slot (Slot 2)
+  const matchPossSlot = (
+    rest: string,
+    ev: boolean | undefined,
+    vl: boolean | undefined,
+    pv: string | null | undefined,
+    first: boolean,
+    hasPlural: boolean
+  ): boolean => {
+    if (!rest) return true;
+
+    // 1. Skip Possessive -> Case / Copula
+    if (matchCaseSlot(rest, ev, vl, pv, first, afterKi && !hasPlural, hasPlural)) {
+      return true;
+    }
+
+    // Direct possessive does not attach immediately after `-ki` without `-ler`
+    if (afterKi && !hasPlural) return false;
+
+    const non3Poss: string[] = [];
+    const thirdPoss: string[] = [];
+
+    if (ev === true) {
+      non3Poss.push(...POSS_AFTER_VOWEL_NON3);
+      thirdPoss.push(...POSS_AFTER_VOWEL_3);
+    } else if (ev === false) {
+      non3Poss.push(...POSS_AFTER_CONSONANT_NON3);
+      thirdPoss.push(...POSS_AFTER_CONSONANT_3);
+    } else {
+      non3Poss.push(...POSS_AFTER_CONSONANT_NON3, ...POSS_AFTER_VOWEL_NON3);
+      thirdPoss.push(...POSS_AFTER_CONSONANT_3, ...POSS_AFTER_VOWEL_3);
+    }
+
+    for (const poss of non3Poss) {
+      if (!rest.startsWith(poss)) continue;
+      if (!respectsHarmonyStep(pv, poss, first)) continue;
+      const nextRest = rest.slice(poss.length);
+      const nextEnd = getSurfaceEnding(poss, ev, vl);
+      const nextVowel = findLastTurkishVowel(poss) ?? pv;
+      if (
+        matchCaseSlot(
+          nextRest,
+          nextEnd.endsVowel,
+          nextEnd.voiceless,
+          nextVowel,
+          false,
+          false,
+          true
+        )
+      ) {
+        return true;
+      }
+    }
+
+    for (const poss of thirdPoss) {
+      if (!rest.startsWith(poss)) continue;
+      if (!respectsHarmonyStep(pv, poss, first)) continue;
+      const nextRest = rest.slice(poss.length);
+      const nextEnd = getSurfaceEnding(poss, ev, vl);
+      const nextVowel = findLastTurkishVowel(poss) ?? pv;
+      if (
+        matchCaseSlot(
+          nextRest,
+          nextEnd.endsVowel,
+          nextEnd.voiceless,
+          nextVowel,
+          false,
+          true,
+          true
+        )
+      ) {
+        return true;
+      }
+    }
+
+    return false;
+  };
+
+  // Slot 1: Optional Plural (`-lar/-ler`)
+  for (const pl of PLURAL_SUFFIXES) {
+    if (!str.startsWith(pl)) continue;
+    if (!respectsHarmonyStep(prevVowel, pl, isFirstSuffix)) continue;
+    const nextRest = str.slice(pl.length);
+    const nextVowel = findLastTurkishVowel(pl) ?? prevVowel;
+    if (matchPossSlot(nextRest, false, false, nextVowel, false, true)) {
+      return true;
+    }
+  }
+
+  // Skip Slot 1 (Plural) -> Possessive / Case / Copula
+  return matchPossSlot(str, endsVowel, voiceless, prevVowel, isFirstSuffix, false);
 }
 
 /**
  * Verifies whether `remainder` (already Turkish-lowercased, apostrophe stripped)
- * cleanly decomposes into a sequence of valid Turkish suffixes.
+ * conforms to Turkish nominal inflectional morphotactics:
+ *   `[Plural]? [Possessive]? [Case]? [-ki + nominal cycle]? [Copula]?`
  */
 export function isValidTurkishSuffixChain(
   remainder: string,
-  requiresVowelStart = false
+  requiresVowelStart = false,
+  options?: SuffixChainOptions
 ): boolean {
   if (!remainder) return !requiresVowelStart;
 
@@ -264,32 +658,31 @@ export function isValidTurkishSuffixChain(
     return false;
   }
 
-  if (requiresVowelStart && !TURKISH_VOWELS.has(remainder[0])) {
+  const startsWithVowel = TURKISH_VOWELS.has(remainder[0]);
+  if (requiresVowelStart && !startsWithVowel) {
+    return false;
+  }
+  if (options?.forbidVowelStart && startsWithVowel) {
     return false;
   }
 
-  const n = remainder.length;
-  const dp = new Uint8Array(n + 1);
-  dp[0] = 1;
-
-  for (let i = 0; i < n; i++) {
-    if (!dp[i]) continue;
-    const maxEnd = Math.min(n, i + MAX_MORPHEME_LEN);
-    for (let j = i + 1; j <= maxEnd; j++) {
-      const piece = remainder.slice(i, j);
-      if (SUFFIX_SET.has(piece)) {
-        dp[j] = 1;
-      }
-    }
-  }
-
-  return dp[n] === 1;
+  return matchNominalInflection(
+    remainder,
+    options?.stemEndsWithVowel,
+    options?.stemEndsWithVoiceless,
+    options?.stemLastVowel,
+    true,
+    true,
+    false
+  );
 }
 
 /**
  * Generates surface stem variants for a single normalized Turkish word:
- * - exact lemma
- * - consonant softening (`p->b`, `ç->c`, `t->d`, `k->ğ`, `nk->ng`)
+ * - exact lemma (blocking vowel-initial suffixes on geminating stems like `hat`)
+ * - consonant gemination (`hat -> hatt`, `hak -> hakk`, `sır -> sırr`, etc.)
+ * - consonant softening (`p->b`, `ç->c`, `t->d`, `k->ğ`, `nk->ng`) for
+ *   multi-syllable stems and the closed set of softening monosyllables
  * - common vowel-drop stems (`kayıt->kayd`, `metin->metn`, etc.)
  * - possessive-stem base for compound nouns ending in `ğı/ği/ğu/ğü` (`belleği -> bellek/belleğ`)
  */
@@ -297,26 +690,51 @@ export function buildTurkishStemVariants(normalizedWord: string): StemVariant[] 
   const clean = normalizedWord.trim();
   if (!clean) return [];
 
-  const variants: StemVariant[] = [{ stem: clean, requiresVowelSuffix: false }];
-  const seen = new Set<string>([`${clean}:0`]);
+  const geminated = CONSONANT_GEMINATION_STEMS[clean];
+  const variants: StemVariant[] = [
+    {
+      stem: clean,
+      requiresVowelSuffix: false,
+      ...(geminated ? { forbidVowelSuffix: true } : {}),
+    },
+  ];
+  const seen = new Set<string>([`${clean}:0:${geminated ? 1 : 0}`]);
 
-  const add = (stem: string, requiresVowelSuffix: boolean) => {
+  const add = (
+    stem: string,
+    requiresVowelSuffix: boolean,
+    forbidVowelSuffix = false
+  ) => {
     if (!stem) return;
-    const key = `${stem}:${requiresVowelSuffix ? 1 : 0}`;
+    const key = `${stem}:${requiresVowelSuffix ? 1 : 0}:${forbidVowelSuffix ? 1 : 0}`;
     if (!seen.has(key)) {
       seen.add(key);
-      variants.push({ stem, requiresVowelSuffix });
+      variants.push({
+        stem,
+        requiresVowelSuffix,
+        ...(forbidVowelSuffix ? { forbidVowelSuffix: true } : {}),
+      });
     }
   };
 
-  const lastChar = clean.slice(-1);
+  if (geminated) {
+    add(geminated, true);
+  } else {
+    const lastChar = clean.slice(-1);
+    const monoSoft = MONOSYLLABIC_SOFTENING_STEMS[clean];
 
-  // `nk` -> `ng` softening (e.g., renk -> rengi, denk -> dengi)
-  if (clean.length >= 4 && clean.endsWith('nk')) {
-    add(clean.slice(0, -1) + 'g', true);
-  } else if (clean.length >= 3 && CONSONANT_SOFTENING[lastChar]) {
-    // Standard consonant softening (`kitap -> kitab`, `ağaç -> ağac`, `kanıt -> kanıd`, `çocuk -> çocuğ`)
-    add(clean.slice(0, -1) + CONSONANT_SOFTENING[lastChar], true);
+    if (monoSoft) {
+      add(monoSoft, true);
+    } else if (clean.length >= 4 && clean.endsWith('nk')) {
+      // `nk` -> `ng` softening (e.g., renk -> rengi, denk -> dengi)
+      add(clean.slice(0, -1) + 'g', true);
+    } else if (
+      countTurkishVowels(clean) >= 2 &&
+      CONSONANT_SOFTENING[lastChar]
+    ) {
+      // Standard consonant softening for multi-syllable stems (`kitap -> kitab`, `ağaç -> ağac`, `kanıt -> kanıd`, `çocuk -> çocuğ`)
+      add(clean.slice(0, -1) + CONSONANT_SOFTENING[lastChar], true);
+    }
   }
 
   // Known narrow-vowel drop stems (`kayıt -> kayd`, `metin -> metn`, `hüküm -> hükm`)
@@ -368,66 +786,11 @@ function tokenizeNormalizedWords(normalizedText: string): TokenSpan[] {
   return spans;
 }
 
-const UNROUNDED_VOWELS = new Set(['a', 'ı', 'e', 'i']);
-const FRONT_VOWELS = new Set(['e', 'i', 'ö', 'ü']);
-const BACK_VOWELS = new Set(['a', 'ı', 'o', 'u']);
-const ROUNDED_VOWELS = new Set(['o', 'ö', 'u', 'ü']);
-
-function findLastTurkishVowel(word: string): string | null {
-  for (let i = word.length - 1; i >= 0; i--) {
-    if (TURKISH_VOWELS.has(word[i])) return word[i];
-  }
-  return null;
-}
-
-function findFirstTurkishVowel(word: string): string | null {
-  for (let i = 0; i < word.length; i++) {
-    if (TURKISH_VOWELS.has(word[i])) return word[i];
-  }
-  return null;
-}
-
-/**
- * Checks core Turkish vowel harmony (rounding + frontness) between a stem's
- * last vowel and the first vowel of an attached suffix chain, blocking false
- * prefix hits like `kan` -> `kanun` while preserving palatal loanwords (`saati`,
- * `kontrolü`, `kalbi`) and invariant suffixes (`-yor`, `-ki`, `-ken`).
- */
-function respectsTurkishFirstSuffixHarmony(
-  stem: string,
-  remainder: string
-): boolean {
-  if (!remainder) return true;
-  if (
-    remainder.startsWith('yor') ||
-    remainder.startsWith('ki') ||
-    remainder.startsWith('ken')
-  ) {
-    return true;
-  }
-
-  const stemVowel = findLastTurkishVowel(stem);
-  const suffixVowel = findFirstTurkishVowel(remainder);
-  if (!stemVowel || !suffixVowel) return true;
-
-  // Unrounded stems (`a, ı, e, i`) never take rounded suffix vowels (`u, ü, o, ö`)
-  if (UNROUNDED_VOWELS.has(stemVowel) && ROUNDED_VOWELS.has(suffixVowel)) {
-    return false;
-  }
-
-  // Front stems (`e, i, ö, ü`) never take back suffix vowels (`a, ı, o, u`)
-  if (FRONT_VOWELS.has(stemVowel) && BACK_VOWELS.has(suffixVowel)) {
-    return false;
-  }
-
-  return true;
-}
-
 /**
  * Checks whether a single normalized candidate word in the text matches a
  * single normalized glossary term word (with Turkish stem softening, vowel
- * drop, apostrophe inflection, and suffix chain validation when `turkishMode`
- * is enabled).
+ * drop, consonant gemination, apostrophe inflection, and strict nominal
+ * inflection morphotactics when `turkishMode` is enabled).
  */
 export function matchesTurkishInflectedWord(
   candidateWord: string,
@@ -471,9 +834,17 @@ export function matchesTurkishInflectedWord(
     if (remainder === '' && !variant.requiresVowelSuffix) {
       return true;
     }
+    const lastStemChar = variant.stem[variant.stem.length - 1];
+    const stemEndsWithVowel = TURKISH_VOWELS.has(lastStemChar);
+    const stemEndsWithVoiceless =
+      !stemEndsWithVowel && VOICELESS_CONSONANTS.has(lastStemChar);
     if (
-      respectsTurkishFirstSuffixHarmony(variant.stem, remainder) &&
-      isValidTurkishSuffixChain(remainder, variant.requiresVowelSuffix)
+      isValidTurkishSuffixChain(remainder, variant.requiresVowelSuffix, {
+        stemEndsWithVowel,
+        stemEndsWithVoiceless,
+        stemLastVowel: findLastTurkishVowel(variant.stem),
+        forbidVowelStart: variant.forbidVowelSuffix,
+      })
     ) {
       return true;
     }
