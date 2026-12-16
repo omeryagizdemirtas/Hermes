@@ -40,6 +40,7 @@ interface HeaderProps {
   hasTargetText: boolean;
   hasQaReport: boolean;
   importedFormat?: ImportedFileFormat;
+  runQaShortcut?: string;
   onRunQa: () => void;
   onGeminiButtonClick: () => void;
   onCopyTarget: () => Promise<void>;
@@ -74,6 +75,7 @@ export function Header({
   hasTargetText,
   hasQaReport,
   importedFormat,
+  runQaShortcut,
   onRunQa,
   onGeminiButtonClick,
   onCopyTarget,
@@ -383,6 +385,11 @@ export function Header({
             type="button"
             onClick={onRunQa}
             disabled={isChecking || !hasContent}
+            title={
+              runQaShortcut
+                ? `QA Denetimini çalıştır (${runQaShortcut})`
+                : 'QA Denetimini çalıştır'
+            }
             className="inline-flex items-center gap-2 rounded-control bg-gradient-to-r from-accent-from to-accent-to px-4 py-2 text-[13px] font-semibold text-on-accent shadow-xs transition hover:from-accent-hover hover:to-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isChecking ? (

@@ -1370,6 +1370,41 @@ function populateXliffTargetElement(
   return { fallbackUsed: false };
 }
 
+function parseXliffMaxChars(el: Element | null | undefined): number | undefined {
+  if (!el) return undefined;
+
+  const maxWidthRaw = el.getAttribute('maxwidth')?.trim();
+  const sizeUnitRaw = el.getAttribute('size-unit')?.trim().toLowerCase();
+  if (maxWidthRaw) {
+    const isCharUnit =
+      !sizeUnitRaw ||
+      sizeUnitRaw === 'char' ||
+      sizeUnitRaw === 'chars' ||
+      sizeUnitRaw === 'character' ||
+      sizeUnitRaw === 'characters' ||
+      sizeUnitRaw === 'glyph';
+    if (isCharUnit && /^\d+$/.test(maxWidthRaw)) {
+      const parsed = Number.parseInt(maxWidthRaw, 10);
+      if (parsed > 0 && parsed <= 100_000) return parsed;
+    }
+  }
+
+  for (const attr of Array.from(el.attributes)) {
+    const local = (attr.localName || attr.name).toLowerCase();
+    if (local === 'sizerestriction' || local.endsWith(':sizerestriction')) {
+      const val = attr.value.trim();
+      const parts = val.split(',').map((p) => p.trim());
+      const maxPart = parts.length === 2 ? parts[1] : parts[0];
+      if (/^\d+$/.test(maxPart)) {
+        const parsed = Number.parseInt(maxPart, 10);
+        if (parsed > 0 && parsed <= 100_000) return parsed;
+      }
+    }
+  }
+
+  return undefined;
+}
+
 async function importXliffFile(file: File): Promise<ImportedProjectPayload> {
   const raw = (await file.text()).replace(/^\uFEFF/, '');
   assertNonBinaryText(raw, 'XLIFF');
@@ -1409,12 +1444,16 @@ async function importXliffFile(file: File): Promise<ImportedProjectPayload> {
       const tgt = extractXliffElementContent(tgtEl, rootNs);
       if (!src && !tgt) return;
 
+      const maxChars =
+        parseXliffMaxChars(tu) ?? parseXliffMaxChars(tgtEl);
+
       segments.push({
         id: `seg-${segIndex}`,
         index: segIndex,
         lineGroup: segIndex - 1,
         source: src,
         target: tgt,
+        ...(maxChars !== undefined ? { maxChars } : {}),
         meta: {
           unitId: tu.getAttribute('id') ?? String(idx + 1),
           xliffVersion: '1.2',
@@ -1435,12 +1474,17 @@ async function importXliffFile(file: File): Promise<ImportedProjectPayload> {
 
       const parentUnitId =
         segEl.parentElement?.getAttribute('id') ?? String(idx + 1);
+      const maxChars =
+        parseXliffMaxChars(segEl) ??
+        parseXliffMaxChars(segEl.parentElement) ??
+        parseXliffMaxChars(tgtEl);
       segments.push({
         id: `seg-${segIndex}`,
         index: segIndex,
         lineGroup: segIndex - 1,
         source: src,
         target: tgt,
+        ...(maxChars !== undefined ? { maxChars } : {}),
         meta: {
           unitId: `${parentUnitId}:${idx}`,
           xliffVersion: '2.0',

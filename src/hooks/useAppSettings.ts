@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTheme } from '../context/ThemeContext';
 import {
   deleteApiKey,
@@ -17,6 +17,16 @@ import {
   type QaEditorSettings,
   type SettingsTab,
 } from '../types/qa';
+import {
+  detectShortcutConflicts,
+  getEffectiveBindings,
+  loadShortcutConfig,
+  pruneRedundantOverrides,
+  saveShortcutConfig,
+  type ShortcutActionId,
+  type ShortcutConfig,
+  type ShortcutProfileId,
+} from '../utils/shortcutProfiles';
 
 export type NotifyFn = (
   msg: string,
@@ -30,7 +40,16 @@ const STORAGE_KEYS = {
   legacyModel: 'lingoguard_gemini_model',
   legacyAiEnabled: 'lingoguard_gemini_enabled',
   qaEditorSettings: 'lingoguard_qa_editor_settings',
+  showInvisibles: 'hermes_show_invisibles_v1',
 };
+
+function loadInitialShowInvisibles(): boolean {
+  try {
+    return localStorage.getItem(STORAGE_KEYS.showInvisibles) === 'true';
+  } catch {
+    return false;
+  }
+}
 
 function loadInitialAiSettings(): AiSettings {
   try {
@@ -111,7 +130,26 @@ export function useAppSettings({ showToast }: UseAppSettingsOptions) {
   const [qaEditorSettings, setQaEditorSettings] = useState<QaEditorSettings>(
     loadInitialQaEditorSettings
   );
+  const [shortcutConfig, setShortcutConfig] = useState<ShortcutConfig>(
+    loadShortcutConfig
+  );
+  const [showInvisibles, setShowInvisibles] = useState<boolean>(
+    loadInitialShowInvisibles
+  );
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('qa-editor');
+
+  const shortcutBindings = useMemo(
+    () => getEffectiveBindings(shortcutConfig),
+    [shortcutConfig]
+  );
+  const shortcutConflicts = useMemo(
+    () => detectShortcutConflicts(shortcutBindings),
+    [shortcutBindings]
+  );
+  const hasCustomShortcuts = useMemo(
+    () => Object.keys(shortcutConfig.overrides).length > 0,
+    [shortcutConfig.overrides]
+  );
 
   // One-time safe migration of legacy localStorage Gemini key into OS Keychain
   // and hydration of OS Keychain status (never loads raw secrets into JS memory).
@@ -228,6 +266,62 @@ export function useAppSettings({ showToast }: UseAppSettingsOptions) {
     }
   }, []);
 
+  const handleSelectShortcutProfile = useCallback(
+    (profileId: ShortcutProfileId) => {
+      const next: ShortcutConfig = { profileId, overrides: {} };
+      setShortcutConfig(next);
+      saveShortcutConfig(next);
+    },
+    []
+  );
+
+  const handleUpdateShortcutOverride = useCallback(
+    (actionId: ShortcutActionId, combo: string) => {
+      setShortcutConfig((prev) => {
+        const nextOverrides = pruneRedundantOverrides(prev.profileId, {
+          ...prev.overrides,
+          [actionId]: combo,
+        });
+        const next: ShortcutConfig = {
+          profileId: prev.profileId,
+          overrides: nextOverrides,
+        };
+        saveShortcutConfig(next);
+        return next;
+      });
+    },
+    []
+  );
+
+  const handleResetShortcuts = useCallback(() => {
+    setShortcutConfig((prev) => {
+      const next: ShortcutConfig = { profileId: prev.profileId, overrides: {} };
+      saveShortcutConfig(next);
+      return next;
+    });
+  }, []);
+
+  const handleImportShortcutConfig = useCallback((next: ShortcutConfig) => {
+    const cleaned: ShortcutConfig = {
+      profileId: next.profileId,
+      overrides: pruneRedundantOverrides(next.profileId, next.overrides),
+    };
+    setShortcutConfig(cleaned);
+    saveShortcutConfig(cleaned);
+  }, []);
+
+  const handleToggleShowInvisibles = useCallback(() => {
+    setShowInvisibles((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(STORAGE_KEYS.showInvisibles, String(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
   return {
     themePreference,
     resolvedTheme,
@@ -236,11 +330,21 @@ export function useAppSettings({ showToast }: UseAppSettingsOptions) {
     geminiKeyStatus,
     localTokenStatus,
     qaEditorSettings,
+    showInvisibles,
+    shortcutConfig,
+    shortcutBindings,
+    shortcutConflicts,
+    hasCustomShortcuts,
     settingsTab,
     setSettingsTab,
     handleSaveAiSettings,
     handleSaveApiKey,
     handleDeleteApiKey,
     handleSaveQaEditorSettings,
+    handleToggleShowInvisibles,
+    handleSelectShortcutProfile,
+    handleUpdateShortcutOverride,
+    handleResetShortcuts,
+    handleImportShortcutConfig,
   };
 }

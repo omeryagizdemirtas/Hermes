@@ -8,6 +8,7 @@ import type {
   SegmentationMode,
 } from '../../types/qa';
 import type { CompiledAutoSuggestGlossary } from '../../utils/autoSuggest';
+import type { ShortcutBindings } from '../../utils/shortcutProfiles';
 import type { CompiledGlossaryHighlighter } from '../HighlightedSourceText';
 
 export type SegmentFilter =
@@ -56,6 +57,12 @@ export interface SideBySideEditorProps {
   segmentationMode: SegmentationMode;
   importedFile?: ImportedFileInfo;
   qaEditorSettings?: QaEditorSettings;
+  shortcutBindings: ShortcutBindings;
+  showInvisibles: boolean;
+  onToggleShowInvisibles: () => void;
+  defaultMaxChars?: number;
+  onSetProjectDefaultMaxChars: (maxChars: number | undefined) => void;
+  onSetSegmentMaxChars: (segmentId: string, maxChars: number | undefined) => void;
   sourceLang?: LanguageCode;
   targetLang?: LanguageCode;
   targetLangIso?: string;
@@ -70,6 +77,8 @@ export interface SideBySideEditorProps {
   onCancelBatchPreTranslate: () => void;
   onToggleConfirmSegment: (segmentId: string) => void;
   onConfirmSegment: (segmentId: string) => void;
+  onConfirmSegmentWithoutTm: (segmentId: string) => void;
+  onAddGlossaryTerm: (term: Omit<GlossaryTerm, 'id'>) => void;
   onSegmentTargetChange: (segmentId: string, newTarget: string) => void;
   onBulkUpdateTargets: (updates: Record<string, string>) => void;
   onToggleLockSegment: (segmentId: string) => void;
@@ -104,7 +113,10 @@ export interface SegmentRowProps {
   autoSuggestGlossary: CompiledAutoSuggestGlossary | null;
   autoSuggestEnabled: boolean;
   spellCheckEnabled: boolean;
+  showInvisibles: boolean;
+  defaultMaxChars?: number;
   targetLangIso: string;
+  shortcutBindings: ShortcutBindings;
   issueCounts?: SegmentIssueCounts;
   hasRunQa: boolean;
   layoutEpoch: number;
@@ -127,6 +139,7 @@ export interface SegmentRowProps {
   onPreTranslateSegment: (segmentId: string) => void;
   onToggleLockSegment: (segmentId: string) => void;
   onSetSegmentComment: (segmentId: string, comment: string) => void;
+  onSetSegmentMaxChars: (segmentId: string, maxChars: number | undefined) => void;
   onOpenSplitModal: (segmentId: string) => void;
   onMergeWithNext: (segmentId: string) => void;
   onInsertTerm: (segmentId: string, targetTerm: string) => void;

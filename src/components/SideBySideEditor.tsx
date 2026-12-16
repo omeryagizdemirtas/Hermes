@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import { useEditorCursorInsert } from '../hooks/useEditorCursorInsert';
 import { useEditorFindReplace } from '../hooks/useEditorFindReplace';
 import { useSegmentEditorShortcuts } from '../hooks/useEditorShortcuts';
@@ -8,8 +9,17 @@ import {
   canMergeWithNext,
   getSplitSegmentCheck,
 } from '../utils/segmentSplitMerge';
+import { findNextMissingTag } from '../utils/tagUtils';
+import {
+  buildSegmentIndexMap,
+  estimateSegmentRowHeight,
+  filterSegmentsForView,
+  resolveJumpTarget,
+} from '../utils/virtualSegmentUtils';
 import { ConfirmDialog } from './ConfirmDialog';
+import { GoToSegmentModal } from './GoToSegmentModal';
 import { compileGlossaryHighlighter } from './HighlightedSourceText';
+import { QuickAddTermModal } from './QuickAddTermModal';
 import { SplitSegmentModal } from './SplitSegmentModal';
 import { EditorEmptyState } from './editor/EditorEmptyState';
 import { EditorToolbar } from './editor/EditorToolbar';
@@ -24,10 +34,22 @@ import type {
 
 export type { SegmentFilter };
 
+interface ScrollFocusOptions {
+  focusTextarea?: boolean;
+  selectionRange?: { start: number; end: number };
+  allowFilterReset?: boolean;
+}
+
 export function SideBySideEditor({
   segmentationMode,
   importedFile,
   qaEditorSettings,
+  shortcutBindings,
+  showInvisibles,
+  onToggleShowInvisibles,
+  defaultMaxChars,
+  onSetProjectDefaultMaxChars,
+  onSetSegmentMaxChars,
   sourceLang,
   targetLang,
   targetLangIso = 'tr-TR',
@@ -42,6 +64,8 @@ export function SideBySideEditor({
   onCancelBatchPreTranslate,
   onToggleConfirmSegment,
   onConfirmSegment,
+  onConfirmSegmentWithoutTm,
+  onAddGlossaryTerm,
   onSegmentTargetChange,
   onBulkUpdateTargets,
   onToggleLockSegment,
@@ -70,11 +94,22 @@ export function SideBySideEditor({
   const [splittingSegmentId, setSplittingSegmentId] = useState<string | null>(
     null
   );
+  const [goToModalOpen, setGoToModalOpen] = useState(false);
+  const [quickTermModal, setQuickTermModal] = useState<{
+    source: string;
+    target: string;
+  } | null>(null);
 
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const segmentRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const textareaRefs = useRef<Record<string, HTMLTextAreaElement | null>>({});
   const lastHighlightTokenRef = useRef<number>(highlightToken);
-  const pendingScrollIdRef = useRef<string | null>(null);
+  const pendingScrollActionRef = useRef<{
+    segmentId: string;
+    options: ScrollFocusOptions;
+  } | null>(null);
+  const focusRetryRafRef = useRef<number>(0);
+  const returnFocusSegmentIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     let rafId = 0;
@@ -85,6 +120,7 @@ export function SideBySideEditor({
     window.addEventListener('resize', onResize);
     return () => {
       cancelAnimationFrame(rafId);
+      cancelAnimationFrame(focusRetryRafRef.current);
       window.removeEventListener('resize', onResize);
     };
   }, []);
@@ -165,38 +201,32 @@ export function SideBySideEditor({
     };
   }, [segments, confirmedSegmentIds, aiTranslatedSegmentIds, issuesBySegment]);
 
-  const visibleSegments = useMemo(() => {
-    switch (activeFilter) {
-      case 'unconfirmed':
-        return segments.filter((s) => !confirmedSegmentIds[s.id]);
-      case 'empty':
-        return segments.filter(
-          (s) => s.source.trim().length > 0 && s.target.trim().length === 0
-        );
-      case 'qa_errors':
-        return segments.filter((s) => {
-          const c = issuesBySegment.get(s.id);
-          return Boolean(c && c.critical + c.warning + c.suggestion > 0);
-        });
-      case 'ai_translated':
-        return segments.filter(
-          (s) => aiTranslatedSegmentIds[s.id] && !confirmedSegmentIds[s.id]
-        );
-      case 'locked':
-        return segments.filter((s) => Boolean(s.locked));
-      case 'commented':
-        return segments.filter((s) => Boolean(s.comment?.trim()));
-      case 'all':
-      default:
-        return segments;
-    }
-  }, [
-    segments,
-    activeFilter,
-    confirmedSegmentIds,
-    aiTranslatedSegmentIds,
-    issuesBySegment,
-  ]);
+  const visibleSegments = useMemo(
+    () =>
+      filterSegmentsForView(segments, {
+        activeFilter,
+        confirmedSegmentIds,
+        aiTranslatedSegmentIds,
+        issuesBySegment,
+      }),
+    [
+      segments,
+      activeFilter,
+      confirmedSegmentIds,
+      aiTranslatedSegmentIds,
+      issuesBySegment,
+    ]
+  );
+
+  const realIndexById = useMemo(
+    () => buildSegmentIndexMap(segments),
+    [segments]
+  );
+
+  const visibleIndexById = useMemo(
+    () => buildSegmentIndexMap(visibleSegments),
+    [visibleSegments]
+  );
 
   const segmentsByIdRef = useRef<Map<string, Segment>>(new Map());
   useEffect(() => {
@@ -208,11 +238,136 @@ export function SideBySideEditor({
   const visibleSegmentsRef = useRef<Segment[]>(visibleSegments);
   visibleSegmentsRef.current = visibleSegments;
 
-  const realIndexById = useMemo(() => {
-    const map = new Map<string, number>();
-    segments.forEach((s, idx) => map.set(s.id, idx));
-    return map;
-  }, [segments]);
+  const visibleIndexByIdRef = useRef<Map<string, number>>(visibleIndexById);
+  visibleIndexByIdRef.current = visibleIndexById;
+
+  const confirmedSegmentIdsRef = useRef<Record<string, boolean>>(
+    confirmedSegmentIds
+  );
+  confirmedSegmentIdsRef.current = confirmedSegmentIds;
+
+  // Variable-height virtualizer: renders only visible viewport + 8 overscan rows
+  const rowVirtualizer = useVirtualizer({
+    count: visibleSegments.length,
+    getScrollElement: () => scrollContainerRef.current,
+    estimateSize: (index) =>
+      estimateSegmentRowHeight(visibleSegments[index], {
+        isSubtitleMode,
+        hasDefaultMaxChars: Boolean(defaultMaxChars),
+      }),
+    getItemKey: (index) => visibleSegments[index]?.id ?? index,
+    overscan: 8,
+  });
+
+  // Re-measure cached row heights cleanly when container width changes
+  useEffect(() => {
+    if (effectiveLayoutEpoch > 0) {
+      rowVirtualizer.measure();
+    }
+  }, [effectiveLayoutEpoch, showInvisibles, rowVirtualizer]);
+
+  /**
+   * Reliable programmatic scroll + focus transfer for virtualized rows:
+   * 1. Clears active filter if the target row is currently hidden.
+   * 2. Calls `rowVirtualizer.scrollToIndex(visIdx, { align: 'center' })` to mount the row.
+   * 3. Retries across animation frames until the row's `<textarea>` mounts, then focuses it
+   *    with `preventScroll: true` so the browser never fights the virtualizer offset.
+   */
+  const scrollToAndFocusSegment = useCallback(
+    (segmentId: string, options: ScrollFocusOptions = {}) => {
+      cancelAnimationFrame(focusRetryRafRef.current);
+
+      const visIdx = visibleIndexByIdRef.current.get(segmentId);
+      if (visIdx === undefined) {
+        if (options.allowFilterReset !== false && activeFilter !== 'all') {
+          pendingScrollActionRef.current = { segmentId, options };
+          onSelectSegment(segmentId);
+          setActiveFilter('all');
+        }
+        return;
+      }
+
+      onSelectSegment(segmentId);
+      rowVirtualizer.scrollToIndex(visIdx, {
+        align: 'center',
+        behavior: 'auto',
+      });
+
+      const shouldFocus = options.focusTextarea !== false;
+      const selectionRange = options.selectionRange;
+      if (!shouldFocus && !selectionRange) return;
+
+      let attempts = 0;
+      const maxAttempts = 14;
+
+      const tryFocus = () => {
+        attempts++;
+        const ta = textareaRefs.current[segmentId];
+        if (ta && ta.isConnected) {
+          if (shouldFocus) {
+            ta.focus({ preventScroll: true });
+          }
+          if (selectionRange) {
+            const safeStart = Math.max(
+              0,
+              Math.min(selectionRange.start, ta.value.length)
+            );
+            const safeEnd = Math.max(
+              safeStart,
+              Math.min(selectionRange.end, ta.value.length)
+            );
+            ta.setSelectionRange(safeStart, safeEnd);
+          } else if (shouldFocus) {
+            const len = ta.value.length;
+            ta.setSelectionRange(len, len);
+          }
+          return;
+        }
+
+        // Re-align scroll once or twice for long jumps whose estimated heights shifted
+        if (attempts === 3 || attempts === 7) {
+          const latestIdx = visibleIndexByIdRef.current.get(segmentId);
+          if (latestIdx !== undefined) {
+            rowVirtualizer.scrollToIndex(latestIdx, {
+              align: 'center',
+              behavior: 'auto',
+            });
+          }
+        }
+
+        if (attempts < maxAttempts) {
+          focusRetryRafRef.current = requestAnimationFrame(tryFocus);
+        }
+      };
+
+      focusRetryRafRef.current = requestAnimationFrame(tryFocus);
+    },
+    [activeFilter, onSelectSegment, rowVirtualizer]
+  );
+
+  // Execute deferred scroll+focus right after a filter reset exposes the target row
+  useEffect(() => {
+    const pending = pendingScrollActionRef.current;
+    if (!pending) return;
+    if (!visibleIndexById.has(pending.segmentId)) return;
+    pendingScrollActionRef.current = null;
+    scrollToAndFocusSegment(pending.segmentId, {
+      ...pending.options,
+      allowFilterReset: false,
+    });
+  }, [visibleIndexById, scrollToAndFocusSegment]);
+
+  // External highlight scroll (e.g., clicking a QA finding in QaReportPanel)
+  useEffect(() => {
+    if (highlightToken === lastHighlightTokenRef.current) return;
+    lastHighlightTokenRef.current = highlightToken;
+    if (!highlightedSegmentId) return;
+
+    scrollToAndFocusSegment(highlightedSegmentId, {
+      focusTextarea: true,
+      allowFilterReset: true,
+    });
+  }, [highlightedSegmentId, highlightToken, scrollToAndFocusSegment]);
 
   const splittingSegment = useMemo(
     () =>
@@ -256,16 +411,9 @@ export function SideBySideEditor({
     (segmentId: string, sourceSplitPos: number, targetSplitPos?: number) => {
       setSplittingSegmentId(null);
       onSplitSegment(segmentId, sourceSplitPos, targetSplitPos);
-      requestAnimationFrame(() => {
-        const ta = textareaRefs.current[segmentId];
-        if (ta) {
-          ta.focus();
-          const len = ta.value.length;
-          ta.setSelectionRange(len, len);
-        }
-      });
+      scrollToAndFocusSegment(segmentId, { focusTextarea: true });
     },
-    [onSplitSegment]
+    [onSplitSegment, scrollToAndFocusSegment]
   );
 
   const handleRequestMergeWithNext = useCallback(
@@ -276,7 +424,7 @@ export function SideBySideEditor({
       if (realIdx === undefined) return;
 
       const visibleList = visibleSegmentsRef.current;
-      const visIdx = visibleList.findIndex((s) => s.id === segmentId);
+      const visIdx = visibleIndexByIdRef.current.get(segmentId) ?? -1;
       const nextVisibleSegmentId =
         visIdx !== -1 ? (visibleList[visIdx + 1]?.id ?? null) : null;
 
@@ -290,47 +438,32 @@ export function SideBySideEditor({
       }
 
       onMergeSegmentWithNext(segmentId);
-      requestAnimationFrame(() => {
-        const ta = textareaRefs.current[segmentId];
-        if (ta && !ta.readOnly) {
-          ta.focus();
-          const len = ta.value.length;
-          ta.setSelectionRange(len, len);
-        }
-      });
+      scrollToAndFocusSegment(segmentId, { focusTextarea: true });
     },
-    [onMergeSegmentWithNext, onNotify]
+    [onMergeSegmentWithNext, onNotify, scrollToAndFocusSegment]
   );
 
-  // External highlight scroll (e.g., clicking a QA finding)
-  useEffect(() => {
-    if (highlightToken === lastHighlightTokenRef.current) return;
-    lastHighlightTokenRef.current = highlightToken;
-    if (!highlightedSegmentId) return;
+  const restoreFocusToActiveSegment = useCallback(
+    (segmentId: string | null) => {
+      if (!segmentId) return;
+      scrollToAndFocusSegment(segmentId, {
+        focusTextarea: true,
+        allowFilterReset: false,
+      });
+    },
+    [scrollToAndFocusSegment]
+  );
 
-    const isVisible = visibleSegments.some(
-      (s) => s.id === highlightedSegmentId
-    );
-    if (!isVisible && activeFilter !== 'all') {
-      pendingScrollIdRef.current = highlightedSegmentId;
-      setActiveFilter('all');
-      return;
-    }
-
-    segmentRefs.current[highlightedSegmentId]?.scrollIntoView({
-      behavior: 'smooth',
-      block: 'center',
-    });
-  }, [highlightedSegmentId, highlightToken, visibleSegments, activeFilter]);
-
-  useEffect(() => {
-    if (!pendingScrollIdRef.current) return;
-    const node = segmentRefs.current[pendingScrollIdRef.current];
-    if (node) {
-      pendingScrollIdRef.current = null;
-      node.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
-  }, [visibleSegments]);
+  const handleScrollToFindMatch = useCallback(
+    (segmentId: string, selectionRange?: { start: number; end: number }) => {
+      scrollToAndFocusSegment(segmentId, {
+        focusTextarea: false,
+        selectionRange,
+        allowFilterReset: true,
+      });
+    },
+    [scrollToAndFocusSegment]
+  );
 
   const findReplace = useEditorFindReplace({
     segments,
@@ -339,24 +472,10 @@ export function SideBySideEditor({
     segmentRefs,
     textareaRefs,
     onSelectSegment,
+    onScrollToMatch: handleScrollToFindMatch,
     onSegmentTargetChange,
     onBulkUpdateTargets,
     onNotify,
-  });
-
-  const { handleSegmentKeyDown } = useSegmentEditorShortcuts({
-    highlightedSegmentId,
-    isModalBlocking: Boolean(splittingSegmentId) || pendingClear !== null,
-    visibleSegmentsRef,
-    segmentRefs,
-    textareaRefs,
-    onOpenFind: findReplace.openFind,
-    onRequestSplitSegment: handleRequestSplitSegment,
-    onRequestMergeWithNext: handleRequestMergeWithNext,
-    onPreTranslateSegment,
-    onToggleLockSegment,
-    onConfirmSegment,
-    onSelectSegment,
   });
 
   const { recordCursor, handleInsertGlossaryTerm, handleInsertTag } =
@@ -368,6 +487,123 @@ export function SideBySideEditor({
       onSegmentTargetChange,
       onNotify,
     });
+
+  const handleCopySourceToTarget = useCallback(
+    (segmentId: string) => {
+      const seg = segmentsByIdRef.current.get(segmentId);
+      if (!seg) return;
+      if (seg.locked) {
+        onNotify(`Segment #${seg.index} kilitli — kaynak metin kopyalanmadı.`);
+        return;
+      }
+      onSegmentTargetChange(seg.id, seg.source);
+      requestAnimationFrame(() => {
+        const ta = textareaRefs.current[seg.id];
+        if (ta) {
+          ta.focus({ preventScroll: true });
+          const len = seg.source.length;
+          ta.setSelectionRange(len, len);
+          recordCursor(seg.id, ta);
+        }
+      });
+      onNotify(`Kaynak metin Segment #${seg.index} hedefine kopyalandı.`);
+    },
+    [onSegmentTargetChange, recordCursor, onNotify]
+  );
+
+  const handleInsertNextTag = useCallback(
+    (segmentId: string) => {
+      const seg = segmentsByIdRef.current.get(segmentId);
+      if (!seg) return;
+      if (seg.locked) {
+        onNotify(`Segment #${seg.index} kilitli — etiket eklenmedi.`);
+        return;
+      }
+      const nextTag = findNextMissingTag(seg.source, seg.target);
+      if (!nextTag) {
+        onNotify(`Segment #${seg.index} için eklenecek eksik etiket yok.`);
+        return;
+      }
+      handleInsertTag(seg.id, nextTag);
+    },
+    [handleInsertTag, onNotify]
+  );
+
+  const handleOpenGoToSegment = useCallback(() => {
+    returnFocusSegmentIdRef.current = highlightedSegmentId;
+    setGoToModalOpen(true);
+  }, [highlightedSegmentId]);
+
+  const handleOpenQuickAddTerm = useCallback(
+    (prefill: { source: string; target: string }) => {
+      returnFocusSegmentIdRef.current = highlightedSegmentId;
+      setQuickTermModal(prefill);
+    },
+    [highlightedSegmentId]
+  );
+
+  const handleShortcutScrollFocus = useCallback(
+    (segmentId: string) => {
+      scrollToAndFocusSegment(segmentId, {
+        focusTextarea: true,
+        allowFilterReset: false,
+      });
+    },
+    [scrollToAndFocusSegment]
+  );
+
+  const { handleSegmentKeyDown } = useSegmentEditorShortcuts({
+    bindings: shortcutBindings,
+    highlightedSegmentId,
+    hasSegments: segments.length > 0,
+    isModalBlocking:
+      Boolean(splittingSegmentId) ||
+      pendingClear !== null ||
+      goToModalOpen ||
+      quickTermModal !== null,
+    visibleSegmentsRef,
+    confirmedSegmentIdsRef,
+    segmentRefs,
+    textareaRefs,
+    onOpenFind: findReplace.openFind,
+    onOpenGoToSegment: handleOpenGoToSegment,
+    onOpenQuickAddTerm: handleOpenQuickAddTerm,
+    onRequestSplitSegment: handleRequestSplitSegment,
+    onRequestMergeWithNext: handleRequestMergeWithNext,
+    onPreTranslateSegment,
+    onToggleLockSegment,
+    onConfirmSegment,
+    onConfirmSegmentWithoutTm,
+    onCopySourceToTarget: handleCopySourceToTarget,
+    onInsertNextTag: handleInsertNextTag,
+    onSelectSegment,
+    onScrollAndFocusSegment: handleShortcutScrollFocus,
+    onNotify,
+  });
+
+  const handleJumpToSegmentIndex = useCallback(
+    (segmentIndex: number) => {
+      setGoToModalOpen(false);
+      const resolved = resolveJumpTarget(
+        segments,
+        visibleIndexByIdRef.current,
+        segmentIndex
+      );
+      if (!resolved.segment) return;
+
+      scrollToAndFocusSegment(resolved.segment.id, {
+        focusTextarea: true,
+        allowFilterReset: true,
+      });
+    },
+    [segments, scrollToAndFocusSegment]
+  );
+
+  const activeSegmentIndex = useMemo(() => {
+    if (!highlightedSegmentId) return null;
+    const idx = realIndexById.get(highlightedSegmentId);
+    return idx !== undefined ? segments[idx].index : null;
+  }, [segments, highlightedSegmentId, realIndexById]);
 
   const registerRowRef = useCallback(
     (segmentId: string, el: HTMLDivElement | null) => {
@@ -386,9 +622,17 @@ export function SideBySideEditor({
   );
 
   const isBatchRunning = Boolean(batchProgress);
+  const hasVisibleRows = segments.length > 0 && visibleSegments.length > 0;
+  const virtualItems = rowVirtualizer.getVirtualItems();
 
   return (
-    <section className="overflow-hidden rounded-card border border-line-subtle bg-surface shadow-xs">
+    <section
+      className={`overflow-hidden rounded-card border border-line-subtle bg-surface shadow-xs ${
+        hasVisibleRows
+          ? 'flex h-[72vh] flex-col lg:h-[calc(100vh-134px)]'
+          : ''
+      }`}
+    >
       <EditorToolbar
         hasSegments={segments.length > 0}
         activeFilter={activeFilter}
@@ -398,9 +642,15 @@ export function SideBySideEditor({
         onPreTranslateEmptySegments={onPreTranslateEmptySegments}
         onCancelBatchPreTranslate={onCancelBatchPreTranslate}
         onRequestClear={setPendingClear}
+        showInvisibles={showInvisibles}
+        onToggleShowInvisibles={onToggleShowInvisibles}
+        defaultMaxChars={defaultMaxChars}
+        onSetProjectDefaultMaxChars={onSetProjectDefaultMaxChars}
         isRightPanelCollapsed={isRightPanelCollapsed}
         onToggleRightPanel={onToggleRightPanel}
         rightPanelBadgeCount={rightPanelBadgeCount}
+        findShortcut={shortcutBindings.find}
+        findReplaceShortcut={shortcutBindings.find_replace}
         findOpen={findReplace.findOpen}
         onToggleFindOpen={findReplace.toggleFindOpen}
         onCloseFind={findReplace.closeFind}
@@ -424,7 +674,7 @@ export function SideBySideEditor({
         findInputRef={findReplace.findInputRef}
       />
 
-      {segments.length === 0 || visibleSegments.length === 0 ? (
+      {!hasVisibleRows ? (
         <EditorEmptyState
           mode={segments.length === 0 ? 'no-segments' : 'no-filter-matches'}
           onTriggerFileImport={onTriggerFileImport}
@@ -433,71 +683,106 @@ export function SideBySideEditor({
           onResetFilter={() => setActiveFilter('all')}
         />
       ) : (
-        <div className="divide-y divide-line-subtle">
-          <div className="hidden grid-cols-[44px_minmax(0,1fr)_minmax(0,1fr)_112px] gap-4 bg-subtle/50 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-fg-muted md:grid">
+        <div className="flex min-h-0 flex-1 flex-col">
+          {/* Pinned Column Header */}
+          <div className="hidden shrink-0 grid-cols-[44px_minmax(0,1fr)_minmax(0,1fr)_112px] gap-4 border-b border-line-subtle bg-subtle/60 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-fg-muted md:grid">
             <div className="text-center">#</div>
             <div className="px-1">Kaynak Segment</div>
             <div className="px-3">Hedef Segment</div>
             <div className="text-center">İşlem</div>
           </div>
 
-          {visibleSegments.map((segment, visibleIdx) => {
-            const splitCheck = getSplitSegmentCheck(segment);
-            const realIdx = realIndexById.get(segment.id) ?? -1;
-            const nextVisibleSegmentId =
-              visibleSegments[visibleIdx + 1]?.id ?? null;
-            const mergeCheck = canMergeWithNext(segments, realIdx, {
-              importedFile,
-              nextVisibleSegmentId,
-            });
+          {/* Virtualized Variable-Height Viewport */}
+          <div
+            ref={scrollContainerRef}
+            className="min-h-0 flex-1 overflow-y-auto"
+          >
+            <div
+              style={{
+                height: `${rowVirtualizer.getTotalSize()}px`,
+                width: '100%',
+                position: 'relative',
+              }}
+            >
+              {virtualItems.map((virtualRow) => {
+                const segment = visibleSegments[virtualRow.index];
+                if (!segment) return null;
 
-            return (
-              <SegmentRow
-                key={segment.id}
-                segment={segment}
-                visibleIdx={visibleIdx}
-                compiledGlossary={compiledGlossary}
-                autoSuggestGlossary={autoSuggestGlossary}
-                autoSuggestEnabled={autoSuggestEnabled}
-                spellCheckEnabled={spellCheckEnabled}
-                targetLangIso={targetLangIso}
-                issueCounts={issuesBySegment.get(segment.id)}
-                hasRunQa={hasRunQa}
-                layoutEpoch={effectiveLayoutEpoch}
-                isHighlighted={highlightedSegmentId === segment.id}
-                isConfirmed={Boolean(confirmedSegmentIds[segment.id])}
-                isAiDraft={Boolean(aiTranslatedSegmentIds[segment.id])}
-                isTranslatingThis={translatingSegmentId === segment.id}
-                isBatchRunning={isBatchRunning}
-                hasSearchMatch={
-                  findReplace.findOpen &&
-                  findReplace.findQuery.length > 0 &&
-                  findReplace.matchSegmentIds.has(segment.id)
-                }
-                isSubtitleMode={isSubtitleMode}
-                maxSubtitleCps={maxSubtitleCps}
-                maxSubtitleLineLength={maxSubtitleLineLength}
-                canSplit={splitCheck.canSplit}
-                splitDisabledReason={splitCheck.reason}
-                canMergeNext={mergeCheck.canMerge}
-                mergeDisabledReason={mergeCheck.reason}
-                onSelectSegment={onSelectSegment}
-                onSegmentTargetChange={onSegmentTargetChange}
-                onToggleConfirmSegment={onToggleConfirmSegment}
-                onPreTranslateSegment={onPreTranslateSegment}
-                onToggleLockSegment={onToggleLockSegment}
-                onSetSegmentComment={onSetSegmentComment}
-                onOpenSplitModal={handleRequestSplitSegment}
-                onMergeWithNext={handleRequestMergeWithNext}
-                onInsertTerm={handleInsertGlossaryTerm}
-                onInsertTag={handleInsertTag}
-                onKeyDown={handleSegmentKeyDown}
-                onRecordCursor={recordCursor}
-                registerRowRef={registerRowRef}
-                registerTextareaRef={registerTextareaRef}
-              />
-            );
-          })}
+                const splitCheck = getSplitSegmentCheck(segment);
+                const realIdx = realIndexById.get(segment.id) ?? -1;
+                const nextVisibleSegmentId =
+                  visibleSegments[virtualRow.index + 1]?.id ?? null;
+                const mergeCheck = canMergeWithNext(segments, realIdx, {
+                  importedFile,
+                  nextVisibleSegmentId,
+                });
+
+                return (
+                  <div
+                    key={segment.id}
+                    data-index={virtualRow.index}
+                    ref={rowVirtualizer.measureElement}
+                    style={{
+                      position: 'absolute',
+                      top: 0,
+                      left: 0,
+                      width: '100%',
+                      transform: `translateY(${virtualRow.start}px)`,
+                    }}
+                    className="border-b border-line-subtle"
+                  >
+                    <SegmentRow
+                      segment={segment}
+                      visibleIdx={virtualRow.index}
+                      compiledGlossary={compiledGlossary}
+                      autoSuggestGlossary={autoSuggestGlossary}
+                      autoSuggestEnabled={autoSuggestEnabled}
+                      spellCheckEnabled={spellCheckEnabled}
+                      showInvisibles={showInvisibles}
+                      defaultMaxChars={defaultMaxChars}
+                      targetLangIso={targetLangIso}
+                      shortcutBindings={shortcutBindings}
+                      issueCounts={issuesBySegment.get(segment.id)}
+                      hasRunQa={hasRunQa}
+                      layoutEpoch={effectiveLayoutEpoch}
+                      isHighlighted={highlightedSegmentId === segment.id}
+                      isConfirmed={Boolean(confirmedSegmentIds[segment.id])}
+                      isAiDraft={Boolean(aiTranslatedSegmentIds[segment.id])}
+                      isTranslatingThis={translatingSegmentId === segment.id}
+                      isBatchRunning={isBatchRunning}
+                      hasSearchMatch={
+                        findReplace.findOpen &&
+                        findReplace.findQuery.length > 0 &&
+                        findReplace.matchSegmentIds.has(segment.id)
+                      }
+                      isSubtitleMode={isSubtitleMode}
+                      maxSubtitleCps={maxSubtitleCps}
+                      maxSubtitleLineLength={maxSubtitleLineLength}
+                      canSplit={splitCheck.canSplit}
+                      splitDisabledReason={splitCheck.reason}
+                      canMergeNext={mergeCheck.canMerge}
+                      mergeDisabledReason={mergeCheck.reason}
+                      onSelectSegment={onSelectSegment}
+                      onSegmentTargetChange={onSegmentTargetChange}
+                      onToggleConfirmSegment={onToggleConfirmSegment}
+                      onPreTranslateSegment={onPreTranslateSegment}
+                      onToggleLockSegment={onToggleLockSegment}
+                      onSetSegmentComment={onSetSegmentComment}
+                      onSetSegmentMaxChars={onSetSegmentMaxChars}
+                      onOpenSplitModal={handleRequestSplitSegment}
+                      onMergeWithNext={handleRequestMergeWithNext}
+                      onInsertTerm={handleInsertGlossaryTerm}
+                      onInsertTag={handleInsertTag}
+                      onKeyDown={handleSegmentKeyDown}
+                      onRecordCursor={recordCursor}
+                      registerRowRef={registerRowRef}
+                      registerTextareaRef={registerTextareaRef}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </div>
       )}
 
@@ -505,6 +790,34 @@ export function SideBySideEditor({
         segment={splittingSegment}
         onConfirmSplit={handleConfirmSplitModal}
         onCancel={() => setSplittingSegmentId(null)}
+      />
+
+      <GoToSegmentModal
+        isOpen={goToModalOpen}
+        totalSegments={segments.length}
+        currentSegmentIndex={activeSegmentIndex}
+        onJump={handleJumpToSegmentIndex}
+        onCancel={() => {
+          setGoToModalOpen(false);
+          restoreFocusToActiveSegment(returnFocusSegmentIdRef.current);
+        }}
+      />
+
+      <QuickAddTermModal
+        isOpen={quickTermModal !== null}
+        initialSource={quickTermModal?.source ?? ''}
+        initialTarget={quickTermModal?.target ?? ''}
+        sourceLang={sourceLang ?? 'EN'}
+        targetLang={targetLang ?? 'TR'}
+        onConfirm={(term) => {
+          onAddGlossaryTerm(term);
+          setQuickTermModal(null);
+          restoreFocusToActiveSegment(returnFocusSegmentIdRef.current);
+        }}
+        onCancel={() => {
+          setQuickTermModal(null);
+          restoreFocusToActiveSegment(returnFocusSegmentIdRef.current);
+        }}
       />
 
       <ConfirmDialog

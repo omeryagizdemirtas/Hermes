@@ -9,6 +9,7 @@ import {
 } from '../types/qa';
 import {
   computeSubtitleMetrics,
+  countTextCharsWithoutTags,
   extractTags,
   maskTagsForNumberCheck,
 } from '../utils/tagUtils';
@@ -446,7 +447,8 @@ export function runDeterministicQa(
   glossaryTerms: GlossaryTerm[],
   qaSettings: QaEditorSettings = DEFAULT_QA_EDITOR_SETTINGS,
   sourceLang?: LanguageCode,
-  targetLang?: LanguageCode
+  targetLang?: LanguageCode,
+  defaultMaxChars?: number
 ): QaIssue[] {
   const issues: QaIssue[] = [];
   let issueCounter = 1;
@@ -814,6 +816,30 @@ export function runDeterministicQa(
           severity: 'warning',
           title: 'Altyazı kısıtı aşıldı',
           description: `Altyazı segmentinde ${alerts.join(' ve ')}. Okunabilirlik için metni kısaltın veya satıra bölün.`,
+        });
+      }
+    }
+
+    // 4d. Segment / Project Character Limit Check (tag-stripped character count)
+    const effectiveMaxChars = segment.maxChars ?? defaultMaxChars;
+    if (
+      effectiveMaxChars !== undefined &&
+      effectiveMaxChars > 0 &&
+      segment.target.trim().length > 0
+    ) {
+      const cleanLen = countTextCharsWithoutTags(segment.target);
+      if (cleanLen > effectiveMaxChars) {
+        const overflow = cleanLen - effectiveMaxChars;
+        issues.push({
+          id: nextId(),
+          segmentId: segment.id,
+          segmentIndex: segment.index,
+          engine: 'deterministic',
+          category: 'char_limit_exceeded',
+          categoryLabel: CATEGORY_LABELS.char_limit_exceeded,
+          severity: 'warning',
+          title: `Karakter limiti aşıldı (${cleanLen}/${effectiveMaxChars}, +${overflow})`,
+          description: `Hedef metin satır içi etiketler hariç ${cleanLen} karakter; tanımlı ${effectiveMaxChars} karakter limitini ${overflow} karakter aşıyor.`,
         });
       }
     }

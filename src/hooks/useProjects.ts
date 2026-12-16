@@ -298,12 +298,17 @@ export function useProjects({
     );
     const locks = activeProject.lockedSegmentIds ?? {};
     const comments = activeProject.segmentComments ?? {};
+    const maxCharsMap = activeProject.maxCharsBySegmentId ?? {};
     const prevCache = derivedSegmentCacheRef.current;
     const nextCache = new Map<string, Segment>();
 
     const result = built.map((seg) => {
       const locked = locks[seg.id] ? true : undefined;
       const comment = comments[seg.id] ? comments[seg.id] : undefined;
+      const maxChars =
+        maxCharsMap[seg.id] && maxCharsMap[seg.id] > 0
+          ? maxCharsMap[seg.id]
+          : undefined;
       const prev = prevCache.get(seg.id);
       const reusable =
         prev !== undefined &&
@@ -312,13 +317,15 @@ export function useProjects({
         prev.source === seg.source &&
         prev.target === seg.target &&
         prev.locked === locked &&
-        prev.comment === comment;
+        prev.comment === comment &&
+        prev.maxChars === maxChars;
       const finalSeg: Segment = reusable
         ? prev
         : {
             ...seg,
             ...(locked ? { locked } : {}),
             ...(comment ? { comment } : {}),
+            ...(maxChars !== undefined ? { maxChars } : {}),
           };
       nextCache.set(seg.id, finalSeg);
       return finalSeg;
@@ -334,6 +341,7 @@ export function useProjects({
     activeProject.segmentationMode,
     activeProject.lockedSegmentIds,
     activeProject.segmentComments,
+    activeProject.maxCharsBySegmentId,
   ]);
 
   const glossaryTerms = useMemo(
@@ -607,6 +615,27 @@ export function useProjects({
     }
   );
 
+  const confirmSegmentWithoutTm = useEventCallback((segmentId: string) => {
+    const seg = segments.find((s) => s.id === segmentId);
+    if (!seg) return;
+
+    updateActiveProject((p) => {
+      const nextConfirmed = { ...p.confirmedSegmentIds, [segmentId]: true };
+      const nextAiMap = { ...(p.aiTranslatedSegmentIds ?? {}) };
+      delete nextAiMap[segmentId];
+      return {
+        ...p,
+        confirmedSegmentIds: nextConfirmed,
+        aiTranslatedSegmentIds: nextAiMap,
+      };
+    });
+
+    showToast(
+      `Segment #${seg.index} TM'ye yazılmadan onaylandı.`,
+      'info'
+    );
+  });
+
   const toggleConfirmSegment = useEventCallback(
     (segmentId: string, onAfterConfirm?: (id: string) => void) => {
       if (activeProject.confirmedSegmentIds[segmentId]) {
@@ -691,6 +720,69 @@ export function useProjects({
         trimmed ? 'success' : 'info'
       );
     }
+  );
+
+  // Segment-level Character Limit (`maxChars`)
+  const handleSetSegmentMaxChars = useEventCallback(
+    (segmentId: string, maxChars: number | undefined) => {
+      const seg = segments.find((s) => s.id === segmentId);
+      if (!seg) return;
+      const normalized =
+        maxChars !== undefined && Number.isFinite(maxChars) && maxChars > 0
+          ? Math.min(100_000, Math.trunc(maxChars))
+          : undefined;
+
+      updateActiveProject((p) => {
+        const nextMap = { ...(p.maxCharsBySegmentId ?? {}) };
+        if (normalized !== undefined) nextMap[segmentId] = normalized;
+        else delete nextMap[segmentId];
+
+        if (Array.isArray(p.structuredSegments)) {
+          return {
+            ...p,
+            ...(!p.importedFile ? { maxCharsBySegmentId: nextMap } : {}),
+            structuredSegments: p.structuredSegments.map((s) => {
+              if (s.id !== segmentId) return s;
+              const next: Segment = { ...s };
+              if (normalized !== undefined) next.maxChars = normalized;
+              else delete next.maxChars;
+              return next;
+            }),
+          };
+        }
+        return { ...p, maxCharsBySegmentId: nextMap };
+      });
+
+      showToast(
+        normalized !== undefined
+          ? `Segment #${seg.index} karakter limiti ${normalized} olarak ayarlandı.`
+          : `Segment #${seg.index} karakter limiti kaldırıldı.`,
+        'info'
+      );
+    }
+  );
+
+  // Project-wide Default Character Limit
+  const handleSetProjectDefaultMaxChars = useCallback(
+    (maxChars: number | undefined) => {
+      const normalized =
+        maxChars !== undefined && Number.isFinite(maxChars) && maxChars > 0
+          ? Math.min(100_000, Math.trunc(maxChars))
+          : undefined;
+
+      updateActiveProject((p) => ({
+        ...p,
+        defaultMaxChars: normalized,
+      }));
+
+      showToast(
+        normalized !== undefined
+          ? `Proje geneli karakter limiti ${normalized} olarak ayarlandı.`
+          : 'Proje geneli karakter limiti kaldırıldı.',
+        'info'
+      );
+    },
+    [updateActiveProject, showToast]
   );
 
   const pushSplitMergeUndoSnapshot = useCallback(
@@ -885,6 +977,8 @@ export function useProjects({
         aiTranslatedSegmentIds: {},
         lockedSegmentIds: {},
         segmentComments: {},
+        maxCharsBySegmentId: {},
+        defaultMaxChars: undefined,
       }));
       onResetQa();
       setHighlightedSegmentId(null);
@@ -906,6 +1000,8 @@ export function useProjects({
         aiTranslatedSegmentIds: {},
         lockedSegmentIds: {},
         segmentComments: {},
+        maxCharsBySegmentId: {},
+        defaultMaxChars: undefined,
       }));
       onResetQa();
       setHighlightedSegmentId(null);
@@ -943,9 +1039,12 @@ export function useProjects({
     handleBulkUpdateTargets,
     applyAiTranslatedTarget,
     confirmSegmentWithPropagation,
+    confirmSegmentWithoutTm,
     toggleConfirmSegment,
     handleToggleLockSegment,
     handleSetSegmentComment,
+    handleSetSegmentMaxChars,
+    handleSetProjectDefaultMaxChars,
     splitSegment,
     mergeSegmentWithNext,
     clearUnlockedTargets,

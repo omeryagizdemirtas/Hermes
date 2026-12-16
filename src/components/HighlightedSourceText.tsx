@@ -6,6 +6,7 @@ import {
   findNormalizedWordMatches,
   normalizeForSearch,
 } from '../utils/textNorm';
+import { InvisibleText } from './InvisibleText';
 
 export interface CompiledGlossaryHighlighter {
   normalizedTerms: string[];
@@ -20,6 +21,7 @@ interface HighlightedSourceTextProps {
   compiledGlossary?: CompiledGlossaryHighlighter | null;
   glossaryTerms?: GlossaryTerm[];
   segmentId: string;
+  showInvisibles?: boolean;
   onInsertTerm: (segmentId: string, targetTerm: string) => void;
   onInsertTag: (segmentId: string, tag: string) => void;
 }
@@ -152,6 +154,7 @@ export const HighlightedSourceText = memo(function HighlightedSourceText({
   compiledGlossary,
   glossaryTerms,
   segmentId,
+  showInvisibles = false,
   onInsertTerm,
   onInsertTag,
 }: HighlightedSourceTextProps) {
@@ -210,7 +213,11 @@ export const HighlightedSourceText = memo(function HighlightedSourceText({
                   part.kind
                 )}`}
               >
-                {part.content}
+                {showInvisibles ? (
+                  <InvisibleText text={part.content} />
+                ) : (
+                  part.content
+                )}
               </button>
 
               <span className="pointer-events-none invisible absolute bottom-full left-1/2 z-30 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-control border border-cyan-border bg-elevated px-2.5 py-1 text-xs shadow-popover opacity-0 transition group-hover/tag:visible group-hover/tag:opacity-100">
@@ -252,7 +259,11 @@ export const HighlightedSourceText = memo(function HighlightedSourceText({
                     : 'border-ai-icon bg-ai-soft text-ai-fg hover:bg-ai-soft-hover'
                 }`}
               >
-                {part.content}
+                {showInvisibles ? (
+                  <InvisibleText text={part.content} />
+                ) : (
+                  part.content
+                )}
               </button>
 
               {/* Rich MultiTerm Hover Tooltip (Domain + Target + Usage Note + Forbidden warning) */}
@@ -294,7 +305,15 @@ export const HighlightedSourceText = memo(function HighlightedSourceText({
           );
         }
 
-        return <span key={idx}>{part.content}</span>;
+        return (
+          <span key={idx}>
+            {showInvisibles ? (
+              <InvisibleText text={part.content} />
+            ) : (
+              part.content
+            )}
+          </span>
+        );
       })}
     </span>
   );
