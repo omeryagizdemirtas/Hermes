@@ -285,7 +285,7 @@ describe('fileFormats round-trip', () => {
       meta: { unitId: 'welcome_msg', xliffVersion: '1.2', xliffOrderIndex: 0 },
     });
     expect(imported.segments[1]).toMatchObject({
-      source: 'Read terms & conditions',
+      source: 'Read terms &amp; conditions',
       target: 'Eski çeviri',
       meta: { unitId: 'terms_notice', xliffVersion: '1.2', xliffOrderIndex: 1 },
     });
@@ -314,8 +314,8 @@ describe('fileFormats round-trip', () => {
       meta: { unitId: 'welcome_msg', xliffVersion: '1.2' },
     });
     expect(reimported.segments[1]).toMatchObject({
-      source: 'Read terms & conditions',
-      target: 'Şartlar & koşulları okuyun',
+      source: 'Read terms &amp; conditions',
+      target: 'Şartlar &amp; koşulları okuyun',
       meta: { unitId: 'terms_notice', xliffVersion: '1.2' },
     });
   });

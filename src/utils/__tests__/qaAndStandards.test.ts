@@ -199,6 +199,35 @@ describe('tagUtils & deterministic QA engine', () => {
       )
     ).toBe(true);
   });
+
+  it('computes exact date and number suggestedFix without offset shift when target has leading whitespace', () => {
+    const segments: Segment[] = [
+      makeSegment(
+        1,
+        'Meeting on 14.05.2026 costs 149.90 USD.',
+        '   15.05.2026 tarihli toplantı 199,90 USD tutarındadır.'
+      ),
+    ];
+
+    const issues = runDeterministicQa(segments, []);
+    const dateIssue = issues.find(
+      (i) =>
+        i.category === 'number_date_mismatch' &&
+        i.title.includes('Tarih uyuşmazlığı')
+    );
+    const numIssue = issues.find(
+      (i) =>
+        i.category === 'number_date_mismatch' &&
+        i.title.includes('Sayı uyuşmazlığı')
+    );
+
+    expect(dateIssue?.suggestedFix).toBe(
+      '   14.05.2026 tarihli toplantı 199,90 USD tutarındadır.'
+    );
+    expect(numIssue?.suggestedFix).toBe(
+      '   15.05.2026 tarihli toplantı 149,90 USD tutarındadır.'
+    );
+  });
 });
 
 describe('TMX, TBX, and MQM standards & __APP_VERSION__', () => {

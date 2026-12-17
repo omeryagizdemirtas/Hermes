@@ -620,32 +620,46 @@ export function useProjects({
   );
 
   const applyAiTranslatedTarget = useCallback(
-    (segmentId: string, translatedText: string, baseSegments: Segment[]) => {
-      const updatedSegments = baseSegments.map((seg) =>
-        seg.id === segmentId
-          ? {
-              ...seg,
-              target: translatedText,
-              status: 'machine_draft' as const,
-            }
-          : seg
+    (targetProjectId: string, segmentId: string, translatedText: string) => {
+      dirtyProjectIdsRef.current.add(targetProjectId);
+      setProjects((prev) =>
+        prev.map((p) => {
+          if (p.id !== targetProjectId) return p;
+
+          const currentSegments: Segment[] = Array.isArray(p.structuredSegments)
+            ? p.structuredSegments
+            : buildSegments(p.sourceText, p.targetText, p.segmentationMode);
+
+          const targetSeg = currentSegments.find((s) => s.id === segmentId);
+          if (!targetSeg || targetSeg.locked) return p;
+
+          const updatedSegments = currentSegments.map((seg) =>
+            seg.id === segmentId
+              ? {
+                  ...seg,
+                  target: translatedText,
+                  status: 'machine_draft' as const,
+                }
+              : seg
+          );
+
+          const nextConfirmed = { ...p.confirmedSegmentIds };
+          delete nextConfirmed[segmentId];
+          const nextAiMap = {
+            ...(p.aiTranslatedSegmentIds ?? {}),
+            [segmentId]: true,
+          };
+
+          return {
+            ...applySegmentsToProject(p, updatedSegments),
+            confirmedSegmentIds: nextConfirmed,
+            aiTranslatedSegmentIds: nextAiMap,
+            updatedAt: Date.now(),
+          };
+        })
       );
-      updateActiveProject((p) => {
-        const nextConfirmed = { ...p.confirmedSegmentIds };
-        delete nextConfirmed[segmentId];
-        const nextAiMap = {
-          ...(p.aiTranslatedSegmentIds ?? {}),
-          [segmentId]: true,
-        };
-        return {
-          ...applySegmentsToProject(p, updatedSegments),
-          confirmedSegmentIds: nextConfirmed,
-          aiTranslatedSegmentIds: nextAiMap,
-        };
-      });
-      return updatedSegments;
     },
-    [updateActiveProject]
+    []
   );
 
   /**

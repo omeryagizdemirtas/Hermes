@@ -580,4 +580,77 @@ describe('Faz 1C — Round-trip data safety & ugly-file regression tests', () =>
     expect(tgt1.textContent).toBe('');
     expect(segEls[1].getAttribute('state')).toBe('initial');
   });
+
+  it('preserves escaped XML entities (&lt;b&gt;, &amp;) and CDATA in standard .xliff without injecting real DOM tags', async () => {
+    const rawXliff = `<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file original="docs.ts" source-language="en-US" target-language="tr-TR" datatype="plaintext">
+    <body>
+      <trans-unit id="u_esc">
+        <source>Use &lt;b&gt; tag &amp; entities</source>
+      </trans-unit>
+      <trans-unit id="u_cdata">
+        <source><![CDATA[Click <here>]]></source>
+      </trans-unit>
+      <trans-unit id="u_mixed">
+        <source>Type &lt;b&gt; inside <g id="1">Editor</g></source>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>`;
+
+    const imported = await importTranslationFile(
+      makeTextFile(rawXliff, 'escaped-entities.xliff')
+    );
+
+    expect(imported.segments).toHaveLength(3);
+    expect(imported.segments[0].source).toBe('Use &lt;b&gt; tag &amp; entities');
+    expect(imported.segments[1].source).toBe('<![CDATA[Click <here>]]>');
+    expect(imported.segments[2].source).toBe(
+      'Type &lt;b&gt; inside <g id="1">Editor</g>'
+    );
+
+    const translated: Segment[] = [
+      {
+        ...imported.segments[0],
+        target: '&lt;b&gt; etiketini &amp; varlıkları kullanın',
+      },
+      {
+        ...imported.segments[1],
+        target: '<![CDATA[<buraya> tıklayın]]>',
+      },
+      {
+        ...imported.segments[2],
+        target: '<g id="1">Editör</g> içinde &lt;b&gt; yazın',
+      },
+    ];
+
+    const res = await exportOriginalFormat(
+      makeProject(imported, translated),
+      translated,
+      { emptySegmentPolicy: 'keep-empty' }
+    );
+    expect(res.saved).toBe(true);
+    expect(res.warnings).toBeUndefined();
+
+    const outXml = capturedExports[0].content as string;
+    const doc = new DOMParser().parseFromString(outXml, 'application/xml');
+    expect(doc.querySelector('parsererror')).toBeNull();
+
+    const targets = Array.from(doc.getElementsByTagNameNS('*', 'target'));
+    expect(targets).toHaveLength(3);
+
+    // 1. Escaped &lt;b&gt; MUST stay literal text ("<b> etiketini & varlıkları kullanın"), NOT a real <b> element!
+    expect(targets[0].getElementsByTagNameNS('*', 'b')).toHaveLength(0);
+    expect(targets[0].textContent).toBe('<b> etiketini & varlıkları kullanın');
+
+    // 2. CDATA with unclosed <buraya> MUST round-trip cleanly without parsererror fallback
+    expect(targets[1].getElementsByTagNameNS('*', 'buraya')).toHaveLength(0);
+    expect(targets[1].textContent).toBe('<buraya> tıklayın');
+
+    // 3. Mixed segment keeps real <g id="1"> element while keeping &lt;b&gt; as literal text
+    expect(targets[2].getElementsByTagNameNS('*', 'g')).toHaveLength(1);
+    expect(targets[2].getElementsByTagNameNS('*', 'b')).toHaveLength(0);
+    expect(targets[2].textContent).toBe('Editör içinde <b> yazın');
+  });
 });

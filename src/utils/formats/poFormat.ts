@@ -22,6 +22,7 @@ interface ParsedPoEntry {
   msgid: string;
   msgidPlural?: string;
   developerComments: string[];
+  flagLines: Array<{ lineIndex: number; rawLine: string }>;
   slots: PoTargetSlot[];
   isHeader: boolean;
 }
@@ -88,6 +89,7 @@ function parsePoEntries(raw: string): {
     if (i >= lines.length) break;
 
     const developerComments: string[] = [];
+    const flagLines: Array<{ lineIndex: number; rawLine: string }> = [];
     let msgctxt: string | undefined;
     let msgid: string | undefined;
     let msgidPlural: string | undefined;
@@ -104,7 +106,9 @@ function parsePoEntries(raw: string): {
       }
 
       if (trimmed.startsWith('#')) {
-        if (trimmed.startsWith('#.')) {
+        if (trimmed.startsWith('#,')) {
+          flagLines.push({ lineIndex: i, rawLine: line });
+        } else if (trimmed.startsWith('#.')) {
           const text = trimmed.slice(2).trim();
           if (text) developerComments.push(text);
         } else if (trimmed.startsWith('#:')) {
@@ -181,6 +185,7 @@ function parsePoEntries(raw: string): {
         msgid,
         msgidPlural,
         developerComments,
+        flagLines,
         slots,
         isHeader,
       });
@@ -309,6 +314,8 @@ export function buildPoExportContent(
   for (const entry of entries) {
     if (entry.isHeader) continue;
 
+    let entryHasAnyTranslation = false;
+
     for (const slot of entry.slots) {
       const pKey =
         slot.pluralIndex !== undefined ? String(slot.pluralIndex) : 'single';
@@ -316,6 +323,9 @@ export function buildPoExportContent(
       if (!group || group.length === 0) continue;
 
       const isUntranslated = group.every((s) => s.target.trim().length === 0);
+      if (!isUntranslated) {
+        entryHasAnyTranslation = true;
+      }
       const finalText = isUntranslated
         ? emptySegmentPolicy === 'keep-empty'
           ? ''
@@ -340,6 +350,26 @@ export function buildPoExportContent(
         endLine: slot.endLine,
         newLines: formatPoDirective(directive, finalText),
       });
+    }
+
+    // Clear `fuzzy` flag from `#, ...` comment lines once an entry is translated
+    if (entryHasAnyTranslation && entry.flagLines.length > 0) {
+      for (const fl of entry.flagLines) {
+        const prefixMatch = fl.rawLine.match(/^(\s*#,)(.*)$/);
+        if (!prefixMatch) continue;
+        const flags = prefixMatch[2]
+          .split(',')
+          .map((f) => f.trim())
+          .filter(Boolean);
+        if (!flags.some((f) => f.toLowerCase() === 'fuzzy')) continue;
+        const remaining = flags.filter((f) => f.toLowerCase() !== 'fuzzy');
+        replacements.push({
+          startLine: fl.lineIndex,
+          endLine: fl.lineIndex + 1,
+          newLines:
+            remaining.length > 0 ? [`${prefixMatch[1]} ${remaining.join(', ')}`] : [],
+        });
+      }
     }
   }
 

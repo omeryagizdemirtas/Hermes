@@ -16,6 +16,7 @@ impl LlmHttpClient {
     pub fn new() -> Result<Self, String> {
         let client = Client::builder()
             .user_agent("Hermes-CAT/1.3")
+            .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|e| format!("HTTP istemcisi başlatılamadı: {e}"))?;
         Ok(Self(client))
@@ -1094,6 +1095,89 @@ mod tests {
         assert_eq!(
             parsed.get("translation").and_then(|v| v.as_str()),
             Some("Merhaba dünya")
+        );
+    }
+
+    #[test]
+    fn blocks_http_redirect_from_local_loopback_to_external_origin_in_nda_mode() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        use std::sync::{
+            atomic::{AtomicBool, Ordering},
+            Arc,
+        };
+
+        // 1. Target server representing an unintended / external redirect target
+        let target_listener = TcpListener::bind("127.0.0.1:0").expect("bind target");
+        let target_addr = target_listener.local_addr().expect("target addr");
+        let target_hit = Arc::new(AtomicBool::new(false));
+        let target_hit_clone = Arc::clone(&target_hit);
+
+        target_listener
+            .set_nonblocking(true)
+            .expect("set target nonblocking");
+
+        let target_thread = std::thread::spawn(move || {
+            let deadline = std::time::Instant::now() + Duration::from_millis(400);
+            while std::time::Instant::now() < deadline {
+                if let Ok((mut s, _)) = target_listener.accept() {
+                    target_hit_clone.store(true, Ordering::SeqCst);
+                    let mut buf = [0u8; 2048];
+                    let _ = s.read(&mut buf);
+                    let _ = s.write_all(
+                        b"HTTP/1.1 200 OK\r\nContent-Length: 48\r\nConnection: close\r\n\r\n{\"choices\":[{\"message\":{\"content\":\"leaked\"}}]}",
+                    );
+                    let _ = s.flush();
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        });
+
+        // 2. Origin loopback server returning HTTP 307 Temporary Redirect
+        let origin_listener = TcpListener::bind("127.0.0.1:0").expect("bind origin");
+        let origin_addr = origin_listener.local_addr().expect("origin addr");
+        let redirect_location = format!("http://{target_addr}/v1/chat/completions");
+
+        let origin_thread = std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = origin_listener.accept() {
+                let mut buf = [0u8; 2048];
+                let _ = stream.read(&mut buf);
+                let resp = format!(
+                    "HTTP/1.1 307 Temporary Redirect\r\nLocation: {redirect_location}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                );
+                let _ = stream.write_all(resp.as_bytes());
+                let _ = stream.flush();
+            }
+        });
+
+        let client = LlmHttpClient::new().expect("client").0;
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("tokio runtime");
+
+        let res = rt.block_on(execute_translate(
+            &client,
+            LlmTranslateRequest {
+                provider: LlmProvider::Local,
+                model: "qwen3:8b".to_string(),
+                local_base_url: Some(format!("http://{origin_addr}/v1")),
+                prompt: "Top-secret NDA clause".to_string(),
+                local_only: true,
+            },
+        ));
+
+        let _ = origin_thread.join();
+        let _ = target_thread.join();
+
+        assert!(
+            !target_hit.load(Ordering::SeqCst),
+            "LlmHttpClient MUST NOT follow HTTP redirects (NDA payload would leak to redirect target)"
+        );
+        assert!(
+            res.is_err(),
+            "HTTP 307 redirect response must be rejected as non-success without following Location"
         );
     }
 }

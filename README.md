@@ -2,7 +2,7 @@
 
 **Çevirmenler için ücretsiz, hızlı ve tamamen yerel çalışan masaüstü çeviri (CAT) ve kalite kontrol (QA) aracı.**
 
-👉 **[Windows için İndir (v1.6.0)](https://github.com/omeryagizdemirtas/Hermes/releases/latest)**
+👉 **[Windows için İndir (v1.6.1)](https://github.com/omeryagizdemirtas/Hermes/releases/latest)**
 
 > *Not: Açık kaynaklı ve imzasız bir uygulama olduğu için Windows kurulumda uyarı gösterebilir — devam etmek için **Ek bilgi → Yine de çalıştır** adımlarını izleyin.*
 
@@ -32,7 +32,7 @@
 
 ## Kurulum
 
-1. [Son sürüm sayfasından](https://github.com/omeryagizdemirtas/Hermes/releases/latest) **`Hermes_1.6.0_x64-setup.exe`** dosyasını indirip kurun.
+1. [Son sürüm sayfasından](https://github.com/omeryagizdemirtas/Hermes/releases/latest) **`Hermes_1.6.1_x64-setup.exe`** dosyasını indirip kurun.
 2. Kurulum yapmadan kullanmak isterseniz taşınabilir **`hermes.exe`** dosyasını indirip doğrudan çalıştırabilirsiniz.
 
 ---

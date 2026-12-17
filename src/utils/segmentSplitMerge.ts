@@ -111,7 +111,10 @@ function deriveExportGroupId(seg: Segment): string {
   if (m?.xliffOrderIndex !== undefined) return `xliff-ord-${m.xliffOrderIndex}`;
   if (m?.unitId) return `xliff-unit-${m.unitId}`;
   if (m?.poMsgId !== undefined) {
-    return `po-${m.poContext ?? ''}:${m.poMsgId}`;
+    return `po-${m.poContext ?? ''}:${m.poMsgId}:${m.poPluralIndex ?? 'single'}`;
+  }
+  if (m?.mdSlotId !== undefined) {
+    return `md-slot-${m.mdSlotId}`;
   }
   return `grp-${seg.id}`;
 }
@@ -151,6 +154,29 @@ function inferFormatFromSegments(
   if (explicitFormat) return explicitFormat;
   const ma = segA.meta;
   const mb = segB.meta;
+  if (
+    ma?.xlsxSheetPath !== undefined ||
+    mb?.xlsxSheetPath !== undefined ||
+    ma?.xlsxTargetCellRef !== undefined ||
+    mb?.xlsxTargetCellRef !== undefined
+  ) {
+    return 'xlsx';
+  }
+  if (
+    (Array.isArray(ma?.yamlPath) && ma.yamlPath.length > 0) ||
+    (Array.isArray(mb?.yamlPath) && mb.yamlPath.length > 0)
+  ) {
+    return 'yaml';
+  }
+  if (ma?.mdSlotId !== undefined || mb?.mdSlotId !== undefined) {
+    return 'md';
+  }
+  if (ma?.sdlMid !== undefined || mb?.sdlMid !== undefined) {
+    return 'sdlxliff';
+  }
+  if (ma?.mqStatus !== undefined || mb?.mqStatus !== undefined) {
+    return 'mqxliff';
+  }
   if (
     ma?.keyPath !== undefined ||
     mb?.keyPath !== undefined ||
@@ -214,8 +240,30 @@ export function areSameStructuralOrigin(
   if (jsonPathsEqual(ma.jsonPath, mb.jsonPath)) {
     return true;
   }
+  if (jsonPathsEqual(ma.yamlPath, mb.yamlPath)) {
+    return true;
+  }
+  if (
+    ma.xlsxSheetPath &&
+    ma.xlsxSheetPath === mb.xlsxSheetPath &&
+    ma.xlsxTargetCellRef &&
+    ma.xlsxTargetCellRef === mb.xlsxTargetCellRef
+  ) {
+    return true;
+  }
+  if (ma.mdSlotId && ma.mdSlotId === mb.mdSlotId) {
+    return true;
+  }
   if (ma.keyPath && ma.keyPath === mb.keyPath) {
     return true;
+  }
+  if (ma.sdlMid !== undefined || mb.sdlMid !== undefined) {
+    return (
+      ma.xliffOrderIndex !== undefined &&
+      ma.xliffOrderIndex === mb.xliffOrderIndex &&
+      ma.sdlMid !== undefined &&
+      ma.sdlMid === mb.sdlMid
+    );
   }
   if (
     ma.xliffOrderIndex !== undefined &&
@@ -229,7 +277,8 @@ export function areSameStructuralOrigin(
   if (
     ma.poMsgId !== undefined &&
     ma.poMsgId === mb.poMsgId &&
-    (ma.poContext ?? '') === (mb.poContext ?? '')
+    (ma.poContext ?? '') === (mb.poContext ?? '') &&
+    ma.poPluralIndex === mb.poPluralIndex
   ) {
     return true;
   }
@@ -512,7 +561,40 @@ export function canMergeWithNext(
     };
   }
 
-  if (effectiveFormat === 'xliff') {
+  if (effectiveFormat === 'yaml') {
+    const keyA = segA.meta?.keyPath ?? JSON.stringify(segA.meta?.yamlPath ?? '?');
+    const keyB = segB.meta?.keyPath ?? JSON.stringify(segB.meta?.yamlPath ?? '?');
+    return {
+      allowed: false,
+      canMerge: false,
+      reason: `Farklı YAML anahtarlarına ("${keyA}" ve "${keyB}") ait segmentler anahtar bütünlüğünü bozmamak için birleştirilemez.`,
+    };
+  }
+
+  if (effectiveFormat === 'xlsx') {
+    const cellA = segA.meta?.keyPath ?? segA.meta?.xlsxTargetCellRef ?? '?';
+    const cellB = segB.meta?.keyPath ?? segB.meta?.xlsxTargetCellRef ?? '?';
+    return {
+      allowed: false,
+      canMerge: false,
+      reason: `Farklı Excel hücrelerine ("${cellA}" ve "${cellB}") ait segmentler tablo yapısını bozmamak için birleştirilemez.`,
+    };
+  }
+
+  if (effectiveFormat === 'md') {
+    return {
+      allowed: false,
+      canMerge: false,
+      reason:
+        'Farklı Markdown yapısal bloklarına / cümle yuvalarına ait segmentler şablon bütünlüğünü korumak için birleştirilemez.',
+    };
+  }
+
+  if (
+    effectiveFormat === 'xliff' ||
+    effectiveFormat === 'sdlxliff' ||
+    effectiveFormat === 'mqxliff'
+  ) {
     const unitA =
       segA.meta?.unitId ?? String(segA.meta?.xliffOrderIndex ?? '?');
     const unitB =

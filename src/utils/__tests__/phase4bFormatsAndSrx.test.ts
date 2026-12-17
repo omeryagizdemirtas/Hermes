@@ -632,6 +632,115 @@ describe('Phase 4B — Agency & Localization File Formats + SRX 2.0 Engine', () 
     expect(outMd).toContain('const untouched = "Do not translate code";');
   });
 
+  it('round-trips multi-row GFM Markdown tables preserving newlines and | column boundaries', async () => {
+    const rawMd = [
+      '# Shortcut Table',
+      '',
+      '| Action | Shortcut | Notes |',
+      '| :--- | :---: | ---: |',
+      '| Confirm segment | `Ctrl+Enter` | Saves to TM |',
+      '| Quick add term | `Ctrl+T` | See [Guide](https://hermes.dev/guide) |',
+      '',
+      'Final paragraph below table.',
+      '',
+    ].join('\n');
+
+    const imported = await importTranslationFile(
+      makeTextFile(rawMd, 'table.md')
+    );
+
+    const translated = imported.segments.map((seg) => {
+      const map: Record<string, string> = {
+        'Shortcut Table': 'Kısayol Tablosu',
+        Action: 'İşlem',
+        Shortcut: 'Kısayol',
+        Notes: 'Notlar',
+        'Confirm segment': 'Segmenti onayla',
+        'Saves to TM': "TM'ye kaydeder",
+        'Quick add term': 'Hızlı terim ekle',
+        'See <g id="l1">Guide</g>': '<g id="l1">Kılavuza</g> bakın',
+        'Final paragraph below table.': 'Tablonun altındaki son paragraf.',
+      };
+      return {
+        ...seg,
+        target: map[seg.source] ?? seg.source,
+      };
+    });
+
+    await exportOriginalFormat(
+      makeProject(imported, translated),
+      translated,
+      { emptySegmentPolicy: 'fallback-source' }
+    );
+
+    const outMd = String(capturedExports[0].content);
+    const outLines = outMd.split('\n');
+    expect(outLines).toEqual([
+      '# Kısayol Tablosu',
+      '',
+      '| İşlem | Kısayol | Notlar |',
+      '| :--- | :---: | ---: |',
+      "| Segmenti onayla | `Ctrl+Enter` | TM'ye kaydeder |",
+      '| Hızlı terim ekle | `Ctrl+T` | [Kılavuza](https://hermes.dev/guide) bakın |',
+      '',
+      'Tablonun altındaki son paragraf.',
+      '',
+    ]);
+  });
+
+  it('clears #, fuzzy flag on translated .po entries while preserving other flags like c-format and keeping #, fuzzy on untranslated entries', async () => {
+    const rawPo = [
+      'msgid ""',
+      'msgstr ""',
+      '"Language: tr\\n"',
+      '',
+      '#, fuzzy',
+      'msgid "Save changes"',
+      'msgstr "Eski taslak"',
+      '',
+      '#, fuzzy, c-format',
+      'msgid "Deleted %d file"',
+      'msgstr "Silindi"',
+      '',
+      '#, fuzzy',
+      'msgid "Leave untranslated"',
+      'msgstr ""',
+      '',
+    ].join('\n');
+
+    const imported = await importTranslationFile(
+      makeTextFile(rawPo, 'fuzzy.po')
+    );
+    expect(imported.segments).toHaveLength(3);
+
+    const updated: Segment[] = [
+      { ...imported.segments[0], target: 'Değişiklikleri kaydet' },
+      { ...imported.segments[1], target: '%d dosya silindi' },
+      { ...imported.segments[2], target: '' }, // untranslated!
+    ];
+
+    await exportOriginalFormat(
+      makeProject(imported, updated, {
+        [updated[0].id]: true,
+        [updated[1].id]: true,
+      }),
+      updated,
+      { emptySegmentPolicy: 'keep-empty' }
+    );
+
+    const outPo = String(capturedExports[0].content);
+    // Entry 1: standalone `#, fuzzy` line must be completely removed
+    expect(outPo).toContain('msgid "Save changes"\nmsgstr "Değişiklikleri kaydet"');
+    expect(outPo).not.toContain('#, fuzzy\nmsgid "Save changes"');
+
+    // Entry 2: `#, fuzzy, c-format` must become `#, c-format`
+    expect(outPo).toContain('#, c-format\nmsgid "Deleted %d file"\nmsgstr "%d dosya silindi"');
+    expect(outPo).not.toContain('fuzzy, c-format');
+
+    // Entry 3 (still empty): keeps `#, fuzzy`
+    expect(outPo).toContain('#, fuzzy\nmsgid "Leave untranslated"\nmsgstr ""');
+  });
+
   it('round-trips multi-sheet .xlsx preserving formulas, numbers, sheet names, and cell styles', async () => {
     const xlsxBytes = await createSampleXlsxBytes();
     const xlsxFile = makeBinaryFile(

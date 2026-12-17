@@ -764,8 +764,10 @@ export function runDeterministicQa(
 
     // 2. Date & Number Mismatch Check
     if (qaSettings.checkNumbersAndDates) {
-    const srcDates = extractDates(src);
-    const tgtDates = extractDates(tgt);
+    const rawSrc = segment.source;
+    const rawTgt = segment.target;
+    const srcDates = extractDates(rawSrc);
+    const tgtDates = extractDates(rawTgt);
 
     const matchedTgtDateIndices = new Set<number>();
     const missingSrcDates: ExtractedDate[] = [];
@@ -824,15 +826,15 @@ export function runDeterministicQa(
       });
     }
 
-    const srcUrlSpans = extractUrlsAndEmails(src).spans;
-    const tgtUrlSpans = extractUrlsAndEmails(tgt).spans;
+    const srcUrlSpans = extractUrlsAndEmails(rawSrc).spans;
+    const tgtUrlSpans = extractUrlsAndEmails(rawTgt).spans;
 
     const srcNumbers = extractNumbers(
-      maskSpansWithSpaces(maskTagsForNumberCheck(src), srcUrlSpans),
+      maskSpansWithSpaces(maskTagsForNumberCheck(rawSrc), srcUrlSpans),
       srcDates.map((d) => [d.start, d.end])
     );
     const tgtNumbers = extractNumbers(
-      maskSpansWithSpaces(maskTagsForNumberCheck(tgt), tgtUrlSpans),
+      maskSpansWithSpaces(maskTagsForNumberCheck(rawTgt), tgtUrlSpans),
       tgtDates.map((d) => [d.start, d.end])
     );
 

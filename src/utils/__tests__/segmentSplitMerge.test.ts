@@ -875,4 +875,120 @@ describe('segmentSplitMerge — 4. Format round-trip tests (.docx, .srt, .xliff,
     ];
     expect(canMergeWithNext(poSegs, 0, 'po').canMerge).toBe(false);
   });
+
+  it('blocks cross-unit merging in .yaml, .xlsx, .md, .sdlxliff, and .mqxliff while still allowing re-merging split parts of the same unit', () => {
+    const yamlSegs: Segment[] = [
+      {
+        id: 'y-1',
+        index: 1,
+        lineGroup: 0,
+        source: 'Title',
+        target: '',
+        meta: { keyPath: 'app.title', yamlPath: ['app', 'title'] },
+      },
+      {
+        id: 'y-2',
+        index: 2,
+        lineGroup: 1,
+        source: 'Subtitle',
+        target: '',
+        meta: { keyPath: 'app.subtitle', yamlPath: ['app', 'subtitle'] },
+      },
+    ];
+    expect(canMergeWithNext(yamlSegs, 0, 'yaml').canMerge).toBe(false);
+
+    const xlsxSegs: Segment[] = [
+      {
+        id: 'x-1',
+        index: 1,
+        lineGroup: 0,
+        source: 'Cell A1',
+        target: '',
+        meta: {
+          keyPath: 'Sheet1!B1',
+          xlsxSheetPath: 'xl/worksheets/sheet1.xml',
+          xlsxTargetCellRef: 'B1',
+          xlsxRow: 1,
+        },
+      },
+      {
+        id: 'x-2',
+        index: 2,
+        lineGroup: 1,
+        source: 'Cell A2',
+        target: '',
+        meta: {
+          keyPath: 'Sheet1!B2',
+          xlsxSheetPath: 'xl/worksheets/sheet1.xml',
+          xlsxTargetCellRef: 'B2',
+          xlsxRow: 2,
+        },
+      },
+    ];
+    expect(canMergeWithNext(xlsxSegs, 0, 'xlsx').canMerge).toBe(false);
+
+    const mdSegs: Segment[] = [
+      {
+        id: 'm-1',
+        index: 1,
+        lineGroup: 0,
+        source: 'First heading',
+        target: '',
+        meta: { mdSlotId: '1' },
+      },
+      {
+        id: 'm-2',
+        index: 2,
+        lineGroup: 1,
+        source: 'Second paragraph',
+        target: '',
+        meta: { mdSlotId: '2' },
+      },
+    ];
+    expect(canMergeWithNext(mdSegs, 0, 'md').canMerge).toBe(false);
+    // Split a single md slot and verify its two sub-parts CAN merge back
+    const splitMd = splitSegmentAt(mdSegs, 0, 5);
+    expect(canMergeWithNext(splitMd, 0, 'md').canMerge).toBe(true);
+    expect(canMergeWithNext(splitMd, 1, 'md').canMerge).toBe(false);
+
+    const sdlSegs: Segment[] = [
+      {
+        id: 's-1',
+        index: 1,
+        lineGroup: 0,
+        source: 'First mrk.',
+        target: '',
+        meta: { unitId: 'tu1#1', xliffOrderIndex: 0, sdlMid: '1' },
+      },
+      {
+        id: 's-2',
+        index: 2,
+        lineGroup: 1,
+        source: 'Second mrk.',
+        target: '',
+        meta: { unitId: 'tu1#2', xliffOrderIndex: 0, sdlMid: '2' },
+      },
+    ];
+    expect(canMergeWithNext(sdlSegs, 0, 'sdlxliff').canMerge).toBe(false);
+
+    const mqSegs: Segment[] = [
+      {
+        id: 'mq-1',
+        index: 1,
+        lineGroup: 0,
+        source: 'First mq unit.',
+        target: '',
+        meta: { unitId: '1', xliffOrderIndex: 0 },
+      },
+      {
+        id: 'mq-2',
+        index: 2,
+        lineGroup: 1,
+        source: 'Second mq unit.',
+        target: '',
+        meta: { unitId: '2', xliffOrderIndex: 1 },
+      },
+    ];
+    expect(canMergeWithNext(mqSegs, 0, 'mqxliff').canMerge).toBe(false);
+  });
 });

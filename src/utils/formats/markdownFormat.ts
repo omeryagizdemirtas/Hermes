@@ -257,6 +257,63 @@ export function parseMarkdownContent(
       continue;
     }
 
+    // 7b. GFM Markdown table data/header row (`| Col A | Col B |`) — preserve `|` boundaries & newlines
+    if (/^\|.+\|$/.test(trimmed)) {
+      const splitTableLine = (rawLine: string): string => {
+        // Split on unescaped `|` delimiters (protecting `\|` and `` `a|b` `` code spans)
+        const parts: string[] = [];
+        let current = '';
+        let activeTicks = 0;
+        let k = 0;
+        while (k < rawLine.length) {
+          const ch = rawLine[k];
+          if (ch === '\\' && k + 1 < rawLine.length) {
+            current += rawLine.slice(k, k + 2);
+            k += 2;
+            continue;
+          }
+          if (ch === '`') {
+            let tickLen = 1;
+            while (k + tickLen < rawLine.length && rawLine[k + tickLen] === '`') {
+              tickLen++;
+            }
+            if (activeTicks === 0) activeTicks = tickLen;
+            else if (activeTicks === tickLen) activeTicks = 0;
+            current += rawLine.slice(k, k + tickLen);
+            k += tickLen;
+            continue;
+          }
+          if (ch === '|' && activeTicks === 0) {
+            parts.push(current);
+            current = '';
+            k++;
+            continue;
+          }
+          current += ch;
+          k++;
+        }
+        parts.push(current);
+
+        // First element is leading indent before first `|`, last element is trailing spaces after last `|`
+        const rebuilt = parts.map((cellRaw, idx) => {
+          if (idx === 0 || idx === parts.length - 1) return cellRaw;
+          const cellMatch = cellRaw.match(/^(\s*)([\s\S]*?)(\s*)$/);
+          if (!cellMatch) return cellRaw;
+          const [, leadWs, body, trailWs] = cellMatch;
+          if (!body) return cellRaw;
+          // Skip cells that are purely inline code (no human text outside backticks)
+          if (/^(`+)[^`]+\1$/.test(body)) return cellRaw;
+          return pushTranslatableBlock(leadWs, body, trailWs, false);
+        });
+
+        return rebuilt.join('|');
+      };
+
+      outLines.push(splitTableLine(line));
+      i++;
+      continue;
+    }
+
     // 8. Standard prose paragraph (collect contiguous plain lines)
     const leadingIndentMatch = line.match(/^(\s*)/);
     const leadingIndent = leadingIndentMatch ? leadingIndentMatch[1] : '';
@@ -272,6 +329,8 @@ export function parseMarkdownContent(
         /^(?:[-*+]|\d+[.)])\s+/.test(nextTrim) ||
         /^>\s*/.test(nextTrim) ||
         /^(?:-{3,}|\*{3,}|_{3,})$/.test(nextTrim) ||
+        /^\|?[\s:-]+\|[\s|:-]*$/.test(nextTrim) ||
+        /^\|.+\|$/.test(nextTrim) ||
         nextTrim.startsWith('<!--')
       ) {
         break;

@@ -92,10 +92,10 @@ export interface UseQaAndAiOptions {
   onSaveAiSettings: (next: AiSettings) => void;
   updateActiveProject: (updater: (proj: Project) => Project) => void;
   applyAiTranslatedTarget: (
+    targetProjectId: string,
     segmentId: string,
-    translatedText: string,
-    baseSegments: Segment[]
-  ) => Segment[];
+    translatedText: string
+  ) => void;
   handleFocusSegment: (segmentId: string) => void;
   openSettingsAtTab: (tab: SettingsTab) => void;
   onOpenQaPanel: () => void;
@@ -143,6 +143,17 @@ export function useQaAndAi({
     total: number;
   } | null>(null);
   const batchAbortRef = useRef<AbortController | null>(null);
+  const latestSegmentsRef = useRef<Segment[]>(segments);
+  latestSegmentsRef.current = segments;
+  const activeProjectIdRef = useRef<string>(activeProject.id);
+  activeProjectIdRef.current = activeProject.id;
+
+  // Abort any running batch pre-translation whenever the user switches to another project tab
+  useEffect(() => {
+    return () => {
+      batchAbortRef.current?.abort();
+    };
+  }, [activeProject.id]);
 
   const combinedChecklistRules = useMemo<QaChecklistRule[]>(
     () => [
@@ -429,6 +440,8 @@ export function useQaAndAi({
         return;
       }
 
+      const projectIdAtStart = activeProject.id;
+      const segmentNumber = segments[idx].index;
       setTranslatingSegmentId(segmentId);
       try {
         const res = await preTranslateSegmentWithContext({
@@ -443,23 +456,29 @@ export function useQaAndAi({
         });
         if (res.translation) {
           if (aiSettings.suggestionMode === 'ghost') {
-            setPendingSuggestions((prev) => ({
-              ...prev,
-              [segmentId]: {
-                segmentId,
-                translation: res.translation,
-                toneProfile: res.toneProfile,
-                tmMatchCount: res.tmMatchCount,
-                glossaryTermCount: res.glossaryTermCount,
-                createdAt: Date.now(),
-              },
-            }));
-            showToast(
-              `Segment #${segments[idx].index} için AGT önerisi hazır (Tab ile kabul edebilir veya yan panelden uygulayabilirsiniz).`,
-              'info'
-            );
+            if (activeProjectIdRef.current === projectIdAtStart) {
+              setPendingSuggestions((prev) => ({
+                ...prev,
+                [segmentId]: {
+                  segmentId,
+                  translation: res.translation,
+                  toneProfile: res.toneProfile,
+                  tmMatchCount: res.tmMatchCount,
+                  glossaryTermCount: res.glossaryTermCount,
+                  createdAt: Date.now(),
+                },
+              }));
+              showToast(
+                `Segment #${segmentNumber} için AGT önerisi hazır (Tab ile kabul edebilir veya yan panelden uygulayabilirsiniz).`,
+                'info'
+              );
+            }
           } else {
-            applyAiTranslatedTarget(segmentId, res.translation, segments);
+            applyAiTranslatedTarget(
+              projectIdAtStart,
+              segmentId,
+              res.translation
+            );
             setPendingSuggestions((prev) => {
               if (!prev[segmentId]) return prev;
               const next = { ...prev };
@@ -467,7 +486,7 @@ export function useQaAndAi({
               return next;
             });
             showToast(
-              `Segment #${segments[idx].index} AGT ile ön çevrildi (Makine Taslağı — onay bekliyor).`
+              `Segment #${segmentNumber} AGT ile ön çevrildi (Makine Taslağı — onay bekliyor).`
             );
           }
         }
@@ -479,10 +498,11 @@ export function useQaAndAi({
           'error'
         );
       } finally {
-        setTranslatingSegmentId(null);
+        setTranslatingSegmentId((prev) => (prev === segmentId ? null : prev));
       }
     },
     [
+      activeProject.id,
       isCloudBlockedByNda,
       isActiveProviderReady,
       aiSettings,
@@ -507,7 +527,11 @@ export function useQaAndAi({
         showToast(`Segment #${seg.index} kilitli — öneri uygulanmadı.`, 'info');
         return;
       }
-      applyAiTranslatedTarget(segmentId, pending.translation, segments);
+      applyAiTranslatedTarget(
+        activeProject.id,
+        segmentId,
+        pending.translation
+      );
       setPendingSuggestions((prev) => {
         const next = { ...prev };
         delete next[segmentId];
@@ -559,41 +583,51 @@ export function useQaAndAi({
       return;
     }
 
-    const emptyIndices = segments
-      .map((s, idx) =>
-        !s.locked &&
-        s.source.trim().length > 0 &&
-        s.target.trim().length === 0
-          ? idx
-          : -1
+    const emptySegmentIds = segments
+      .filter(
+        (s) =>
+          !s.locked &&
+          s.source.trim().length > 0 &&
+          s.target.trim().length === 0
       )
-      .filter((idx) => idx !== -1);
+      .map((s) => s.id);
 
-    if (emptyIndices.length === 0) {
+    if (emptySegmentIds.length === 0) {
       showToast('Ön çevrilecek boş segment bulunamadı.', 'info');
       return;
     }
 
+    const projectIdAtStart = activeProject.id;
     const controller = new AbortController();
     batchAbortRef.current = controller;
-    setBatchProgress({ current: 0, total: emptyIndices.length });
+    setBatchProgress({ current: 0, total: emptySegmentIds.length });
 
-    let workingSegments = [...segments];
     let completed = 0;
     let skipped = 0;
     const localOnlyAtStart = activeLocalOnly;
 
     try {
-      for (let i = 0; i < emptyIndices.length; i++) {
-        if (controller.signal.aborted) break;
-        const segIdx = emptyIndices[i];
-        const seg = workingSegments[segIdx];
-        setBatchProgress({ current: i + 1, total: emptyIndices.length });
+      for (let i = 0; i < emptySegmentIds.length; i++) {
+        if (
+          controller.signal.aborted ||
+          activeProjectIdRef.current !== projectIdAtStart
+        ) {
+          break;
+        }
+        const segId = emptySegmentIds[i];
+        const currentList = latestSegmentsRef.current;
+        const segIdx = currentList.findIndex((s) => s.id === segId);
+        if (segIdx === -1) continue;
+        const seg = currentList[segIdx];
+        // Skip if user concurrently typed a translation or locked the segment while batch was running
+        if (seg.locked || seg.target.trim().length > 0) continue;
+
+        setBatchProgress({ current: i + 1, total: emptySegmentIds.length });
         setTranslatingSegmentId(seg.id);
 
         try {
           const res = await preTranslateSegmentWithContext({
-            segments: workingSegments,
+            segments: currentList,
             segmentIndexInList: segIdx,
             glossaryTerms,
             settings: aiSettings,
@@ -604,11 +638,13 @@ export function useQaAndAi({
             signal: controller.signal,
           });
 
+          if (controller.signal.aborted) break;
+
           if (res.translation) {
-            workingSegments = applyAiTranslatedTarget(
+            applyAiTranslatedTarget(
+              projectIdAtStart,
               seg.id,
-              res.translation,
-              workingSegments
+              res.translation
             );
             completed++;
           } else {
@@ -633,7 +669,7 @@ export function useQaAndAi({
         }
 
         // Gentle throttle between sequential calls to avoid rate-limit spikes
-        if (i < emptyIndices.length - 1 && !controller.signal.aborted) {
+        if (i < emptySegmentIds.length - 1 && !controller.signal.aborted) {
           await new Promise((r) => setTimeout(r, 250));
         }
       }
@@ -808,6 +844,7 @@ export function useQaAndAi({
     syncQaAfterStructuralChange,
     handleGeminiButtonClick,
     handleRunQa,
+    handlePreTranslateSegment,
     handlePreTranslateSegmentStable,
     handleAcceptPendingSuggestion,
     handleDismissPendingSuggestion,

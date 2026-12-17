@@ -1253,6 +1253,8 @@ async function exportJsonProject(
    ========================================================================== */
 
 const XML_LIKE_TAG_RE = /<\/?[a-zA-Z_][\w:.-]*(?:\s[^<>]*)?\/?>/;
+const XML_ENTITY_RE = /&(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);/;
+const CDATA_RE = /<!\[CDATA\[[\s\S]*?\]\]>/;
 
 function escapeXmlAttrValue(val: string): string {
   return val
@@ -1267,13 +1269,6 @@ function escapeXmlTextForInline(val: string): string {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
-}
-
-function elementHasChildElements(el: Element): boolean {
-  for (const child of Array.from(el.childNodes)) {
-    if (child.nodeType === Node.ELEMENT_NODE) return true;
-  }
-  return false;
 }
 
 function serializeXliffNode(
@@ -1320,17 +1315,14 @@ function serializeXliffNode(
 
 /**
  * Extracts `<source>` / `<target>` content preserving XLIFF 1.2 / 2.0 inline
- * tags (`<g>`, `<x/>`, `<ph>`, `<bpt>`, `<ept>`, `<it>`, `<mrk>`, `<pc>`, `<sc/>`, `<ec/>`)
- * and their attributes while keeping plain-text elements human-readable.
+ * tags (`<g>`, `<x/>`, `<ph>`, `<bpt>`, `<ept>`, `<it>`, `<mrk>`, `<pc>`, `<sc/>`, `<ec/>`),
+ * CDATA blocks, and escaped XML entities (`&lt;`, `&gt;`, `&amp;`) losslessly.
  */
 function extractXliffElementContent(
   el: Element | undefined,
   rootNs: string | null
 ): string {
   if (!el) return '';
-  if (!elementHasChildElements(el)) {
-    return (el.textContent ?? '').trim();
-  }
   let out = '';
   for (const child of Array.from(el.childNodes)) {
     out += serializeXliffNode(child, rootNs);
@@ -1383,13 +1375,21 @@ function populateXliffTargetElement(
     return { fallbackUsed: false };
   }
 
-  if (!XML_LIKE_TAG_RE.test(text)) {
+  const hasTags = XML_LIKE_TAG_RE.test(text);
+  const hasCdata = CDATA_RE.test(text);
+  const hasEntities = XML_ENTITY_RE.test(text);
+
+  if (!hasTags && !hasCdata && !hasEntities) {
     targetEl.textContent = text;
     return { fallbackUsed: false };
   }
 
-  const sanitized = sanitizeBareAmpersands(text);
-  const wrapperXml = `<__hermes_target__${rootXmlnsDecls}>${sanitized}</__hermes_target__>`;
+  let fragment = sanitizeBareAmpersands(text);
+  if (!hasTags && !hasCdata) {
+    fragment = fragment.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  const wrapperXml = `<__hermes_target__${rootXmlnsDecls}>${fragment}</__hermes_target__>`;
   const fragDoc = parser.parseFromString(wrapperXml, 'application/xml');
   const hasError =
     fragDoc.querySelector('parsererror') !== null ||
