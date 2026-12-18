@@ -479,23 +479,23 @@ export const SegmentRow = memo(function SegmentRow({
 
       {/* Subtitle Metadata Strip */}
       {isSubtitleMode && segment.meta && subMetrics && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-line-subtle bg-subtle px-3 py-1.5 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle pb-2 text-xs tabular-nums">
           <div className="flex flex-wrap items-center gap-3">
-            <span className="inline-flex items-center gap-1.5 font-mono text-fuchsia-fg">
+            <span className="inline-flex items-center gap-1.5 font-medium text-fuchsia-fg">
               <Clock className="h-3.5 w-3.5" />
               {segment.meta.startTime} → {segment.meta.endTime}
             </span>
-            <span className="rounded-xs bg-muted px-1.5 py-0.5 tabular-nums text-fg-secondary">
+            <span className="text-fg-muted">
               {subMetrics.durationSec} sn
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 tabular-nums">
+          <div className="flex flex-wrap items-center gap-2.5 tabular-nums">
             <span
-              className={`inline-flex items-center gap-1 rounded-badge border px-2 py-0.5 font-semibold ${
+              className={`inline-flex items-center gap-1 rounded-xs px-1.5 py-0.5 font-semibold ${
                 subMetrics.cpsExceeded
-                  ? 'border-danger-border bg-danger-soft text-danger-fg'
-                  : 'border-line bg-surface text-fg-secondary'
+                  ? 'bg-danger-soft text-danger-fg'
+                  : 'text-fg-secondary'
               }`}
             >
               {subMetrics.cpsExceeded && (
@@ -505,10 +505,10 @@ export const SegmentRow = memo(function SegmentRow({
             </span>
 
             <span
-              className={`inline-flex items-center gap-1 rounded-badge border px-2 py-0.5 font-semibold ${
+              className={`inline-flex items-center gap-1 rounded-xs px-1.5 py-0.5 font-semibold ${
                 subMetrics.lineLengthExceeded
-                  ? 'border-warning-border bg-warning-soft text-warning-fg'
-                  : 'border-line bg-surface text-fg-secondary'
+                  ? 'bg-warning-soft text-warning-fg'
+                  : 'text-fg-secondary'
               }`}
             >
               {subMetrics.lineLengthExceeded && (
@@ -527,7 +527,7 @@ export const SegmentRow = memo(function SegmentRow({
         {/* Index + Issue + AI Draft Badge */}
         <div className="flex flex-row items-center justify-between gap-1.5 pt-1 md:flex-col md:items-center md:justify-start">
           <span
-            className={`inline-flex h-6 min-w-[34px] items-center justify-center rounded-badge px-1 font-mono text-xs font-semibold tabular-nums transition-colors ${
+            className={`ui-transition inline-flex h-6 min-w-[34px] items-center justify-center rounded-badge px-1 text-xs font-semibold tabular-nums ${
               isHighlighted
                 ? 'bg-accent text-on-accent'
                 : isConfirmed
@@ -541,7 +541,7 @@ export const SegmentRow = memo(function SegmentRow({
           <div className="flex flex-wrap items-center justify-center gap-1">
             {isMachineDraft && (
               <span
-                className="inline-flex items-center gap-0.5 rounded-xs border border-dashed border-ai-border bg-ai-soft px-1 py-0.5 text-[11px] font-semibold text-ai-fg"
+                className="inline-flex items-center gap-0.5 rounded-xs border border-dashed border-ai-border bg-ai-soft px-1 py-0.5 text-xs font-semibold text-ai-fg"
                 title="Makine Taslağı (machine_draft) — çevirmen onayı bekliyor"
               >
                 <Bot className="h-3 w-3" aria-hidden="true" />
@@ -794,18 +794,18 @@ export const SegmentRow = memo(function SegmentRow({
                 {targetInvisibleSummary?.hasAnomalies && (
                   <>
                     {targetInvisibleSummary.doubleSpaces > 0 && (
-                      <span className="inline-flex items-center gap-1 rounded-xs border border-warning-border bg-warning-soft px-1.5 py-0.5 font-mono text-[11px] font-medium text-warning-fg">
+                      <span className="inline-flex items-center gap-1 rounded-xs bg-warning-soft px-1.5 py-0.5 text-xs font-medium tabular-nums text-warning-fg">
                         <AlertTriangle className="h-3 w-3" aria-hidden="true" />
                         Çift boşluk ({targetInvisibleSummary.doubleSpaces})
                       </span>
                     )}
                     {targetInvisibleSummary.nbspCount > 0 && (
-                      <span className="inline-flex items-center gap-1 rounded-xs border border-warning-border bg-warning-soft px-1.5 py-0.5 font-mono text-[11px] font-medium text-warning-fg">
+                      <span className="inline-flex items-center gap-1 rounded-xs bg-warning-soft px-1.5 py-0.5 text-xs font-medium tabular-nums text-warning-fg">
                         ° NBSP ({targetInvisibleSummary.nbspCount})
                       </span>
                     )}
                     {targetInvisibleSummary.zeroWidthCount > 0 && (
-                      <span className="inline-flex items-center gap-1 rounded-xs border border-danger-border bg-danger-soft px-1.5 py-0.5 font-mono text-[11px] font-medium text-danger-fg">
+                      <span className="inline-flex items-center gap-1 rounded-xs bg-danger-soft px-1.5 py-0.5 text-xs font-medium tabular-nums text-danger-fg">
                         <AlertCircle className="h-3 w-3" aria-hidden="true" />
                         Gizli Unicode ({targetInvisibleSummary.zeroWidthCount})
                       </span>
@@ -837,7 +837,7 @@ export const SegmentRow = memo(function SegmentRow({
                 >
                   <label
                     htmlFor={`seg-limit-${segment.id}`}
-                    className="text-[11px] font-medium text-fg-muted"
+                    className="text-xs font-medium text-fg-muted"
                   >
                     Limit:
                   </label>
@@ -857,11 +857,11 @@ export const SegmentRow = memo(function SegmentRow({
                       }
                     }}
                     placeholder="Örn. 60"
-                    className="w-18 rounded-xs border border-line bg-input px-1.5 py-0.5 font-mono text-xs text-fg focus:border-accent focus:outline-none"
+                    className="w-18 rounded-xs border border-line bg-input px-1.5 py-0.5 text-xs tabular-nums text-fg focus:border-accent focus:outline-none"
                   />
                   <button
                     type="submit"
-                    className="rounded-xs bg-accent px-2 py-0.5 text-[11px] font-semibold text-on-accent hover:bg-accent-hover"
+                    className="rounded-xs bg-accent px-2 py-0.5 text-xs font-semibold text-on-accent hover:bg-accent-hover"
                   >
                     Kaydet
                   </button>
@@ -872,7 +872,7 @@ export const SegmentRow = memo(function SegmentRow({
                         onSetSegmentMaxChars(segment.id, undefined);
                         setLimitEditorOpen(false);
                       }}
-                      className="rounded-xs border border-line bg-surface px-1.5 py-0.5 text-[11px] text-danger-fg hover:bg-danger-soft"
+                      className="rounded-xs border border-line bg-surface px-1.5 py-0.5 text-xs text-danger-fg hover:bg-danger-soft"
                     >
                       Kaldır
                     </button>
@@ -880,7 +880,7 @@ export const SegmentRow = memo(function SegmentRow({
                   <button
                     type="button"
                     onClick={() => setLimitEditorOpen(false)}
-                    className="rounded-xs px-1.5 py-0.5 text-[11px] text-fg-muted hover:text-fg"
+                    className="rounded-xs px-1.5 py-0.5 text-xs text-fg-muted hover:text-fg"
                   >
                     İptal
                   </button>
@@ -896,7 +896,7 @@ export const SegmentRow = memo(function SegmentRow({
                     aria-valuemax={100}
                   >
                     <div
-                      className={`h-full rounded-xs transition-all duration-150 ${
+                      className={`ui-bar-transition h-full rounded-xs ${
                         charMetrics.status === 'exceeded'
                           ? 'bg-danger-bar'
                           : charMetrics.status === 'warning'
@@ -921,7 +921,7 @@ export const SegmentRow = memo(function SegmentRow({
                         ? `Segment karakter limiti (${segment.maxChars}) — düzenlemek için tıklayın`
                         : `Proje karakter limiti (${effectiveMaxChars}) — bu segment için özel limit atamak için tıklayın`
                     }
-                    className={`inline-flex items-center gap-1 rounded-xs px-1.5 py-0.5 font-mono text-xs tabular-nums transition hover:bg-subtle-hover ${
+                    className={`ui-transition inline-flex items-center gap-1 rounded-xs px-1.5 py-0.5 text-xs tabular-nums hover:bg-subtle-hover ${
                       charMetrics.status === 'exceeded'
                         ? 'bg-danger-soft font-semibold text-danger-fg'
                         : charMetrics.status === 'warning'
@@ -939,7 +939,7 @@ export const SegmentRow = memo(function SegmentRow({
                       {charMetrics.charCount} / {charMetrics.maxChars}
                     </span>
                     {charMetrics.overflow > 0 && (
-                      <span className="rounded-xs bg-danger-solid px-1 py-0 text-[11px] font-bold text-danger-on-solid">
+                      <span className="rounded-xs bg-danger-solid px-1 py-0 text-xs font-bold text-danger-on-solid">
                         +{charMetrics.overflow}
                       </span>
                     )}
@@ -947,7 +947,7 @@ export const SegmentRow = memo(function SegmentRow({
                 </div>
               ) : (
                 <div className="ml-auto flex items-center gap-2 text-xs tabular-nums text-fg-subtle">
-                  <span className="font-mono">{displayCharCount} krk</span>
+                  <span>{displayCharCount} krk</span>
                   <button
                     type="button"
                     onClick={(e) => {
@@ -956,7 +956,7 @@ export const SegmentRow = memo(function SegmentRow({
                       setLimitEditorOpen(true);
                     }}
                     title="Bu segment için karakter limiti belirle"
-                    className="inline-flex items-center gap-1 rounded-xs px-1.5 py-0.5 text-[11px] font-medium text-fg-muted transition hover:bg-subtle-hover hover:text-fg"
+                    className="ui-transition inline-flex items-center gap-1 rounded-xs px-1.5 py-0.5 text-xs font-medium text-fg-muted hover:bg-subtle-hover hover:text-fg"
                   >
                     <Ruler className="h-3 w-3" />
                     <span>Limit</span>

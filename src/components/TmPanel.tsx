@@ -133,30 +133,30 @@ export function TmPanel({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {/* TM Summary & TMX Import/Export Bar */}
-      <div className="border-b border-line-subtle p-4">
+      <div className="shrink-0 border-b border-line-subtle px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-badge border border-accent-border bg-accent-soft px-2.5 py-0.5 text-xs font-semibold tabular-nums text-accent-fg">
+          <div className="flex items-center gap-2 text-xs">
+            <span className="inline-flex items-center gap-1.5 font-semibold tabular-nums text-fg">
               <Database className="h-3.5 w-3.5 text-accent-icon" />
-              {tmCount} kayıtlı segment
+              {tmCount} kayıt
             </span>
             <span
-              className={`rounded-xs px-1.5 py-0.5 text-xs font-medium ${
+              className={
                 isSqlite
-                  ? 'bg-success-soft text-success-fg'
-                  : 'bg-muted text-fg-muted'
-              }`}
+                  ? 'font-medium text-success-fg'
+                  : 'text-fg-subtle'
+              }
               title={
                 isSqlite
                   ? 'Yerel SQLite WAL (1W/4R) + FTS5 Trigram motoru aktif (lingoguard_tm.db)'
                   : 'Tarayıcı geliştirme modu (localStorage yedeği)'
               }
             >
-              {backendLabel}
+              · {backendLabel}
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="inline-flex overflow-hidden rounded-control border border-line bg-surface divide-x divide-line-subtle">
             <input
               ref={fileInputRef}
               type="file"
@@ -168,27 +168,27 @@ export function TmPanel({
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-1 rounded-control border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-fg-secondary transition hover:border-accent-border hover:bg-subtle"
+              className="ui-transition inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-fg-secondary hover:bg-subtle hover:text-fg"
               title="Standart TMX (.tmx) dosyasından çeviri belleği içe aktar"
             >
-              <Upload className="h-3.5 w-3.5 text-accent-icon" />
-              TMX İçe Aktar
+              <Upload className="h-3 w-3 text-accent-icon" />
+              İçe Aktar
             </button>
             <button
               type="button"
               disabled={tmCount === 0}
               onClick={onExportTmx}
-              className="inline-flex items-center gap-1 rounded-control border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-fg-secondary transition hover:border-success-border hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-40"
+              className="ui-transition inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-fg-secondary hover:bg-subtle hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
               title="Çeviri belleğini standart TMX (.tmx) formatında indir"
             >
-              <Download className="h-3.5 w-3.5 text-success-icon" />
-              TMX Dışa Aktar
+              <Download className="h-3 w-3 text-fg-muted" />
+              Dışa Aktar
             </button>
           </div>
         </div>
 
         {/* Concordance Search Input (F3) */}
-        <div className="relative mt-3">
+        <div className="relative mt-2.5">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-subtle" />
           <input
             ref={searchInputRef}
@@ -197,7 +197,7 @@ export function TmPanel({
             value={concordanceQuery}
             onChange={(e) => onConcordanceQueryChange(e.target.value)}
             placeholder={`Bağlam içi arama (Concordance)... (Seç + ${concordanceHint})`}
-            className="w-full rounded-control border border-line bg-input py-2 pl-8 pr-8 text-[13px] text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
+            className="w-full rounded-control border border-line bg-input py-1.5 pl-8 pr-8 text-[13px] text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
           />
           {concordanceQuery && (
             <button
@@ -212,12 +212,11 @@ export function TmPanel({
         </div>
       </div>
 
-      {/* Scrollable Results Body */}
-      <div className="flex-1 space-y-3 overflow-y-auto p-4">
+      {/* Scrollable Results Body — Hairline-Divided Feed */}
+      <div className="min-h-0 flex-1 overflow-y-auto">
         {isConcordanceMode ? (
-          /* Concordance Search Results */
           <>
-            <div className="flex items-center justify-between text-xs text-fg-muted">
+            <div className="flex items-center justify-between border-b border-line-subtle bg-subtle/60 px-4 py-2 text-xs text-fg-muted">
               <span>
                 <strong className="font-semibold text-warning-fg">
                   &ldquo;{concordanceQuery.trim()}&rdquo;
@@ -232,84 +231,84 @@ export function TmPanel({
             </div>
 
             {!isSearchingConcordance && concordanceResults.length === 0 ? (
-              <div className="rounded-card border border-line-subtle bg-subtle p-6 text-center text-[13px] text-fg-muted">
+              <div className="px-4 py-12 text-center text-[13px] text-fg-muted">
                 Çeviri belleğinde bu ifadeyi içeren kayıt bulunamadı.
               </div>
             ) : (
-              concordanceResults.map((entry) => (
-                <div
-                  key={entry.id}
-                  className="rounded-card border border-line-subtle bg-subtle p-3.5 transition hover:border-line"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="rounded-xs border border-warning-border bg-warning-soft px-2 py-0.5 text-xs font-semibold text-warning-fg">
-                      Concordance
-                    </span>
-                    <div className="flex items-center gap-2">
-                      {entry.project_name && (
-                        <span className="max-w-[130px] truncate text-xs text-fg-subtle">
-                          {entry.project_name}
-                        </span>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => onDeleteTmEntry(entry.id)}
-                        aria-label="TM kaydını sil"
-                        title="Bu TM kaydını sil"
-                        className="rounded-xs p-1 text-fg-subtle transition hover:bg-danger-soft hover:text-danger-fg"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
-
-                  <p className="mt-2 text-[13px] leading-relaxed text-fg-secondary">
-                    <HighlightQueryText
-                      text={entry.source_text}
-                      query={concordanceQuery}
-                      lang={sourceLang}
-                    />
-                  </p>
-                  <div className="mt-2 rounded-control border border-line-subtle bg-surface p-2.5 text-[13px] leading-relaxed text-fg">
-                    <HighlightQueryText
-                      text={entry.target_text}
-                      query={concordanceQuery}
-                      lang={targetLang ?? 'TR'}
-                    />
-                  </div>
-
-                  {activeSegment && (
-                    <div className="mt-2.5 flex items-center justify-between gap-2">
-                      <span className="text-xs tabular-nums text-fg-subtle">
-                        {formatDateShort(entry.updated_at)}
+              <div className="divide-y divide-line-subtle">
+                {concordanceResults.map((entry) => (
+                  <div
+                    key={entry.id}
+                    className="ui-transition px-4 py-3.5 hover:bg-subtle/50"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-warning-fg">
+                        Concordance
                       </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onApplyTmTarget(
-                            entry.target_text,
-                            `Segment #${activeSegment.index}`
-                          )
-                        }
-                        className="inline-flex items-center gap-1 rounded-badge bg-success-solid px-2.5 py-1 text-xs font-semibold text-success-on-solid transition hover:bg-success-solid-hover"
-                      >
-                        <Wand2 className="h-3.5 w-3.5" />
-                        #{activeSegment.index}&apos;e Uygula
-                      </button>
+                      <div className="flex items-center gap-2">
+                        {entry.project_name && (
+                          <span className="max-w-[130px] truncate text-xs text-fg-subtle">
+                            {entry.project_name}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => onDeleteTmEntry(entry.id)}
+                          aria-label="TM kaydını sil"
+                          title="Bu TM kaydını sil"
+                          className="ui-transition rounded-xs p-1 text-fg-subtle hover:bg-danger-soft hover:text-danger-fg"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </div>
-                  )}
-                </div>
-              ))
+
+                    <p className="mt-1.5 text-[13px] leading-relaxed text-fg-secondary">
+                      <HighlightQueryText
+                        text={entry.source_text}
+                        query={concordanceQuery}
+                        lang={sourceLang}
+                      />
+                    </p>
+                    <p className="mt-1.5 border-l-2 border-success-bar pl-2.5 text-[13px] leading-relaxed text-fg">
+                      <HighlightQueryText
+                        text={entry.target_text}
+                        query={concordanceQuery}
+                        lang={targetLang ?? 'TR'}
+                      />
+                    </p>
+
+                    {activeSegment && (
+                      <div className="mt-2 flex items-center justify-between gap-2">
+                        <span className="text-xs tabular-nums text-fg-subtle">
+                          {formatDateShort(entry.updated_at)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onApplyTmTarget(
+                              entry.target_text,
+                              `Segment #${activeSegment.index}`
+                            )
+                          }
+                          className="ui-transition inline-flex items-center gap-1 rounded-control bg-success-solid px-2.5 py-1 text-xs font-semibold tabular-nums text-success-on-solid hover:bg-success-solid-hover"
+                        >
+                          <Wand2 className="h-3.5 w-3.5" />
+                          #{activeSegment.index}&apos;e Uygula
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
             )}
           </>
         ) : (
           /* Fuzzy Matches for Focused Segment */
           <>
             {!activeSegment ? (
-              <div className="flex flex-col items-center justify-center gap-2.5 py-12 text-center">
-                <div className="flex h-11 w-11 items-center justify-center rounded-card border border-line-subtle bg-subtle text-accent-icon">
-                  <Database className="h-5 w-5" />
-                </div>
+              <div className="flex flex-col items-center justify-center gap-2.5 px-6 py-16 text-center">
+                <Database className="h-6 w-6 text-fg-subtle" />
                 <p className="font-heading text-[15px] font-semibold text-fg">
                   Bir segment seçin
                 </p>
@@ -321,30 +320,30 @@ export function TmPanel({
               </div>
             ) : (
               <>
-                <div className="flex items-center justify-between gap-2 text-xs text-fg-muted">
+                <div className="flex items-center justify-between gap-2 border-b border-line-subtle bg-subtle/60 px-4 py-2 text-xs text-fg-muted">
                   <span className="flex items-center gap-1.5">
                     <Sparkles className="h-3.5 w-3.5 text-accent-icon" />
                     <span>
                       Segment{' '}
-                      <strong className="font-mono text-accent-fg">
+                      <strong className="font-semibold tabular-nums text-accent-fg">
                         #{activeSegment.index}
                       </strong>{' '}
                       eşleşmeleri
                     </span>
                   </span>
                   {fuzzyMatches.length > 0 && (
-                    <span className="font-mono text-xs text-fg-subtle">
+                    <span className="text-xs tabular-nums text-fg-subtle">
                       {tmSummaryHint}
                     </span>
                   )}
                 </div>
 
                 {isSearchingFuzzy ? (
-                  <div className="rounded-control border border-line-subtle bg-subtle p-4 text-center text-[13px] text-fg-muted">
+                  <div className="px-4 py-10 text-center text-[13px] text-fg-muted">
                     Çeviri belleği taranıyor...
                   </div>
                 ) : fuzzyMatches.length === 0 ? (
-                  <div className="rounded-card border border-line-subtle bg-subtle p-6 text-center">
+                  <div className="px-6 py-12 text-center">
                     <p className="text-[13px] font-medium text-fg-secondary">
                       %50 ve üzeri TM eşleşmesi bulunamadı
                     </p>
@@ -355,149 +354,151 @@ export function TmPanel({
                     </p>
                   </div>
                 ) : (
-                  fuzzyMatches.map((match, idx) => {
-                    const diffParts =
-                      Array.isArray(match.diff) && match.diff.length > 0
-                        ? match.diff
-                        : computeTmDiffParts(
-                            activeSegment.source,
-                            match.source_text,
-                            sourceLang
-                          );
+                  <div className="divide-y divide-line-subtle">
+                    {fuzzyMatches.map((match, idx) => {
+                      const diffParts =
+                        Array.isArray(match.diff) && match.diff.length > 0
+                          ? match.diff
+                          : computeTmDiffParts(
+                              activeSegment.source,
+                              match.source_text,
+                              sourceLang
+                            );
 
-                    return (
-                      <div
-                        key={match.id}
-                        className="rounded-card border border-line-subtle bg-subtle p-3.5 transition hover:border-line"
-                      >
-                        {/* Score & Shortcut Row */}
-                        <div className="flex flex-wrap items-center justify-between gap-1.5">
-                          <div className="flex items-center gap-1.5">
-                            <span
-                              className={`inline-flex items-center gap-1 rounded-badge border px-2 py-0.5 text-xs font-bold tabular-nums ${getScoreBadgeClasses(
-                                match.score
-                              )}`}
-                            >
-                              {match.score >= 100 ? (
-                                <CheckCircle2
-                                  className="h-3 w-3 shrink-0"
-                                  aria-hidden="true"
-                                />
-                              ) : match.score >= 75 ? (
-                                <Sparkles
-                                  className="h-3 w-3 shrink-0"
-                                  aria-hidden="true"
-                                />
-                              ) : (
-                                <AlertTriangle
-                                  className="h-3 w-3 shrink-0"
-                                  aria-hidden="true"
-                                />
-                              )}
-                              %{match.score}
-                              {match.score === 100 ? ' Tam' : ''}
-                            </span>
-
-                            {idx < 9 &&
-                              (shortcutBindings
-                                ? shortcutBindings[TM_INSERT_ACTION_IDS[idx]]
-                                : `Ctrl+${idx + 1}`) && (
-                                <kbd className="rounded-xs border border-line bg-surface px-1.5 py-0.5 font-mono text-xs text-fg-secondary">
-                                  {shortcutBindings
-                                    ? shortcutBindings[TM_INSERT_ACTION_IDS[idx]]
-                                    : `Ctrl+${idx + 1}`}
-                                </kbd>
-                              )}
-                          </div>
-
-                          <div className="flex items-center gap-1.5">
-                            {match.project_name && (
+                      return (
+                        <div
+                          key={match.id}
+                          className="ui-transition px-4 py-3.5 hover:bg-subtle/50"
+                        >
+                          {/* Score & Shortcut Row */}
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <div className="flex items-center gap-1.5">
                               <span
-                                className="max-w-[115px] truncate text-xs text-fg-subtle"
-                                title={match.project_name}
+                                className={`inline-flex items-center gap-1 rounded-xs border px-2 py-0.5 text-xs font-semibold tabular-nums ${getScoreBadgeClasses(
+                                  match.score
+                                )}`}
                               >
-                                {match.project_name}
+                                {match.score >= 100 ? (
+                                  <CheckCircle2
+                                    className="h-3 w-3 shrink-0"
+                                    aria-hidden="true"
+                                  />
+                                ) : match.score >= 75 ? (
+                                  <Sparkles
+                                    className="h-3 w-3 shrink-0"
+                                    aria-hidden="true"
+                                  />
+                                ) : (
+                                  <AlertTriangle
+                                    className="h-3 w-3 shrink-0"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                                %{match.score}
+                                {match.score === 100 ? ' Tam' : ''}
                               </span>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => onDeleteTmEntry(match.id)}
-                              aria-label="TM kaydını sil"
-                              title="Bu TM kaydını sil"
-                              className="rounded-xs p-1 text-fg-subtle transition hover:bg-danger-soft hover:text-danger-fg"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        </div>
 
-                        {/* Source Word-Level Diff (computed by Rust hybrid engine) */}
-                        <div className="mt-2.5 rounded-control border border-line-subtle bg-surface p-2.5 text-[13px] leading-relaxed">
-                          <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-fg-subtle">
-                            Kaynak Farkı (Diff)
-                          </div>
-                          <div className="flex flex-wrap gap-x-1 gap-y-0.5">
-                            {diffParts.map((tok, tIdx) => {
-                              if (tok.op === 'delete') {
-                                return (
-                                  <span
-                                    key={tIdx}
-                                    className="rounded-xs bg-danger-soft px-1 text-danger-fg line-through decoration-2"
-                                    title="Mevcut kaynakta var, TM kaydında yok"
-                                  >
-                                    <span className="sr-only">silinen: </span>
-                                    {tok.text}
-                                  </span>
-                                );
-                              }
-                              if (tok.op === 'insert') {
-                                return (
-                                  <span
-                                    key={tIdx}
-                                    className="rounded-xs bg-success-soft px-1 text-success-fg underline decoration-success-icon decoration-2 underline-offset-2"
-                                    title="TM kaydında farklı/ek kelime"
-                                  >
-                                    <span className="sr-only">eklenen: </span>
-                                    {tok.text}
-                                  </span>
-                                );
-                              }
-                              return (
-                                <span key={tIdx} className="text-fg-secondary">
-                                  {tok.text}
+                              {idx < 9 &&
+                                (shortcutBindings
+                                  ? shortcutBindings[TM_INSERT_ACTION_IDS[idx]]
+                                  : `Ctrl+${idx + 1}`) && (
+                                  <kbd className="rounded-xs border border-line bg-subtle px-1.5 py-0.5 font-mono text-xs text-fg-secondary">
+                                    {shortcutBindings
+                                      ? shortcutBindings[TM_INSERT_ACTION_IDS[idx]]
+                                      : `Ctrl+${idx + 1}`}
+                                  </kbd>
+                                )}
+                            </div>
+
+                            <div className="flex items-center gap-1.5">
+                              {match.project_name && (
+                                <span
+                                  className="max-w-[115px] truncate text-xs text-fg-subtle"
+                                  title={match.project_name}
+                                >
+                                  {match.project_name}
                                 </span>
-                              );
-                            })}
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => onDeleteTmEntry(match.id)}
+                                aria-label="TM kaydını sil"
+                                title="Bu TM kaydını sil"
+                                className="ui-transition rounded-xs p-1 text-fg-subtle hover:bg-danger-soft hover:text-danger-fg"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
                           </div>
-                        </div>
 
-                        {/* TM Target & Apply */}
-                        <div className="mt-2.5 rounded-control border border-success-border bg-success-soft p-2.5">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-semibold uppercase tracking-wide text-success-fg">
-                              Kayıtlı Çeviri
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                onApplyTmTarget(
-                                  match.target_text,
-                                  `%${match.score} TM eşleşmesi`
-                                )
-                              }
-                              className="inline-flex items-center gap-1 rounded-badge bg-success-solid px-2.5 py-1 text-xs font-semibold text-success-on-solid shadow-xs transition hover:bg-success-solid-hover"
-                            >
-                              <Wand2 className="h-3.5 w-3.5" />
-                              Uygula
-                            </button>
+                          {/* Source Word-Level Diff */}
+                          <div className="mt-2 text-[13px] leading-relaxed">
+                            <div className="mb-1 text-xs font-medium text-fg-subtle">
+                              Kaynak farkı (Diff)
+                            </div>
+                            <div className="flex flex-wrap gap-x-1 gap-y-0.5">
+                              {diffParts.map((tok, tIdx) => {
+                                if (tok.op === 'delete') {
+                                  return (
+                                    <span
+                                      key={tIdx}
+                                      className="rounded-xs bg-danger-soft px-1 text-danger-fg line-through decoration-2"
+                                      title="Mevcut kaynakta var, TM kaydında yok"
+                                    >
+                                      <span className="sr-only">silinen: </span>
+                                      {tok.text}
+                                    </span>
+                                  );
+                                }
+                                if (tok.op === 'insert') {
+                                  return (
+                                    <span
+                                      key={tIdx}
+                                      className="rounded-xs bg-success-soft px-1 text-success-fg underline decoration-success-icon decoration-2 underline-offset-2"
+                                      title="TM kaydında farklı/ek kelime"
+                                    >
+                                      <span className="sr-only">eklenen: </span>
+                                      {tok.text}
+                                    </span>
+                                  );
+                                }
+                                return (
+                                  <span key={tIdx} className="text-fg-secondary">
+                                    {tok.text}
+                                  </span>
+                                );
+                              })}
+                            </div>
                           </div>
-                          <p className="mt-1.5 text-[13px] leading-relaxed text-fg">
-                            {match.target_text}
-                          </p>
+
+                          {/* TM Target & Apply */}
+                          <div className="mt-2.5 border-l-2 border-success-bar bg-success-soft/55 py-2 pl-3 pr-2.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-semibold text-success-fg">
+                                Kayıtlı çeviri
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onApplyTmTarget(
+                                    match.target_text,
+                                    `%${match.score} TM eşleşmesi`
+                                  )
+                                }
+                                className="ui-transition inline-flex items-center gap-1 rounded-control bg-success-solid px-2.5 py-1 text-xs font-semibold text-success-on-solid hover:bg-success-solid-hover"
+                              >
+                                <Wand2 className="h-3.5 w-3.5" />
+                                Uygula
+                              </button>
+                            </div>
+                            <p className="mt-1 text-[13px] leading-relaxed text-fg">
+                              {match.target_text}
+                            </p>
+                          </div>
                         </div>
-                      </div>
-                    );
-                  })
+                      );
+                    })}
+                  </div>
                 )}
               </>
             )}

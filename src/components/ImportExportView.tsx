@@ -68,16 +68,16 @@ export function ImportExportView({
   onDownloadMqmHtml,
 }: ImportExportViewProps) {
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {/* Page Title */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line-subtle pb-4">
         <div>
-          <h2 className="font-heading text-lg font-bold text-fg">
-            İçe / Dışa Aktar &amp; Ham Metin Düzenleyici
+          <h2 className="font-heading text-xl font-bold text-fg">
+            İçe / Dışa Aktar ve Ham Metin Düzenleyici
           </h2>
-          <p className="text-[13px] text-fg-muted">
+          <p className="mt-1 text-[13px] text-fg-muted">
             Gerçek çeviri dosyalarını yükleyin, ham metin yapıştırın veya
-            tamamlanan çeviri/QA çıktılarını dışa aktarın.
+            tamamlanan çeviri ve QA çıktılarını dışa aktarın.
           </p>
         </div>
 
@@ -85,9 +85,9 @@ export function ImportExportView({
           <button
             type="button"
             onClick={onLoadSample}
-            className="inline-flex items-center gap-1.5 rounded-control border border-accent-border bg-accent-soft px-3 py-2 text-[13px] font-semibold text-accent-fg transition hover:bg-accent-soft-hover"
+            className="ui-transition inline-flex items-center gap-1.5 rounded-control border border-line bg-surface px-3 py-1.5 text-[13px] font-medium text-fg-secondary hover:bg-subtle hover:text-fg"
           >
-            <FileText className="h-3.5 w-3.5" />
+            <FileText className="h-3.5 w-3.5 text-accent-icon" />
             Örnek Yükle (EN→TR)
           </button>
 
@@ -95,7 +95,7 @@ export function ImportExportView({
             <button
               type="button"
               onClick={onGoToEditor}
-              className="inline-flex items-center gap-1.5 rounded-control bg-accent px-3.5 py-2 text-[13px] font-semibold text-on-accent transition hover:bg-accent-hover"
+              className="ui-transition inline-flex items-center gap-1.5 rounded-control bg-accent px-3.5 py-1.5 text-[13px] font-semibold tabular-nums text-on-accent hover:bg-accent-hover"
             >
               <span>Editöre Geç ({segmentCount} segment)</span>
               <ArrowRight className="h-3.5 w-3.5" />
@@ -104,40 +104,31 @@ export function ImportExportView({
         </div>
       </div>
 
-      {/* File Import Dropzone Card */}
-      <section className="rounded-card border border-dashed border-cyan-border bg-cyan-soft p-6 transition hover:border-cyan-solid">
-        <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
-          <div className="flex items-center gap-4">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-card bg-surface text-cyan-icon shadow-xs">
-              <Upload className="h-6 w-6" />
-            </div>
+      {/* File Import Dropzone Band */}
+      <section className="rounded-control border border-dashed border-line-strong bg-subtle/50 p-5">
+        <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+          <div className="flex items-start gap-3.5">
+            <Upload className="mt-0.5 h-5 w-5 shrink-0 text-accent-icon" />
             <div>
-              <h3 className="font-heading text-[15px] font-semibold text-fg">
-                Dosya İçe Aktar (veya pencereye sürükleyip bırakın)
+              <h3 className="font-heading text-base font-semibold text-fg">
+                Dosya içe aktar (veya pencereye sürükleyip bırakın)
               </h3>
               <p className="mt-1 text-[13px] text-fg-muted">
                 Desteklenen formatlar:{' '}
-                <span className="font-mono text-xs font-medium text-cyan-fg">.docx</span>,{' '}
-                <span className="font-mono text-xs font-medium text-success-fg">.xlsx</span>,{' '}
-                <span className="font-mono text-xs font-medium text-accent-fg">.txt</span>,{' '}
-                <span className="font-mono text-xs font-medium text-accent-fg">.md</span>,{' '}
-                <span className="font-mono text-xs font-medium text-fuchsia-fg">.srt</span>,{' '}
-                <span className="font-mono text-xs font-medium text-warning-fg">.json</span>,{' '}
-                <span className="font-mono text-xs font-medium text-warning-fg">.yaml / .yml</span>,{' '}
-                <span className="font-mono text-xs font-medium text-info-fg">.po / .pot</span>,{' '}
-                <span className="font-mono text-xs font-medium text-success-fg">
+                <span className="font-medium text-fg">
+                  .docx, .xlsx, .txt, .md, .srt, .json, .yaml / .yml, .po / .pot,
                   .xliff / .sdlxliff / .mqxliff
                 </span>
                 . Dosya yüklendiğinde otomatik olarak Editör sekmesine geçilir.
               </p>
 
-              {/* Default TXT Import Mode Selector */}
-              <div className="mt-3 flex flex-wrap items-center gap-2">
+              {/* Default TXT Import Mode Segmented Control */}
+              <div className="mt-3 flex flex-wrap items-center gap-2.5">
                 <span className="text-xs font-medium text-fg-secondary">
                   Varsayılan <code className="font-mono text-accent-fg">.txt</code> modu:
                 </span>
                 <div
-                  className="inline-flex rounded-control border border-line bg-surface p-0.5 text-xs"
+                  className="inline-flex overflow-hidden rounded-control border border-line bg-surface divide-x divide-line-subtle text-xs"
                   role="group"
                   aria-label="Varsayılan TXT içe aktarma modu"
                 >
@@ -145,10 +136,10 @@ export function ImportExportView({
                     type="button"
                     aria-pressed={txtImportMode === 'paragraph'}
                     onClick={() => onTxtImportModeChange('paragraph')}
-                    className={`rounded-badge px-2.5 py-1 font-medium transition ${
+                    className={`ui-transition px-2.5 py-1 font-medium ${
                       txtImportMode === 'paragraph'
-                        ? 'bg-accent-soft text-accent-fg ring-1 ring-inset ring-accent-border'
-                        : 'text-fg-muted hover:text-fg'
+                        ? 'bg-accent-soft font-semibold text-accent-fg'
+                        : 'text-fg-muted hover:bg-subtle hover:text-fg'
                     }`}
                   >
                     Paragraf bazlı
@@ -157,10 +148,10 @@ export function ImportExportView({
                     type="button"
                     aria-pressed={txtImportMode === 'sentence'}
                     onClick={() => onTxtImportModeChange('sentence')}
-                    className={`rounded-badge px-2.5 py-1 font-medium transition ${
+                    className={`ui-transition px-2.5 py-1 font-medium ${
                       txtImportMode === 'sentence'
-                        ? 'bg-accent-soft text-accent-fg ring-1 ring-inset ring-accent-border'
-                        : 'text-fg-muted hover:text-fg'
+                        ? 'bg-accent-soft font-semibold text-accent-fg'
+                        : 'text-fg-muted hover:bg-subtle hover:text-fg'
                     }`}
                   >
                     Cümle bazlı
@@ -176,7 +167,7 @@ export function ImportExportView({
           <button
             type="button"
             onClick={onTriggerFileImport}
-            className="inline-flex shrink-0 items-center gap-2 rounded-control bg-cyan-solid px-4 py-2.5 text-[13px] font-semibold text-cyan-on-solid shadow-xs transition hover:bg-cyan-solid-hover"
+            className="ui-transition inline-flex shrink-0 items-center gap-2 rounded-control bg-accent px-4 py-2 text-[13px] font-semibold text-on-accent hover:bg-accent-hover"
           >
             <Upload className="h-4 w-4" />
             Dosya Seç
@@ -184,15 +175,15 @@ export function ImportExportView({
         </div>
       </section>
 
-      {/* Raw Text Paste / Edit Section */}
-      <section className="overflow-hidden rounded-card border border-line-subtle bg-surface shadow-card">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle px-5 py-3.5">
-          <div className="flex items-center gap-2">
-            <FileInput className="h-4 w-4 text-accent-icon" />
-            <h3 className="font-heading text-[15px] font-semibold text-fg">
-              Ham Metin İçe Aktar / Düzenle
+      {/* Raw Text Paste / Edit Section — Hairline Divided */}
+      <section className="border-y border-line-subtle py-5">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-baseline gap-2.5">
+            <FileInput className="h-4 w-4 self-center text-accent-icon" />
+            <h3 className="font-heading text-base font-semibold text-fg">
+              Ham metin içe aktar / düzenle
             </h3>
-            <span className="rounded-badge border border-line-subtle bg-subtle px-2 py-0.5 text-xs font-medium tabular-nums text-fg-secondary">
+            <span className="text-xs font-medium tabular-nums text-fg-muted">
               {segmentCount} segment
             </span>
           </div>
@@ -200,17 +191,17 @@ export function ImportExportView({
           <div className="flex flex-wrap items-center gap-2">
             {!importedFile && (
               <div
-                className="inline-flex rounded-control border border-line-subtle bg-subtle p-0.5 text-xs"
+                className="inline-flex overflow-hidden rounded-control border border-line bg-surface divide-x divide-line-subtle text-xs"
                 role="group"
                 aria-label="Segmentasyon modu"
               >
                 <button
                   type="button"
                   onClick={() => onSegmentationModeChange('auto')}
-                  className={`rounded-badge px-2.5 py-1 font-medium transition ${
+                  className={`ui-transition px-2.5 py-1 font-medium ${
                     segmentationMode === 'auto'
-                      ? 'bg-accent-soft text-accent-fg'
-                      : 'text-fg-muted hover:text-fg'
+                      ? 'bg-accent-soft font-semibold text-accent-fg'
+                      : 'text-fg-muted hover:bg-subtle hover:text-fg'
                   }`}
                 >
                   Satır + Cümle
@@ -218,10 +209,10 @@ export function ImportExportView({
                 <button
                   type="button"
                   onClick={() => onSegmentationModeChange('line')}
-                  className={`rounded-badge px-2.5 py-1 font-medium transition ${
+                  className={`ui-transition px-2.5 py-1 font-medium ${
                     segmentationMode === 'line'
-                      ? 'bg-accent-soft text-accent-fg'
-                      : 'text-fg-muted hover:text-fg'
+                      ? 'bg-accent-soft font-semibold text-accent-fg'
+                      : 'text-fg-muted hover:bg-subtle hover:text-fg'
                   }`}
                 >
                   Sadece Satır
@@ -233,7 +224,7 @@ export function ImportExportView({
               <button
                 type="button"
                 onClick={onClearAll}
-                className="inline-flex items-center gap-1 rounded-control border border-danger-border bg-danger-soft px-2.5 py-1.5 text-xs font-medium text-danger-fg transition hover:bg-danger-soft-hover"
+                className="ui-transition inline-flex items-center gap-1 rounded-control border border-danger-border bg-danger-soft px-2.5 py-1.5 text-xs font-medium text-danger-fg hover:bg-danger-soft-hover"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 Aktif Projeyi Temizle
@@ -243,13 +234,13 @@ export function ImportExportView({
         </div>
 
         {importedFile ? (
-          <div className="p-5 text-[13px] leading-relaxed text-fg-secondary">
+          <div className="text-[13px] leading-relaxed text-fg-secondary">
             Bu proje yapılandırılmış{' '}
-            <strong className="font-mono text-xs text-cyan-fg">
+            <strong className="font-semibold text-fg">
               {importedFile.fileName}
             </strong>{' '}
-            dosyasından oluşturulduğu için belge yapısı (stiller/zaman
-            kodları/anahtarlar) korunur. Segmentleri düzenlemek için{' '}
+            dosyasından oluşturulduğu için belge yapısı (stiller, zaman
+            kodları ve anahtarlar) korunur. Segmentleri düzenlemek için{' '}
             <button
               type="button"
               onClick={onGoToEditor}
@@ -260,15 +251,15 @@ export function ImportExportView({
             sekmesine geçebilir veya yeni bir dosya yükleyebilirsiniz.
           </div>
         ) : (
-          <div className="grid gap-5 p-5 md:grid-cols-2">
+          <div className="grid gap-5 md:grid-cols-2">
             <div className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between">
                 <label
                   htmlFor="source-textarea"
-                  className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-fg-secondary"
+                  className="flex items-center gap-1.5 text-[13px] font-semibold text-fg-secondary"
                 >
                   <Languages className="h-3.5 w-3.5 text-accent-icon" />
-                  Kaynak Metin (Source)
+                  Kaynak metin (Source)
                 </label>
                 <span className="text-xs tabular-nums text-fg-subtle">
                   {sourceText.length} karakter
@@ -280,7 +271,7 @@ export function ImportExportView({
                 onChange={(e) => onSourceChange(e.target.value)}
                 rows={9}
                 placeholder="Kaynak metni buraya yazın veya yapıştırın..."
-                className="w-full resize-y rounded-control border border-line bg-input p-3.5 text-[15px] font-normal leading-[1.6] text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
+                className="w-full resize-y rounded-control border border-line bg-input p-3.5 text-[14.5px] font-normal leading-[var(--lg-editor-line-height)] text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
               />
             </div>
 
@@ -288,10 +279,10 @@ export function ImportExportView({
               <div className="flex items-center justify-between">
                 <label
                   htmlFor="target-textarea"
-                  className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-fg-secondary"
+                  className="flex items-center gap-1.5 text-[13px] font-semibold text-fg-secondary"
                 >
                   <Languages className="h-3.5 w-3.5 text-success-icon" />
-                  Hedef Metin (Target)
+                  Hedef metin (Target)
                 </label>
                 <span className="text-xs tabular-nums text-fg-subtle">
                   {targetText.length} karakter
@@ -303,32 +294,32 @@ export function ImportExportView({
                 onChange={(e) => onTargetChange(e.target.value)}
                 rows={9}
                 placeholder="Hedef çeviriyi buraya yazın veya yapıştırın..."
-                className="w-full resize-y rounded-control border border-line bg-input p-3.5 text-[15px] font-normal leading-[1.6] text-fg placeholder:text-fg-subtle focus:border-success-solid focus:outline-none focus:ring-2 focus:ring-success-ring"
+                className="w-full resize-y rounded-control border border-line bg-input p-3.5 text-[14.5px] font-normal leading-[var(--lg-editor-line-height)] text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
               />
             </div>
           </div>
         )}
       </section>
 
-      {/* Export Options Grid */}
-      <section className="rounded-card border border-line-subtle bg-surface p-5 shadow-card">
-        <div className="mb-3.5 flex items-center gap-2">
-          <Download className="h-4 w-4 text-success-icon" />
-          <h3 className="font-heading text-[15px] font-semibold text-fg">
-            Dışa Aktarma Seçenekleri
+      {/* Export Options — Clean Hairline Grid */}
+      <section>
+        <div className="mb-3 flex items-center gap-2">
+          <Download className="h-4 w-4 text-accent-icon" />
+          <h3 className="font-heading text-base font-semibold text-fg">
+            Dışa aktarma seçenekleri
           </h3>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid overflow-hidden rounded-control border border-line-subtle bg-surface sm:grid-cols-2 lg:grid-cols-3 divide-y divide-line-subtle">
           {importedFile && (
             <button
               type="button"
               onClick={onDownloadOriginalFormat}
-              className="flex items-start gap-3 rounded-card border border-cyan-border bg-cyan-soft p-4 text-left transition hover:bg-cyan-soft-hover"
+              className="ui-transition flex items-start gap-3 bg-accent-soft/50 p-4 text-left hover:bg-accent-soft sm:border-r sm:border-line-subtle"
             >
-              <FileCheck2 className="mt-0.5 h-5 w-5 shrink-0 text-cyan-icon" />
+              <FileCheck2 className="mt-0.5 h-5 w-5 shrink-0 text-accent-icon" />
               <div>
-                <p className="text-[13px] font-semibold text-cyan-fg">
+                <p className="text-[13px] font-semibold text-accent-fg">
                   Orijinal Formatında Dışa Aktar (.{importedFile.format})
                 </p>
                 <p className="mt-0.5 text-xs leading-relaxed text-fg-secondary">
@@ -342,7 +333,7 @@ export function ImportExportView({
             type="button"
             disabled={!hasTargetText}
             onClick={() => void onCopyTarget()}
-            className="flex items-start gap-3 rounded-card border border-line-subtle bg-subtle p-4 text-left transition hover:border-accent-border hover:bg-subtle-hover disabled:cursor-not-allowed disabled:opacity-40"
+            className="ui-transition flex items-start gap-3 p-4 text-left hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-40 sm:border-r sm:border-line-subtle"
           >
             <Copy className="mt-0.5 h-5 w-5 shrink-0 text-accent-icon" />
             <div>
@@ -359,9 +350,9 @@ export function ImportExportView({
             type="button"
             disabled={!hasTargetText}
             onClick={onDownloadTxt}
-            className="flex items-start gap-3 rounded-card border border-line-subtle bg-subtle p-4 text-left transition hover:border-success-border hover:bg-subtle-hover disabled:cursor-not-allowed disabled:opacity-40"
+            className="ui-transition flex items-start gap-3 p-4 text-left hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-40 sm:border-r sm:border-line-subtle"
           >
-            <FileText className="mt-0.5 h-5 w-5 shrink-0 text-success-icon" />
+            <FileText className="mt-0.5 h-5 w-5 shrink-0 text-fg-muted" />
             <div>
               <p className="text-[13px] font-semibold text-fg">
                 Hedef Çeviriyi İndir (.txt)
@@ -376,9 +367,9 @@ export function ImportExportView({
             type="button"
             disabled={!hasQaReport}
             onClick={onDownloadMarkdown}
-            className="flex items-start gap-3 rounded-card border border-line-subtle bg-subtle p-4 text-left transition hover:border-ai-border hover:bg-subtle-hover disabled:cursor-not-allowed disabled:opacity-40"
+            className="ui-transition flex items-start gap-3 p-4 text-left hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-40 sm:border-r sm:border-line-subtle"
           >
-            <FileCode2 className="mt-0.5 h-5 w-5 shrink-0 text-ai-icon" />
+            <FileCode2 className="mt-0.5 h-5 w-5 shrink-0 text-fg-muted" />
             <div>
               <p className="text-[13px] font-semibold text-fg">
                 QA Hata Raporunu İndir (.md)
@@ -393,9 +384,9 @@ export function ImportExportView({
             type="button"
             disabled={!hasQaReport}
             onClick={onDownloadCsv}
-            className="flex items-start gap-3 rounded-card border border-line-subtle bg-subtle p-4 text-left transition hover:border-warning-border hover:bg-subtle-hover disabled:cursor-not-allowed disabled:opacity-40"
+            className="ui-transition flex items-start gap-3 p-4 text-left hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-40 sm:border-r sm:border-line-subtle"
           >
-            <FileSpreadsheet className="mt-0.5 h-5 w-5 shrink-0 text-warning-icon" />
+            <FileSpreadsheet className="mt-0.5 h-5 w-5 shrink-0 text-fg-muted" />
             <div>
               <p className="text-[13px] font-semibold text-fg">
                 QA Hata Raporunu İndir (.csv)
@@ -410,7 +401,7 @@ export function ImportExportView({
             type="button"
             disabled={!hasQaReport}
             onClick={onDownloadMqmHtml}
-            className="flex items-start gap-3 rounded-card border border-line-subtle bg-subtle p-4 text-left transition hover:border-accent-border hover:bg-subtle-hover disabled:cursor-not-allowed disabled:opacity-40"
+            className="ui-transition flex items-start gap-3 p-4 text-left hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Award className="mt-0.5 h-5 w-5 shrink-0 text-accent-icon" />
             <div>

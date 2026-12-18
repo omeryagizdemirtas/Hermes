@@ -115,7 +115,7 @@ export function FindReplaceBar({
 
         {/* Scope Selector */}
         <div
-          className="inline-flex rounded-control border border-line-subtle bg-surface p-0.5 text-xs"
+          className="inline-flex rounded-control border border-line-subtle bg-surface p-0.5 text-[13px]"
           role="group"
           aria-label="Arama kapsamı"
         >
@@ -130,9 +130,9 @@ export function FindReplaceBar({
               key={item.id}
               type="button"
               onClick={() => onScopeChange(item.id)}
-              className={`rounded-badge px-2 py-1 font-medium transition ${
+              className={`ui-transition rounded-badge px-2.5 py-1 font-medium ${
                 scope === item.id
-                  ? 'bg-accent-soft text-accent-fg'
+                  ? 'bg-accent-soft font-semibold text-accent-fg'
                   : 'text-fg-muted hover:text-fg'
               }`}
             >
@@ -141,30 +141,28 @@ export function FindReplaceBar({
           ))}
         </div>
 
-        {/* Case Sensitive Toggle */}
-        <button
-          type="button"
-          onClick={onToggleCaseSensitive}
-          aria-pressed={caseSensitive}
-          title="Büyük/küçük harf duyarlı"
-          className={`rounded-control border px-2 py-1.5 text-xs font-bold transition ${
-            caseSensitive
-              ? 'border-accent-border bg-accent-soft text-accent-fg'
-              : 'border-line bg-surface text-fg-muted hover:text-fg'
-          }`}
-        >
-          Aa
-        </button>
-
-        {/* Prev / Next */}
-        <div className="inline-flex items-center gap-1">
+        {/* Connected Case + Prev / Next Controls */}
+        <div className="inline-flex items-stretch overflow-hidden rounded-control border border-line bg-surface divide-x divide-line-subtle">
+          <button
+            type="button"
+            onClick={onToggleCaseSensitive}
+            aria-pressed={caseSensitive}
+            title="Büyük/küçük harf duyarlı"
+            className={`ui-transition px-2.5 py-1.5 text-[13px] font-semibold ${
+              caseSensitive
+                ? 'bg-accent-soft text-accent-fg'
+                : 'text-fg-muted hover:bg-subtle hover:text-fg'
+            }`}
+          >
+            Aa
+          </button>
           <button
             type="button"
             disabled={totalMatches === 0}
             onClick={onPrevMatch}
             aria-label="Önceki eşleşme"
             title="Önceki eşleşme (Shift+Enter)"
-            className="rounded-control border border-line bg-surface p-1.5 text-fg-secondary transition hover:bg-subtle-hover disabled:opacity-40"
+            className="ui-transition p-1.5 text-fg-secondary hover:bg-subtle disabled:opacity-40"
           >
             <ChevronUp className="h-3.5 w-3.5" />
           </button>
@@ -174,7 +172,7 @@ export function FindReplaceBar({
             onClick={onNextMatch}
             aria-label="Sonraki eşleşme"
             title="Sonraki eşleşme (Enter)"
-            className="rounded-control border border-line bg-surface p-1.5 text-fg-secondary transition hover:bg-subtle-hover disabled:opacity-40"
+            className="ui-transition p-1.5 text-fg-secondary hover:bg-subtle disabled:opacity-40"
           >
             <ChevronDown className="h-3.5 w-3.5" />
           </button>

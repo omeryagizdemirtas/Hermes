@@ -100,28 +100,28 @@ export function QaChecklistEditor({
   };
 
   return (
-    <div className="rounded-card border border-line-subtle bg-subtle p-4">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div className="flex items-center gap-2">
           <ListChecks className="h-4 w-4 text-accent-icon" />
-          <span className="font-heading text-sm font-semibold text-fg">
-            Kişisel / Proje Kontrol Listesi (Xbench Checklist)
-          </span>
+          <h3 className="font-heading text-base font-semibold text-fg">
+            Kişisel / proje kontrol listesi (Xbench Checklist)
+          </h3>
         </div>
-        <span className="text-xs text-fg-subtle">
+        <span className="text-xs tabular-nums text-fg-muted">
           Kalıtımlı: Genel ({globalRules.length}) + Proje ({projectRules.length})
         </span>
       </div>
 
-      {/* Scope switcher */}
-      <div className="mb-3 inline-flex rounded-control border border-line bg-surface p-0.5 text-xs">
+      {/* Connected Scope Switcher */}
+      <div className="inline-flex overflow-hidden rounded-control border border-line bg-surface divide-x divide-line-subtle text-xs">
         <button
           type="button"
           onClick={() => setScope('global')}
-          className={`rounded-xs px-2.5 py-1 font-semibold transition ${
+          className={`ui-transition px-3 py-1.5 font-medium tabular-nums ${
             scope === 'global'
-              ? 'bg-accent-soft text-accent-fg'
-              : 'text-fg-muted hover:text-fg'
+              ? 'bg-accent-soft font-semibold text-accent-fg'
+              : 'text-fg-muted hover:bg-subtle hover:text-fg'
           }`}
         >
           Genel Kurallar ({globalRules.length})
@@ -129,10 +129,10 @@ export function QaChecklistEditor({
         <button
           type="button"
           onClick={() => setScope('project')}
-          className={`rounded-xs px-2.5 py-1 font-semibold transition ${
+          className={`ui-transition px-3 py-1.5 font-medium tabular-nums ${
             scope === 'project'
-              ? 'bg-accent-soft text-accent-fg'
-              : 'text-fg-muted hover:text-fg'
+              ? 'bg-accent-soft font-semibold text-accent-fg'
+              : 'text-fg-muted hover:bg-subtle hover:text-fg'
           }`}
         >
           Proje: {activeProjectName} ({projectRules.length})
@@ -140,14 +140,14 @@ export function QaChecklistEditor({
       </div>
 
       {/* Add New Rule Row */}
-      <div className="space-y-2 rounded-control border border-line-subtle bg-surface p-3">
+      <div className="space-y-2.5 border-y border-line-subtle py-3">
         <div className="grid gap-2 sm:grid-cols-2">
           <input
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Kural adı (örn. İngilizce 'okay' kullanma)"
-            className="rounded-control border border-line bg-input px-2.5 py-1.5 text-xs text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none"
+            className="rounded-control border border-line bg-input px-2.5 py-1.5 text-[13px] text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none"
           />
           <input
             type="text"
@@ -182,7 +182,7 @@ export function QaChecklistEditor({
               setMode(e.target.value as 'must_not_match' | 'must_match')
             }
             aria-label="Kural koşulu"
-            className="rounded-control border border-line bg-input px-2 py-1.5 text-xs text-fg focus:border-accent focus:outline-none"
+            className="rounded-control border border-line bg-input px-2.5 py-1.5 text-xs text-fg focus:border-accent focus:outline-none"
           >
             <option value="must_not_match" className="bg-elevated text-fg">
               Hedefte geçmemeli
@@ -195,7 +195,7 @@ export function QaChecklistEditor({
             value={severity}
             onChange={(e) => setSeverity(e.target.value as Severity)}
             aria-label="Önem düzeyi"
-            className="rounded-control border border-line bg-input px-2 py-1.5 text-xs text-fg focus:border-accent focus:outline-none"
+            className="rounded-control border border-line bg-input px-2.5 py-1.5 text-xs text-fg focus:border-accent focus:outline-none"
           >
             <option value="critical" className="bg-elevated text-fg">
               Kritik
@@ -209,8 +209,8 @@ export function QaChecklistEditor({
           </select>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-          <div className="flex flex-wrap items-center gap-3 text-xs text-fg-secondary">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+          <div className="flex flex-wrap items-center gap-4 text-xs text-fg-secondary">
             <label className="inline-flex cursor-pointer items-center gap-1.5">
               <input
                 type="checkbox"
@@ -237,7 +237,7 @@ export function QaChecklistEditor({
           <button
             type="button"
             onClick={handleAddRule}
-            className="inline-flex items-center gap-1 rounded-control bg-accent px-3 py-1.5 text-xs font-semibold text-on-accent transition hover:bg-accent-hover"
+            className="ui-transition inline-flex items-center gap-1 rounded-control bg-accent px-3 py-1.5 text-xs font-semibold text-on-accent hover:bg-accent-hover"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>Kural Ekle</span>
@@ -251,18 +251,18 @@ export function QaChecklistEditor({
 
       {/* Existing Rules List */}
       {activeList.length === 0 ? (
-        <p className="mt-2.5 text-xs text-fg-muted">
+        <p className="text-xs text-fg-muted">
           Bu kapsamda henüz özel kural yok. Regex veya düz metin kuralı
           ekleyerek QA çalıştırdığınızda otomatik denetlenir.
         </p>
       ) : (
-        <div className="mt-2.5 divide-y divide-line-subtle overflow-hidden rounded-control border border-line-subtle bg-surface">
+        <div className="divide-y divide-line-subtle">
           {activeList.map((rule) => (
             <div
               key={rule.id}
-              className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
+              className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs"
             >
-              <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-2">
+              <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-2.5">
                 <input
                   type="checkbox"
                   checked={rule.enabled}
@@ -277,11 +277,11 @@ export function QaChecklistEditor({
                   >
                     {rule.name}
                   </span>
-                  <span className="ml-1.5 rounded-xs bg-subtle px-1.5 py-0.5 font-mono text-[11px] text-fg-secondary">
-                    {rule.isRegex ? 'Regex' : 'Metin'} •{' '}
+                  <span className="ml-2 text-xs text-fg-muted">
+                    {rule.isRegex ? 'Regex' : 'Metin'} ·{' '}
                     {rule.mode === 'must_match' ? 'Geçmeli' : 'Geçmemeli'}
                   </span>
-                  <span className="mt-0.5 block truncate font-mono text-[11px] text-fg-muted">
+                  <span className="mt-0.5 block truncate font-mono text-xs text-fg-muted">
                     {rule.sourcePattern ? `Kaynak: ${rule.sourcePattern} → ` : ''}
                     Hedef: {rule.targetPattern}
                   </span>
@@ -292,7 +292,7 @@ export function QaChecklistEditor({
                 type="button"
                 onClick={() => handleDeleteRule(rule.id)}
                 aria-label={`${rule.name} kuralını sil`}
-                className="rounded-xs p-1 text-fg-subtle transition hover:bg-danger-soft hover:text-danger-fg"
+                className="ui-transition rounded-xs p-1 text-fg-subtle hover:bg-danger-soft hover:text-danger-fg"
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </button>

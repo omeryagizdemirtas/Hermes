@@ -247,25 +247,25 @@ export function ShortcutSettingsPanel({
   };
 
   return (
-    <div className="space-y-4">
-      {/* 1. Profile Preset Selector */}
-      <div className="rounded-card border border-line-subtle bg-subtle p-4">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+    <div className="space-y-6">
+      {/* 1. Profile Preset Selector — Connected 3-Segment Radiogroup */}
+      <div>
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
           <div className="flex items-center gap-2">
             <Keyboard className="h-4 w-4 text-accent-icon" />
-            <span className="font-heading text-sm font-semibold text-fg">
-              Kısayol Profili
-            </span>
+            <h3 className="font-heading text-base font-semibold text-fg">
+              Kısayol profili
+            </h3>
           </div>
-          <span className="text-xs text-fg-subtle">
-            Anında uygulanır • localStorage’da kalıcı saklanır
+          <span className="text-xs text-fg-muted">
+            Anında uygulanır · otomatik saklanır
           </span>
         </div>
 
         <div
           role="radiogroup"
           aria-label="Kısayol profili seçimi"
-          className="grid gap-2.5 sm:grid-cols-3"
+          className="grid overflow-hidden rounded-control border border-line bg-surface sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-line-subtle"
         >
           {SHORTCUT_PROFILES.map((profile) => {
             const isSelected = config.profileId === profile.id;
@@ -284,18 +284,16 @@ export function ShortcutSettingsPanel({
                     );
                   }
                 }}
-                className={`flex items-start justify-between gap-2 rounded-control border p-3 text-left transition ${
+                className={`ui-transition flex items-start justify-between gap-2 p-3.5 text-left ${
                   isSelected
-                    ? 'border-accent bg-accent-soft text-fg ring-1 ring-accent-border'
-                    : 'border-line-subtle bg-surface text-fg-secondary hover:border-line hover:bg-subtle-hover'
+                    ? 'bg-accent-soft text-fg'
+                    : 'bg-surface text-fg-secondary hover:bg-subtle'
                 }`}
               >
                 <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[13px] font-semibold text-fg">
-                      {profile.name}
-                    </span>
-                  </div>
+                  <span className="block text-[13px] font-semibold text-fg">
+                    {profile.name}
+                  </span>
                   <p className="mt-1 text-xs leading-relaxed text-fg-muted">
                     {profile.description}
                   </p>
@@ -313,7 +311,7 @@ export function ShortcutSettingsPanel({
       {conflicts.length > 0 && (
         <div
           role="alert"
-          className="flex items-start gap-2.5 rounded-card border border-danger-border bg-danger-soft p-3.5 text-xs leading-relaxed text-danger-fg"
+          className="flex items-start gap-2.5 border-l-2 border-danger-bar bg-danger-soft/60 px-3.5 py-3 text-xs leading-relaxed text-danger-fg"
         >
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-danger-icon" />
           <div className="space-y-1">
@@ -323,13 +321,13 @@ export function ShortcutSettingsPanel({
             <ul className="space-y-0.5">
               {conflicts.map((c) => (
                 <li key={c.combo}>
-                  <kbd className="rounded-xs border border-danger-border bg-surface px-1 py-0.5 font-mono text-[11px] font-semibold text-danger-fg">
+                  <kbd className="rounded-xs border border-danger-border bg-surface px-1 py-0.5 font-mono text-xs font-semibold text-danger-fg">
                     {c.combo}
                   </kbd>{' '}
                   →{' '}
                   {c.actions
                     .map((id) => getShortcutActionMeta(id).label)
-                    .join('  •  ')}
+                    .join(' · ')}
                 </li>
               ))}
             </ul>
@@ -337,7 +335,7 @@ export function ShortcutSettingsPanel({
         </div>
       )}
 
-      {/* 3. Filter & JSON Import / Export / Reset Controls */}
+      {/* 3. Filter & Connected JSON Import / Export / Reset Controls */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="relative min-w-[220px] flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-subtle" />
@@ -361,7 +359,7 @@ export function ShortcutSettingsPanel({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="inline-flex overflow-hidden rounded-control border border-line bg-surface divide-x divide-line-subtle">
           <input
             ref={fileInputRef}
             type="file"
@@ -374,7 +372,7 @@ export function ShortcutSettingsPanel({
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 rounded-control border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-fg-secondary transition hover:border-accent-border hover:bg-subtle"
+            className="ui-transition inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-fg-secondary hover:bg-subtle hover:text-fg"
           >
             <Upload className="h-3.5 w-3.5 text-accent-icon" />
             <span>JSON İçe Aktar</span>
@@ -383,9 +381,9 @@ export function ShortcutSettingsPanel({
           <button
             type="button"
             onClick={() => void handleExportJson()}
-            className="inline-flex items-center gap-1.5 rounded-control border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-fg-secondary transition hover:border-success-border hover:bg-subtle"
+            className="ui-transition inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-fg-secondary hover:bg-subtle hover:text-fg"
           >
-            <Download className="h-3.5 w-3.5 text-success-icon" />
+            <Download className="h-3.5 w-3.5 text-fg-muted" />
             <span>JSON Dışa Aktar</span>
           </button>
 
@@ -400,7 +398,7 @@ export function ShortcutSettingsPanel({
                 'info'
               );
             }}
-            className="inline-flex items-center gap-1.5 rounded-control border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-fg-secondary transition hover:border-warning-border hover:bg-warning-soft hover:text-warning-fg disabled:cursor-not-allowed disabled:opacity-40"
+            className="ui-transition inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-fg-secondary hover:bg-warning-soft hover:text-warning-fg disabled:cursor-not-allowed disabled:opacity-40"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             <span>Varsayılana Sıfırla</span>
@@ -408,23 +406,20 @@ export function ShortcutSettingsPanel({
         </div>
       </div>
 
-      {/* 4. Interactive Actions Table */}
-      <div className="space-y-3">
+      {/* 4. Hairline-Divided Interactive Actions Table */}
+      <div className="space-y-6">
         {groupedActions.length === 0 ? (
-          <div className="rounded-card border border-line-subtle bg-subtle p-6 text-center text-[13px] text-fg-muted">
+          <div className="border-y border-line-subtle py-10 text-center text-[13px] text-fg-muted">
             &ldquo;{query}&rdquo; ile eşleşen kısayol eylemi bulunamadı.
           </div>
         ) : (
           groupedActions.map((group) => (
-            <div
-              key={group.category}
-              className="overflow-hidden rounded-card border border-line-subtle bg-surface"
-            >
-              <div className="flex items-center justify-between border-b border-line-subtle bg-subtle px-3.5 py-2">
-                <span className="text-xs font-semibold uppercase tracking-wide text-fg-muted">
+            <div key={group.category}>
+              <div className="flex items-center justify-between border-b border-line pb-2">
+                <span className="text-[13px] font-semibold text-fg">
                   {group.label}
                 </span>
-                <span className="text-xs tabular-nums text-fg-subtle">
+                <span className="text-xs tabular-nums text-fg-muted">
                   {group.items.length} eylem
                 </span>
               </div>
@@ -446,7 +441,7 @@ export function ShortcutSettingsPanel({
                   return (
                     <div
                       key={action.id}
-                      className={`flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 transition ${
+                      className={`ui-transition flex flex-wrap items-center justify-between gap-3 px-2 py-2.5 ${
                         hasConflict
                           ? 'bg-danger-soft/40'
                           : isRecording
@@ -455,21 +450,21 @@ export function ShortcutSettingsPanel({
                       }`}
                     >
                       <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="text-[13px] font-semibold text-fg">
                             {action.label}
                           </span>
-                          <span className="rounded-xs border border-line-subtle bg-subtle px-1.5 py-0.5 text-[11px] font-medium text-fg-muted">
+                          <span className="text-xs text-fg-subtle">
                             {action.scope}
                           </span>
                           {isOverridden && (
-                            <span className="rounded-xs border border-accent-border bg-accent-soft px-1.5 py-0.5 text-[11px] font-semibold text-accent-fg">
-                              Özel
+                            <span className="text-xs font-semibold text-accent-fg">
+                              · Özel
                             </span>
                           )}
                           {hasConflict && (
                             <span
-                              className="inline-flex items-center gap-1 rounded-xs border border-danger-border bg-danger-soft px-1.5 py-0.5 text-[11px] font-semibold text-danger-fg"
+                              className="inline-flex items-center gap-1 rounded-xs bg-danger-soft px-1.5 py-0.5 text-xs font-semibold text-danger-fg"
                               title={`Çakıştığı eylem: ${actionConflicts
                                 .map((id) => getShortcutActionMeta(id).label)
                                 .join(', ')}`}
@@ -498,7 +493,7 @@ export function ShortcutSettingsPanel({
                               ? 'Yeni tuş kombinasyonuna basın (Esc: iptal, Backspace: temizle)'
                               : 'Kısayolu değiştirmek için tıklayın'
                           }
-                          className={`inline-flex min-w-[138px] items-center justify-center rounded-control border px-2.5 py-1.5 text-xs transition ${
+                          className={`ui-transition inline-flex min-w-[138px] items-center justify-center rounded-control border px-2.5 py-1.5 text-xs ${
                             isRecording
                               ? 'border-accent bg-accent-soft font-semibold text-accent-fg ring-2 ring-accent-ring'
                               : hasConflict
@@ -526,7 +521,7 @@ export function ShortcutSettingsPanel({
                             }}
                             title={`Varsayılana döndür (${defaultCombo})`}
                             aria-label={`${action.label} kısayolunu varsayılana döndür`}
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-control border border-line bg-surface text-fg-muted transition hover:border-accent-border hover:text-fg"
+                            className="ui-transition inline-flex h-7 w-7 items-center justify-center rounded-control border border-line bg-surface text-fg-muted hover:border-accent-border hover:text-fg"
                           >
                             <RotateCcw className="h-3.5 w-3.5" />
                           </button>
@@ -543,8 +538,8 @@ export function ShortcutSettingsPanel({
 
       <p className="text-xs leading-relaxed text-fg-subtle">
         İpucu: Bir eylemin kısayoluna tıkladıktan sonra istediğiniz tuş
-        kombinasyonuna basarak anında atayabilirsiniz. <kbd className="rounded-xs border border-line bg-subtle px-1 py-0.5 font-mono text-[11px]">Esc</kbd>{' '}
-        kaydı iptal eder, <kbd className="rounded-xs border border-line bg-subtle px-1 py-0.5 font-mono text-[11px]">Backspace</kbd>{' '}
+        kombinasyonuna basarak anında atayabilirsiniz. <kbd className="rounded-xs border border-line bg-subtle px-1 py-0.5 font-mono text-xs">Esc</kbd>{' '}
+        kaydı iptal eder, <kbd className="rounded-xs border border-line bg-subtle px-1 py-0.5 font-mono text-xs">Backspace</kbd>{' '}
         kısayolu kaldırır.
       </p>
     </div>

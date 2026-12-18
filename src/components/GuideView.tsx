@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   BookOpen,
-  BookOpenText,
   Columns2,
   Database,
   FileText,
@@ -456,56 +455,51 @@ export function GuideView({
     filteredShortcuts.length;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-card border border-accent-border bg-accent-soft text-accent-icon">
-            <BookOpenText className="h-5 w-5" />
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line-subtle pb-4">
+        <div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h2 className="font-heading text-xl font-bold text-fg">
+              Rehber ve İpuçları
+            </h2>
+            {shortcutBindings.toggle_guide && (
+              <kbd className="rounded-xs border border-line bg-surface px-1.5 py-0.5 font-mono text-xs text-fg-muted">
+                {shortcutBindings.toggle_guide}
+              </kbd>
+            )}
+            <button
+              type="button"
+              onClick={onOpenShortcutSettings}
+              className="ui-transition inline-flex items-center gap-1 rounded-control px-2 py-0.5 text-xs font-medium text-fg-secondary hover:bg-subtle hover:text-accent-fg"
+              title="Kısayol profilini değiştir veya özelleştir"
+            >
+              <Keyboard className="h-3.5 w-3.5 text-accent-icon" />
+              <span>
+                Profil: {profileMeta.shortName}
+                {hasCustomShortcuts ? ' (Özel)' : ''}
+              </span>
+            </button>
           </div>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-heading text-lg font-bold text-fg">
-                Rehber &amp; İpuçları
-              </h2>
-              {shortcutBindings.toggle_guide && (
-                <kbd className="rounded-xs border border-line bg-surface px-1.5 py-0.5 font-mono text-xs text-fg-muted">
-                  {shortcutBindings.toggle_guide}
-                </kbd>
-              )}
-              <button
-                type="button"
-                onClick={onOpenShortcutSettings}
-                className="inline-flex items-center gap-1 rounded-badge border border-line bg-surface px-2 py-0.5 text-xs font-medium text-fg-secondary transition hover:border-accent-border hover:text-accent-fg"
-                title="Kısayol profilini değiştir veya özelleştir"
-              >
-                <Keyboard className="h-3 w-3 text-accent-icon" />
-                <span>
-                  Profil: {profileMeta.shortName}
-                  {hasCustomShortcuts ? ' (Özel)' : ''}
-                </span>
-              </button>
-            </div>
-            <p className="text-[13px] text-fg-muted">
-              Hermes — CAT &amp; QA Studio iş akışı rehberi, desteklenen dosya
-              biçimleri ve seçili profilinize göre canlı klavye kısayolları
-            </p>
-          </div>
+          <p className="mt-1 text-[13px] text-fg-muted">
+            Hermes iş akışı rehberi, desteklenen dosya biçimleri ve seçili
+            profilinize göre canlı klavye kısayolları
+          </p>
         </div>
 
         <button
           type="button"
           onClick={onBackToEditor}
-          className="inline-flex items-center gap-1.5 rounded-control border border-accent-border bg-accent-soft px-3.5 py-2 text-[13px] font-semibold text-accent-fg transition hover:bg-accent-soft-hover"
+          className="ui-transition inline-flex items-center gap-1.5 rounded-control border border-line bg-surface px-3.5 py-1.5 text-[13px] font-semibold text-fg hover:border-accent-border hover:bg-accent-soft hover:text-accent-fg"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           <span>{hasActiveSegments ? 'Açık Editöre Dön' : 'Editöre Git'}</span>
         </button>
       </div>
 
-      {/* Live Search & Category Filter Bar */}
-      <div className="space-y-3 rounded-card border border-line-subtle bg-surface p-4 shadow-card">
-        <div className="relative">
+      {/* Live Search & Connected Category Filter Bar */}
+      <div className="space-y-3 border-b border-line-subtle pb-5">
+        <div className="relative max-w-xl">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-subtle" />
           <input
             type="search"
@@ -513,14 +507,14 @@ export function GuideView({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Rehberde ve kısayollarda ara... (örn. F8, Ctrl+G, .txt, MQM, etiket, kilit, TMX)"
             aria-label="Rehberde ara"
-            className="w-full rounded-control border border-line bg-input py-2.5 pl-9 pr-10 text-[13.5px] text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
+            className="w-full rounded-control border border-line bg-input py-2 pl-9 pr-9 text-[13px] text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery('')}
               aria-label="Aramayı temizle"
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-xs p-1 text-fg-muted transition hover:bg-subtle hover:text-fg"
+              className="ui-transition absolute right-2.5 top-1/2 -translate-y-1/2 rounded-xs p-1 text-fg-muted hover:bg-subtle hover:text-fg"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -529,7 +523,7 @@ export function GuideView({
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div
-            className="flex flex-wrap items-center gap-1.5"
+            className="inline-flex flex-wrap items-center rounded-control border border-line-subtle bg-subtle p-0.5"
             role="group"
             aria-label="Rehber kategorileri"
           >
@@ -541,10 +535,10 @@ export function GuideView({
                   type="button"
                   aria-pressed={isSelected}
                   onClick={() => setActiveCategory(cat.id)}
-                  className={`rounded-control px-2.5 py-1 text-xs font-medium transition ${
+                  className={`ui-transition rounded-badge px-2.5 py-1 text-xs font-medium ${
                     isSelected
-                      ? 'bg-accent-soft text-accent-fg ring-1 ring-inset ring-accent-border'
-                      : 'text-fg-muted hover:bg-subtle-hover hover:text-fg'
+                      ? 'bg-surface font-semibold text-fg shadow-xs'
+                      : 'text-fg-muted hover:text-fg'
                   }`}
                 >
                   {cat.label}
@@ -563,7 +557,7 @@ export function GuideView({
 
       {/* Empty Search Result */}
       {totalMatches === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-2 rounded-card border border-line-subtle bg-surface px-6 py-12 text-center shadow-card">
+        <div className="flex flex-col items-center justify-center gap-2 py-12 text-center">
           <BookOpen className="h-6 w-6 text-fg-subtle" />
           <p className="text-sm font-semibold text-fg">
             &ldquo;{query}&rdquo; ile eşleşen rehber maddesi bulunamadı.
@@ -581,23 +575,18 @@ export function GuideView({
         </div>
       ) : (
         <>
-          {/* 7 Feature & Workflow Guide Cards */}
+          {/* Feature & Workflow Sections — Hairline Editorial Columns */}
           {filteredSections.length > 0 && (
-            <div className="grid gap-4 xl:grid-cols-2">
+            <div className="grid gap-8 xl:grid-cols-2">
               {filteredSections.map((sec) => {
                 const Icon = sec.icon;
                 return (
-                  <section
-                    key={sec.id}
-                    className="flex flex-col overflow-hidden rounded-card border border-line-subtle bg-surface shadow-card"
-                  >
-                    <div className="flex items-start justify-between gap-3 border-b border-line-subtle bg-subtle px-4 py-3.5">
-                      <div className="flex items-start gap-3">
-                        <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-accent-border bg-accent-soft text-accent-icon">
-                          <Icon className="h-4 w-4" />
-                        </span>
+                  <section key={sec.id} className="flex flex-col">
+                    <div className="flex items-start justify-between gap-3 border-b border-line pb-3">
+                      <div className="flex items-start gap-2.5">
+                        <Icon className="mt-0.5 h-4 w-4 shrink-0 text-accent-icon" />
                         <div>
-                          <h3 className="font-heading text-[15px] font-semibold text-fg">
+                          <h3 className="font-heading text-base font-semibold text-fg">
                             {sec.title}
                           </h3>
                           <p className="mt-0.5 text-xs text-fg-muted">
@@ -605,12 +594,12 @@ export function GuideView({
                           </p>
                         </div>
                       </div>
-                      <span className="shrink-0 rounded-badge border border-line-subtle bg-surface px-2 py-0.5 text-xs font-medium text-fg-muted">
+                      <span className="shrink-0 text-xs font-medium text-fg-subtle">
                         {sec.badge}
                       </span>
                     </div>
 
-                    <div className="divide-y divide-line-subtle px-4 py-1">
+                    <div className="divide-y divide-line-subtle">
                       {sec.items.map((item, idx) => (
                         <div key={idx} className="py-3">
                           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -631,17 +620,15 @@ export function GuideView({
             </div>
           )}
 
-          {/* 8. Dynamic Keyboard Shortcuts Reference Table */}
+          {/* Dynamic Keyboard Shortcuts Reference Table */}
           {filteredShortcuts.length > 0 && (
-            <section className="overflow-hidden rounded-card border border-line-subtle bg-surface shadow-card">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle bg-subtle px-4 py-3.5">
-                <div className="flex items-center gap-3">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-accent-border bg-accent-soft text-accent-icon">
-                    <Keyboard className="h-4 w-4" />
-                  </span>
+            <section className="pt-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
+                <div className="flex items-center gap-2.5">
+                  <Keyboard className="h-4 w-4 shrink-0 text-accent-icon" />
                   <div>
-                    <h3 className="font-heading text-[15px] font-semibold text-fg">
-                      Aktif Klavye Kısayolları ({profileMeta.shortName}
+                    <h3 className="font-heading text-base font-semibold text-fg">
+                      Aktif klavye kısayolları ({profileMeta.shortName}
                       {hasCustomShortcuts ? ' — Özelleştirilmiş' : ''})
                     </h3>
                     <p className="text-xs text-fg-muted">
@@ -650,25 +637,25 @@ export function GuideView({
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-3">
+                  <span className="text-xs tabular-nums text-fg-muted">
+                    {filteredShortcuts.length} kısayol
+                  </span>
                   <button
                     type="button"
                     onClick={onOpenShortcutSettings}
-                    className="inline-flex items-center gap-1 rounded-control border border-line bg-surface px-2.5 py-1 text-xs font-medium text-fg-secondary transition hover:border-accent-border hover:text-accent-fg"
+                    className="ui-transition inline-flex items-center gap-1 rounded-control border border-line bg-surface px-2.5 py-1 text-xs font-medium text-fg-secondary hover:border-accent-border hover:text-accent-fg"
                   >
                     <Settings className="h-3.5 w-3.5" />
                     <span>Özelleştir</span>
                   </button>
-                  <span className="rounded-badge border border-line-subtle bg-surface px-2 py-0.5 text-xs font-medium tabular-nums text-fg-muted">
-                    8. Kısayollar ({filteredShortcuts.length})
-                  </span>
                 </div>
               </div>
 
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto border-b border-line-subtle bg-surface">
                 <table className="w-full border-collapse text-left text-[13px]">
                   <thead>
-                    <tr className="border-b border-line-subtle bg-subtle/60 text-xs font-semibold uppercase tracking-wide text-fg-muted">
+                    <tr className="border-b border-line-subtle bg-subtle/60 text-xs font-semibold text-fg-muted">
                       <th className="px-4 py-2.5">Kısayol</th>
                       <th className="px-4 py-2.5">İşlem</th>
                       <th className="px-4 py-2.5">Kapsam</th>
@@ -679,7 +666,7 @@ export function GuideView({
                     {filteredShortcuts.map((row, idx) => (
                       <tr
                         key={idx}
-                        className="transition hover:bg-subtle/70"
+                        className="ui-transition hover:bg-subtle/60"
                       >
                         <td className="whitespace-nowrap px-4 py-2.5">
                           <KeyCapList keys={row.keys} />
@@ -687,10 +674,8 @@ export function GuideView({
                         <td className="whitespace-nowrap px-4 py-2.5 font-semibold text-fg">
                           {row.action}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-2.5">
-                          <span className="rounded-badge border border-line-subtle bg-subtle px-2 py-0.5 text-xs font-medium text-fg-secondary">
-                            {row.scope}
-                          </span>
+                        <td className="whitespace-nowrap px-4 py-2.5 text-xs font-medium text-fg-muted">
+                          {row.scope}
                         </td>
                         <td className="px-4 py-2.5 leading-relaxed text-fg-secondary">
                           {row.detail}

@@ -21,7 +21,7 @@
   h3,
   h4 {
     font-family: var(--font-heading);
-    letter-spacing: -0.015em;
+    letter-spacing: -0.02em;
   }
 
   code,
@@ -30,6 +30,30 @@
   .font-mono {
     font-family: var(--font-mono);
   }
+
+  /* Intentional, explicit-property UI motion curve (never transition: all) */
+  button,
+  select,
+  input,
+  textarea,
+  [role="tab"],
+  [role="button"] {
+    transition-timing-function: var(--lg-ease-out);
+    transition-duration: var(--lg-duration-base);
+  }
+}
+
+/* Explicit motion utility for interactive surfaces */
+.ui-transition {
+  transition-property: background-color, border-color, color, opacity, transform;
+  transition-duration: var(--lg-duration-base);
+  transition-timing-function: var(--lg-ease-out);
+}
+
+.ui-bar-transition {
+  transition-property: width, background-color;
+  transition-duration: 200ms;
+  transition-timing-function: var(--lg-ease-out);
 }
 
 /* Theme-aware custom scrollbars */
@@ -64,7 +88,23 @@
 }
 
 .segment-highlight-pulse {
-  animation: segmentPulse 0.9s ease-out;
+  animation: segmentPulse 0.85s var(--lg-ease-out);
+}
+
+/* Respect user motion preferences across transitions & animations */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .segment-highlight-pulse {
+    animation: none;
+  }
 }
 
 /* ============================================================================
@@ -113,7 +153,7 @@
 
 .hermes-cm-root .cm-placeholder {
   color: var(--lg-fg-subtle);
-  opacity: 0.82;
+  opacity: 0.85;
 }
 
 /* Atomic inline tag chips inside CodeMirror */

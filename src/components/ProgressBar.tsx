@@ -83,10 +83,10 @@ export function ProgressBar({
         aria-label="Çeviri tamamlanma yüzdesi"
       >
         <div
-          className={`h-full rounded-xs transition-all duration-300 ${
+          className={`ui-bar-transition h-full rounded-xs ${
             percentage === 100 && totalSegments > 0
               ? 'bg-success-bar'
-              : 'bg-gradient-to-r from-progress-from via-progress-via to-progress-to'
+              : 'bg-accent'
           }`}
           style={{ width: `${percentage}%` }}
         />

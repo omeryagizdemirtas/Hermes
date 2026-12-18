@@ -102,9 +102,9 @@ export function ProjectTabs({
 
   return (
     <div className="bg-subtle">
-      <div className="flex w-full items-center gap-1.5 overflow-x-auto px-4 pt-2 sm:px-5">
+      <div className="flex h-10 w-full items-stretch gap-1 overflow-x-auto px-3 sm:px-4">
         <div
-          className="flex items-center gap-1"
+          className="flex items-stretch gap-0.5 pt-1"
           role="tablist"
           aria-label="Projeler"
         >
@@ -130,14 +130,14 @@ export function ProjectTabs({
                 }}
                 onDoubleClick={() => startEditing(project)}
                 title="Yeniden adlandırmak için çift tıklayın"
-                className={`group relative flex max-w-[260px] cursor-pointer select-none items-center gap-1.5 rounded-t-control border border-b-0 px-3 py-1.5 text-[13px] font-medium transition ${
+                className={`ui-transition group relative flex max-w-[260px] cursor-pointer select-none items-center gap-1.5 rounded-t-control border border-b-0 px-3 text-[13px] ${
                   isActive
-                    ? 'border-line bg-canvas text-fg'
-                    : 'border-transparent bg-transparent text-fg-muted hover:bg-subtle-hover hover:text-fg'
+                    ? 'border-line-subtle bg-surface font-semibold text-fg'
+                    : 'border-transparent bg-transparent font-medium text-fg-muted hover:bg-subtle-hover hover:text-fg'
                 }`}
               >
                 {isActive && (
-                  <span className="absolute inset-x-0 top-0 h-[2px] rounded-t-control bg-gradient-to-r from-accent-from to-accent-to" />
+                  <span className="absolute inset-x-0 top-0 h-[2px] rounded-t-control bg-accent" />
                 )}
 
                 <FolderKanban
@@ -164,20 +164,14 @@ export function ProjectTabs({
                         cancelRename();
                       }
                     }}
-                    className="w-28 rounded-xs border border-accent bg-input px-1.5 py-0.5 text-[13px] text-fg focus:outline-none"
+                    className="w-28 rounded-xs border border-accent bg-input px-1.5 py-0.5 text-[13px] font-normal text-fg focus:outline-none"
                   />
                 ) : (
                   <span className="truncate">{project.name}</span>
                 )}
 
                 {formatTag && !isEditing && (
-                  <span
-                    className={`shrink-0 rounded-xs px-1 py-0.5 font-mono text-[11px] font-medium leading-none ${
-                      isActive
-                        ? 'bg-accent-soft text-accent-fg'
-                        : 'bg-muted text-fg-muted'
-                    }`}
-                  >
+                  <span className="shrink-0 text-[13px] font-normal text-fg-subtle">
                     .{formatTag}
                   </span>
                 )}
@@ -200,10 +194,10 @@ export function ProjectTabs({
                   }}
                   aria-label={`${project.name} projesini sil`}
                   title="Projeyi Sil"
-                  className={`ml-0.5 rounded-xs p-0.5 transition ${
+                  className={`ui-transition ml-0.5 rounded-xs p-0.5 ${
                     isActive
                       ? 'text-fg-muted hover:bg-danger-soft hover:text-danger-fg'
-                      : 'text-fg-subtle opacity-70 hover:bg-danger-soft hover:text-danger-fg group-hover:opacity-100'
+                      : 'text-fg-subtle opacity-65 hover:bg-danger-soft hover:text-danger-fg group-hover:opacity-100'
                   }`}
                 >
                   <X className="h-3 w-3" />
@@ -218,13 +212,13 @@ export function ProjectTabs({
           onClick={onCreateProject}
           aria-label="Yeni proje oluştur"
           title="Yeni Proje Oluştur"
-          className="mb-1 ml-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-control border border-line bg-surface text-fg-secondary transition hover:border-accent-border hover:bg-accent-soft hover:text-accent-fg"
+          className="ui-transition my-auto ml-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-control text-fg-muted hover:bg-subtle-hover hover:text-fg"
         >
           <Plus className="h-3.5 w-3.5" />
         </button>
 
-        {/* Right-side: Quiet Shortcut Profile Indicator + Project NDA Toggle + Progress Summary */}
-        <div className="ml-auto flex shrink-0 items-center gap-2.5 pb-1">
+        {/* Right-side: Quiet Shortcut Profile, Project NDA Toggle & Inline Progress Summary */}
+        <div className="ml-auto flex shrink-0 items-center gap-3 pl-3">
           {onOpenShortcutSettings && (
             <button
               type="button"
@@ -234,9 +228,9 @@ export function ProjectTabs({
               }${
                 hasShortcutConflicts ? ' — çakışma var' : ''
               }. Değiştirmek veya düzenlemek için tıklayın.`}
-              className="hidden items-center gap-1 rounded-badge border border-transparent px-2 py-0.5 text-xs font-medium text-fg-muted transition hover:border-line hover:bg-surface hover:text-fg sm:inline-flex"
+              className="ui-transition hidden items-center gap-1.5 rounded-control px-2 py-1 text-[13px] font-medium text-fg-muted hover:bg-subtle-hover hover:text-fg sm:inline-flex"
             >
-              <Keyboard className="h-3 w-3 text-fg-subtle" />
+              <Keyboard className="h-3.5 w-3.5 text-fg-subtle" />
               <span>{getShortcutProfileMeta(shortcutProfileId).shortName}</span>
               {hasShortcutConflicts ? (
                 <span
@@ -262,14 +256,14 @@ export function ProjectTabs({
                   ? 'NDA / Yalnızca Yerel Mod aktif — bulut AI çağrıları engellenir. Kapatmak için tıklayın.'
                   : 'Bu proje için NDA / Yalnızca Yerel Mod kilidini aç (bulut AI isteklerini engeller)'
               }
-              className={`inline-flex items-center gap-1 rounded-badge border px-2 py-0.5 text-xs font-medium transition ${
+              className={`ui-transition inline-flex items-center gap-1.5 rounded-control px-2 py-1 text-[13px] font-medium ${
                 localOnlyPolicy
-                  ? 'border-warning-border bg-warning-soft text-warning-fg hover:bg-warning-soft-hover'
-                  : 'border-transparent text-fg-muted hover:border-line hover:bg-surface hover:text-fg'
+                  ? 'bg-warning-soft text-warning-fg hover:bg-warning-soft-hover'
+                  : 'text-fg-muted hover:bg-subtle-hover hover:text-fg'
               }`}
             >
               <Lock
-                className={`h-3 w-3 ${
+                className={`h-3.5 w-3.5 ${
                   localOnlyPolicy ? 'text-warning-icon' : 'text-fg-subtle'
                 }`}
               />
@@ -279,7 +273,7 @@ export function ProjectTabs({
 
           {progress.totalSegments > 0 && (
             <div
-              className="hidden shrink-0 items-center gap-2 text-xs tabular-nums text-fg-muted md:flex"
+              className="hidden shrink-0 items-center gap-2 border-l border-line-subtle pl-3 text-[13px] tabular-nums text-fg-muted md:flex"
               aria-label="Çeviri ilerleme özeti"
             >
               <span
@@ -292,15 +286,15 @@ export function ProjectTabs({
                 %{progress.percentage}
               </span>
               <span className="text-fg-subtle" aria-hidden="true">
-                •
+                /
               </span>
               <span className="font-medium text-fg-secondary">
                 {progress.confirmedCount}/{progress.totalSegments}
               </span>
-              <span className="text-fg-subtle" aria-hidden="true">
-                •
+              <span className="hidden text-fg-subtle lg:inline" aria-hidden="true">
+                ·
               </span>
-              <span>
+              <span className="hidden lg:inline">
                 {progress.sourceWords}→{progress.targetWords} kelime
               </span>
             </div>
@@ -308,7 +302,7 @@ export function ProjectTabs({
         </div>
       </div>
 
-      {/* Slim 2px Inline Progress Line (replaces separate ProgressBar card) */}
+      {/* Slim 2px Progress Hairline */}
       <div
         className="h-[2px] w-full bg-line-subtle"
         role="progressbar"
@@ -319,10 +313,8 @@ export function ProjectTabs({
       >
         {progress.totalSegments > 0 && progress.percentage > 0 && (
           <div
-            className={`h-full transition-all duration-300 ${
-              progress.percentage === 100
-                ? 'bg-success-bar'
-                : 'bg-gradient-to-r from-progress-from via-progress-via to-progress-to'
+            className={`ui-bar-transition h-full ${
+              progress.percentage === 100 ? 'bg-success-bar' : 'bg-accent'
             }`}
             style={{ width: `${progress.percentage}%` }}
           />

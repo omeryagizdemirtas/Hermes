@@ -68,7 +68,7 @@ export function EmptySegmentsExportModal({
               >
                 Çevrilmemiş segmentler var
               </h3>
-              <span className="rounded-badge border border-line bg-subtle px-2 py-0.5 font-mono text-xs text-fg-secondary">
+              <span className="text-xs font-medium text-fg-muted">
                 {formatLabel}
               </span>
             </div>

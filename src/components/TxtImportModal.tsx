@@ -92,7 +92,7 @@ export function TxtImportModal({
               >
                 Düz Metin (.txt) İçe Aktarma Modu
               </h2>
-              <p className="mt-0.5 font-mono text-xs text-fg-muted">
+              <p className="mt-0.5 text-xs text-fg-muted">
                 {fileName}
               </p>
             </div>

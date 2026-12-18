@@ -338,20 +338,20 @@ export function SplitSegmentModal({
           {/* Live Part 1 / Part 2 Preview */}
           <div>
             <div className="mb-2 flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wide text-fg-muted">
-                Canlı Bölme Önizlemesi
+              <span className="text-xs font-semibold text-fg-secondary">
+                Canlı bölme önizlemesi
               </span>
               <span className="text-xs text-fg-subtle">
                 Her iki parça da Taslak durumuna alınır
               </span>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid overflow-hidden rounded-control border border-line-subtle bg-surface sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-line-subtle">
               {/* Part 1 */}
-              <div className="flex flex-col gap-2 rounded-card border border-line-subtle bg-subtle p-3.5">
+              <div className="flex flex-col gap-2 p-3.5">
                 <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 rounded-badge border border-accent-border bg-accent-soft px-2 py-0.5 text-xs font-semibold tabular-nums text-accent-fg">
-                    Parça 1 • #{segment.index}
+                  <span className="text-xs font-semibold tabular-nums text-accent-fg">
+                    Parça 1 · #{segment.index}
                   </span>
                   <span className="text-xs tabular-nums text-fg-subtle">
                     {preview.sourcePart1.length} krk
@@ -366,7 +366,7 @@ export function SplitSegmentModal({
                 </p>
                 {hasNonEmptyTarget && (
                   <div className="border-t border-line-subtle pt-2">
-                    <span className="block text-xs font-semibold uppercase tracking-wide text-success-fg">
+                    <span className="block text-xs font-semibold text-success-fg">
                       Hedef 1
                     </span>
                     <p className="mt-0.5 whitespace-pre-wrap break-words text-sm leading-relaxed text-fg-secondary">
@@ -379,10 +379,10 @@ export function SplitSegmentModal({
               </div>
 
               {/* Part 2 */}
-              <div className="flex flex-col gap-2 rounded-card border border-line-subtle bg-subtle p-3.5">
+              <div className="flex flex-col gap-2 p-3.5">
                 <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 rounded-badge border border-cyan-border bg-cyan-soft px-2 py-0.5 text-xs font-semibold tabular-nums text-cyan-fg">
-                    Parça 2 • #{segment.index + 1} (Yeni)
+                  <span className="text-xs font-semibold tabular-nums text-cyan-fg">
+                    Parça 2 · #{segment.index + 1} (Yeni)
                   </span>
                   <span className="text-xs tabular-nums text-fg-subtle">
                     {preview.sourcePart2.length} krk
@@ -397,7 +397,7 @@ export function SplitSegmentModal({
                 </p>
                 {hasNonEmptyTarget && (
                   <div className="border-t border-line-subtle pt-2">
-                    <span className="block text-xs font-semibold uppercase tracking-wide text-success-fg">
+                    <span className="block text-xs font-semibold text-success-fg">
                       Hedef 2
                     </span>
                     <p className="mt-0.5 whitespace-pre-wrap break-words text-sm leading-relaxed text-fg-secondary">

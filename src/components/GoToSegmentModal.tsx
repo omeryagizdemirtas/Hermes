@@ -98,7 +98,7 @@ export function GoToSegmentModal({
               className="flex items-center justify-between text-xs font-medium text-fg-secondary"
             >
               <span>Segment numarası</span>
-              <span className="font-mono text-fg-subtle">
+              <span className="tabular-nums text-fg-subtle">
                 1 – {totalSegments}
               </span>
             </label>
@@ -115,7 +115,7 @@ export function GoToSegmentModal({
                 if (error) setError(null);
               }}
               placeholder={`1 – ${totalSegments}`}
-              className="w-full rounded-control border border-line bg-input px-3 py-2 font-mono text-sm text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
+              className="w-full rounded-control border border-line bg-input px-3 py-2 text-sm tabular-nums text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
             />
             {error && <p className="text-xs text-danger-fg">{error}</p>}
           </div>

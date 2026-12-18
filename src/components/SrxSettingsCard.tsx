@@ -67,14 +67,14 @@ export function SrxSettingsCard({ onNotify }: SrxSettingsCardProps) {
     : 0;
 
   return (
-    <div className="rounded-card border border-line-subtle bg-subtle p-4">
+    <div className="space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
             <Scissors className="h-4 w-4 text-accent-icon" />
-            <span className="font-heading text-sm font-semibold text-fg">
-              SRX 2.0 Cümle Segmentasyon Motoru
-            </span>
+            <h3 className="font-heading text-base font-semibold text-fg">
+              SRX 2.0 cümle segmentasyon motoru
+            </h3>
           </div>
           <p className="mt-1 text-xs leading-relaxed text-fg-muted">
             <code>.txt</code>, <code>.docx</code> ve <code>.md</code> içe
@@ -98,22 +98,22 @@ export function SrxSettingsCard({ onNotify }: SrxSettingsCardProps) {
           <button
             type="button"
             onClick={() => inputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 rounded-control border border-accent-border bg-accent-soft px-3 py-1.5 text-xs font-semibold text-accent-fg transition hover:bg-accent-soft-hover"
+            className="ui-transition inline-flex items-center gap-1.5 rounded-control border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-fg hover:border-accent-border hover:bg-accent-soft hover:text-accent-fg"
           >
-            <Upload className="h-3.5 w-3.5" />
+            <Upload className="h-3.5 w-3.5 text-accent-icon" />
             .srx Dosyası Yükle
           </button>
         </div>
       </div>
 
-      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+      <div className="grid overflow-hidden rounded-control border border-line bg-surface sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-line-subtle">
         <button
           type="button"
           onClick={() => persist({ ...srxState, activeMode: 'builtin' })}
-          className={`flex items-start gap-2.5 rounded-control border p-3 text-left transition ${
+          className={`ui-transition flex items-start gap-2.5 p-3 text-left ${
             srxState.activeMode === 'builtin'
-              ? 'border-accent-border bg-surface ring-1 ring-accent-border'
-              : 'border-line-subtle bg-surface/60 opacity-80 hover:opacity-100'
+              ? 'bg-accent-soft text-fg'
+              : 'bg-surface text-fg-secondary hover:bg-subtle'
           }`}
         >
           <CheckCircle2
@@ -124,10 +124,10 @@ export function SrxSettingsCard({ onNotify }: SrxSettingsCardProps) {
             }`}
           />
           <div className="min-w-0">
-            <div className="text-xs font-semibold text-fg">
+            <div className="text-[13px] font-semibold text-fg">
               {BUILT_IN_SRX_RULESET.name}
             </div>
-            <p className="mt-0.5 text-[11px] text-fg-muted">
+            <p className="mt-0.5 text-xs text-fg-muted">
               Türkçe + İngilizce kısaltma istisnaları ve sayı koruması
             </p>
           </div>
@@ -135,10 +135,10 @@ export function SrxSettingsCard({ onNotify }: SrxSettingsCardProps) {
 
         {srxState.customRuleset ? (
           <div
-            className={`flex items-start justify-between gap-2 rounded-control border p-3 transition ${
+            className={`ui-transition flex items-start justify-between gap-2 p-3 ${
               srxState.activeMode === 'custom'
-                ? 'border-accent-border bg-surface ring-1 ring-accent-border'
-                : 'border-line-subtle bg-surface/60 opacity-80 hover:opacity-100'
+                ? 'bg-accent-soft text-fg'
+                : 'bg-surface text-fg-secondary hover:bg-subtle'
             }`}
           >
             <button
@@ -154,11 +154,11 @@ export function SrxSettingsCard({ onNotify }: SrxSettingsCardProps) {
                 }`}
               />
               <div className="min-w-0">
-                <div className="truncate text-xs font-semibold text-fg">
+                <div className="truncate text-[13px] font-semibold text-fg">
                   {srxState.customRuleset.fileName ?? srxState.customRuleset.name}
                 </div>
-                <p className="mt-0.5 text-[11px] text-fg-muted">
-                  Özel SRX 2.0 • {srxState.customRuleset.languageRules.length} dil
+                <p className="mt-0.5 text-xs tabular-nums text-fg-muted">
+                  Özel SRX 2.0 · {srxState.customRuleset.languageRules.length} dil
                   grubu, {customRuleCount} kural
                 </p>
               </div>
@@ -174,7 +174,7 @@ export function SrxSettingsCard({ onNotify }: SrxSettingsCardProps) {
             </button>
           </div>
         ) : (
-          <div className="flex items-center rounded-control border border-dashed border-line bg-surface/40 px-3 py-2.5 text-xs text-fg-subtle">
+          <div className="flex items-center bg-subtle/40 px-3.5 py-3 text-xs text-fg-subtle">
             Özel SRX 2.0 XML dosyası yüklendiğinde buradan varsayılan kural seti
             olarak seçilebilir.
           </div>

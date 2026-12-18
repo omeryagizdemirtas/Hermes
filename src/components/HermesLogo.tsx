@@ -130,20 +130,22 @@ export function HermesLogo({
 
   return (
     <span
-      className={`inline-flex items-center gap-2.5 ${className}`.trim()}
+      className={`inline-flex items-center gap-2 ${className}`.trim()}
       style={style}
     >
       {markSvg}
-      <span className="inline-flex items-center gap-2">
-        <WordmarkTag className={`font-sans text-[19px] font-semibold leading-none tracking-[-0.02em] ${wordmarkColorClass}`}>
+      <span className="inline-flex items-baseline gap-2">
+        <WordmarkTag
+          className={`font-heading text-[20px] font-bold leading-none tracking-[-0.03em] ${wordmarkColorClass}`}
+        >
           Hermes
         </WordmarkTag>
         {showBadge && (
           <span
             className={
               monochrome
-                ? 'hidden rounded-badge border border-brand-mono/25 px-2 py-0.5 text-xs font-medium text-brand-mono sm:inline'
-                : 'hidden rounded-badge border border-accent-border bg-accent-soft px-2 py-0.5 text-xs font-medium text-accent-fg sm:inline'
+                ? 'hidden text-[13px] font-medium text-brand-mono/70 sm:inline'
+                : 'hidden text-[13px] font-medium text-fg-muted sm:inline'
             }
           >
             CAT + QA Studio

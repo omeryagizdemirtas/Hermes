@@ -122,10 +122,10 @@ export function EditorContextPanel({
 }: EditorContextPanelProps) {
   return (
     <div className="min-w-0">
-      <aside className="flex flex-col overflow-hidden rounded-card border border-line-subtle bg-surface shadow-card lg:sticky lg:top-[78px] lg:max-h-[calc(100vh-96px)]">
-        <div className="flex items-center gap-1 border-b border-line-subtle bg-subtle p-1.5">
+      <aside className="flex flex-col overflow-hidden border-t border-line-subtle bg-surface lg:sticky lg:top-[98px] lg:h-[calc(100vh-98px)] lg:border-l lg:border-t-0">
+        <div className="flex h-[45px] shrink-0 items-stretch border-b border-line-subtle bg-surface px-2">
           <div
-            className="grid flex-1 grid-cols-2 gap-1"
+            className="flex flex-1 items-stretch gap-1"
             role="tablist"
             aria-label="Sağ panel sekmeleri"
           >
@@ -134,18 +134,25 @@ export function EditorContextPanel({
               role="tab"
               aria-selected={activeTab === 'qa'}
               onClick={() => onTabChange('qa')}
-              className={`flex items-center justify-center gap-1.5 rounded-control px-2 py-2 text-[13px] font-semibold transition ${
+              className={`ui-transition relative flex flex-1 items-center justify-center gap-1.5 px-2 text-[13px] ${
                 activeTab === 'qa'
-                  ? 'bg-surface text-fg shadow-xs ring-1 ring-line'
-                  : 'text-fg-muted hover:text-fg'
+                  ? 'font-semibold text-fg'
+                  : 'font-medium text-fg-muted hover:text-fg'
               }`}
             >
-              <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-accent-icon" />
+              <ShieldAlert
+                className={`h-3.5 w-3.5 shrink-0 ${
+                  activeTab === 'qa' ? 'text-accent-icon' : 'text-fg-subtle'
+                }`}
+              />
               <span className="truncate">Hata Raporu</span>
               {hasRunQa && (
-                <span className="rounded-badge bg-muted px-1.5 py-0.5 text-xs font-medium tabular-nums text-fg-secondary">
+                <span className="text-xs font-semibold tabular-nums text-fg-muted">
                   {openQaCount}
                 </span>
+              )}
+              {activeTab === 'qa' && (
+                <span className="absolute inset-x-2 bottom-0 h-[2px] bg-accent" />
               )}
             </button>
 
@@ -154,22 +161,27 @@ export function EditorContextPanel({
               role="tab"
               aria-selected={activeTab === 'tm'}
               onClick={() => onTabChange('tm')}
-              className={`flex items-center justify-center gap-1.5 rounded-control px-2 py-2 text-[13px] font-semibold transition ${
+              className={`ui-transition relative flex flex-1 items-center justify-center gap-1.5 px-2 text-[13px] ${
                 activeTab === 'tm'
-                  ? 'bg-surface text-fg shadow-xs ring-1 ring-line'
-                  : 'text-fg-muted hover:text-fg'
+                  ? 'font-semibold text-fg'
+                  : 'font-medium text-fg-muted hover:text-fg'
               }`}
             >
-              <Database className="h-3.5 w-3.5 shrink-0 text-success-icon" />
+              <Database
+                className={`h-3.5 w-3.5 shrink-0 ${
+                  activeTab === 'tm' ? 'text-accent-icon' : 'text-fg-subtle'
+                }`}
+              />
               <span className="truncate">TM</span>
-              {fuzzyMatches.length > 0 ? (
-                <span className="rounded-badge bg-success-soft px-1.5 py-0.5 text-xs font-semibold tabular-nums text-success-fg">
-                  {fuzzyMatches.length}
-                </span>
-              ) : (
-                <span className="rounded-badge bg-muted px-1.5 py-0.5 text-xs font-medium tabular-nums text-fg-muted">
-                  {tmCount}
-                </span>
+              <span
+                className={`text-xs font-semibold tabular-nums ${
+                  fuzzyMatches.length > 0 ? 'text-success-fg' : 'text-fg-muted'
+                }`}
+              >
+                {fuzzyMatches.length > 0 ? fuzzyMatches.length : tmCount}
+              </span>
+              {activeTab === 'tm' && (
+                <span className="absolute inset-x-2 bottom-0 h-[2px] bg-accent" />
               )}
             </button>
           </div>
@@ -179,26 +191,26 @@ export function EditorContextPanel({
             onClick={onCollapse}
             title="Yan paneli daralt — editörü tam genişliğe yay"
             aria-label="Hata Raporu / TM panelini daralt"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-transparent text-fg-muted transition hover:border-line hover:bg-surface hover:text-fg"
+            className="ui-transition my-auto ml-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-control text-fg-muted hover:bg-subtle hover:text-fg"
           >
             <PanelRightClose className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Optional Side-Panel AGT Suggestion Card (anti-MT-speak ghost mode) */}
+        {/* Optional Side-Panel AGT Suggestion Strip */}
         {activePendingSuggestion && activeSegment && (
-          <div className="border-b border-ai-border bg-ai-soft/60 p-3">
+          <div className="border-b border-accent-border bg-accent-soft/60 px-4 py-3">
             <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ai-fg">
-                <Bot className="h-3.5 w-3.5 text-ai-icon" />
-                AGT Önerisi (#{activeSegment.index})
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold tabular-nums text-accent-fg">
+                <Bot className="h-3.5 w-3.5 text-accent-icon" />
+                AGT önerisi (#{activeSegment.index})
               </span>
               <div className="flex items-center gap-1">
                 {onAcceptPendingSuggestion && (
                   <button
                     type="button"
                     onClick={() => onAcceptPendingSuggestion(activeSegment.id)}
-                    className="inline-flex items-center gap-1 rounded-xs bg-accent px-2 py-0.5 text-xs font-semibold text-on-accent hover:bg-accent-hover"
+                    className="ui-transition inline-flex items-center gap-1 rounded-xs bg-accent px-2 py-0.5 text-xs font-semibold text-on-accent hover:bg-accent-hover"
                   >
                     <Check className="h-3 w-3" />
                     Uygula
@@ -209,20 +221,19 @@ export function EditorContextPanel({
                     type="button"
                     onClick={() => onDismissPendingSuggestion(activeSegment.id)}
                     aria-label="Öneriyi kapat"
-                    className="rounded-xs p-0.5 text-fg-muted hover:bg-surface hover:text-fg"
+                    className="ui-transition rounded-xs p-0.5 text-fg-muted hover:bg-surface hover:text-fg"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
                 )}
               </div>
             </div>
-            <p className="mt-1.5 rounded-control border border-ai-border/70 bg-surface p-2 text-[13px] leading-relaxed text-fg">
+            <p className="mt-1.5 border-l-2 border-accent pl-2.5 text-[13px] leading-relaxed text-fg">
               {activePendingSuggestion.translation}
             </p>
-            <p className="mt-1 text-[11px] text-fg-muted">
-              {activePendingSuggestion.tmMatchCount} TM •{' '}
-              {activePendingSuggestion.glossaryTermCount} sözlükçe terimi ile
-              üretildi
+            <p className="mt-1 text-xs tabular-nums text-fg-muted">
+              {activePendingSuggestion.tmMatchCount} TM ·{' '}
+              {activePendingSuggestion.glossaryTermCount} terim ile üretildi
             </p>
           </div>
         )}

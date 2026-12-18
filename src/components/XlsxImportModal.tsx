@@ -105,21 +105,21 @@ export function XlsxImportModal({
         </div>
 
         <div className="space-y-4 px-5 py-4">
-          {/* Import Mode */}
-          <div className="grid grid-cols-2 gap-2">
+          {/* Import Mode — Connected 2-Option Toggle */}
+          <div className="grid overflow-hidden rounded-control border border-line bg-surface grid-cols-2 divide-x divide-line-subtle">
             <button
               type="button"
               onClick={() => setMode('columns')}
-              className={`rounded-card border p-3 text-left transition ${
+              className={`ui-transition p-3 text-left ${
                 mode === 'columns'
-                  ? 'border-accent-border bg-accent-soft text-accent-fg'
-                  : 'border-line bg-surface text-fg-secondary hover:bg-subtle'
+                  ? 'bg-accent-soft text-accent-fg'
+                  : 'bg-surface text-fg-secondary hover:bg-subtle'
               }`}
             >
               <div className="text-xs font-semibold">
                 Kaynak → Hedef Sütunu
               </div>
-              <p className="mt-0.5 text-[11px] opacity-85">
+              <p className="mt-0.5 text-xs opacity-85">
                 Bir sütunu kaynak olarak okur, çeviriyi seçilen hedef sütununa
                 yazar.
               </p>
@@ -128,16 +128,16 @@ export function XlsxImportModal({
             <button
               type="button"
               onClick={() => setMode('all-text')}
-              className={`rounded-card border p-3 text-left transition ${
+              className={`ui-transition p-3 text-left ${
                 mode === 'all-text'
-                  ? 'border-accent-border bg-accent-soft text-accent-fg'
-                  : 'border-line bg-surface text-fg-secondary hover:bg-subtle'
+                  ? 'bg-accent-soft text-accent-fg'
+                  : 'bg-surface text-fg-secondary hover:bg-subtle'
               }`}
             >
               <div className="text-xs font-semibold">
                 Tüm Metin Hücreleri
               </div>
-              <p className="mt-0.5 text-[11px] opacity-85">
+              <p className="mt-0.5 text-xs opacity-85">
                 Formül ve sayı olmayan tüm metin hücrelerini yerinde çevirir.
               </p>
             </button>
@@ -224,7 +224,7 @@ export function XlsxImportModal({
             <div className="overflow-x-auto rounded-control border border-line-subtle bg-surface">
               <table className="w-full border-collapse text-left text-xs">
                 <thead>
-                  <tr className="border-b border-line-subtle bg-subtle font-mono text-[11px] text-fg-muted">
+                  <tr className="border-b border-line-subtle bg-subtle text-xs font-semibold text-fg-muted">
                     <th className="px-2 py-1.5">#</th>
                     {firstSheet.columns.slice(0, 5).map((col) => (
                       <th key={col} className="px-2 py-1.5">
@@ -241,7 +241,7 @@ export function XlsxImportModal({
                 <tbody className="divide-y divide-line-subtle">
                   {firstSheet.sampleRows.map((r) => (
                     <tr key={r.rowNum}>
-                      <td className="px-2 py-1 font-mono text-fg-subtle">
+                      <td className="px-2 py-1 tabular-nums text-fg-subtle">
                         {r.rowNum}
                       </td>
                       {firstSheet.columns.slice(0, 5).map((col) => (

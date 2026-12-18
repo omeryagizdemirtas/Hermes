@@ -681,10 +681,10 @@ export function SideBySideEditor({
 
   return (
     <section
-      className={`overflow-hidden rounded-card border border-line-subtle bg-surface shadow-xs ${
+      className={`bg-surface ${
         hasVisibleRows
-          ? 'flex h-[72vh] flex-col lg:h-[calc(100vh-134px)]'
-          : ''
+          ? 'flex h-[72vh] flex-col lg:h-[calc(100vh-98px)]'
+          : 'min-h-[calc(100vh-98px)]'
       }`}
     >
       <EditorToolbar
@@ -746,10 +746,10 @@ export function SideBySideEditor({
       ) : (
         <div className="flex min-h-0 flex-1 flex-col">
           {/* Pinned Column Header */}
-          <div className="hidden shrink-0 grid-cols-[44px_minmax(0,1fr)_minmax(0,1fr)_112px] gap-4 border-b border-line-subtle bg-subtle/60 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-fg-muted md:grid">
+          <div className="hidden shrink-0 grid-cols-[44px_minmax(0,1fr)_minmax(0,1fr)_112px] gap-4 border-b border-line-subtle bg-subtle/70 px-4 py-2 text-[13px] font-medium text-fg-muted md:grid">
             <div className="text-center">#</div>
-            <div className="px-1">Kaynak Segment</div>
-            <div className="px-3">Hedef Segment</div>
+            <div className="px-1">Kaynak segment</div>
+            <div className="px-3">Hedef segment</div>
             <div className="text-center">İşlem</div>
           </div>
 

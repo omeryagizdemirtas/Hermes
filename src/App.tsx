@@ -283,7 +283,7 @@ export default function App() {
         onDownloadMqmHtml={() => void exportFlow.handleExportMqmHtml()}
       />
 
-      <div className="flex min-h-[calc(100vh-62px)]">
+      <div className="flex min-h-[calc(100vh-56px)]">
         <Sidebar
           activeSection={activeSection}
           onSelectSection={handleSelectNavSection}
@@ -312,13 +312,19 @@ export default function App() {
             onDeleteProject={handleDeleteProject}
           />
 
-          <main className="w-full flex-1 space-y-4 px-4 py-3.5 sm:px-5">
+          <main
+            className={
+              activeSection === 'editor'
+                ? 'w-full flex-1 bg-surface'
+                : 'mx-auto w-full max-w-[1400px] flex-1 px-6 py-6 sm:px-8'
+            }
+          >
             {activeSection === 'editor' && (
               <div
-                className={`grid items-start gap-4 ${
+                className={`grid items-stretch ${
                   isRightPanelCollapsed
                     ? 'grid-cols-1'
-                    : 'lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_400px]'
+                    : 'lg:grid-cols-[minmax(0,1fr)_356px] xl:grid-cols-[minmax(0,1fr)_396px]'
                 }`}
               >
                 <div className="min-w-0">
