@@ -33,11 +33,12 @@ export function ProgressBar({
   );
 
   return (
-    <div className="rounded-card border border-line-subtle bg-surface px-4 py-3 shadow-xs">
-      <div className="flex flex-wrap items-center justify-between gap-2.5 text-[13px]">
-        <div className="flex items-center gap-2">
+    <div className="rounded-card border border-line-subtle bg-surface px-3 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-ui">
+        <div className="flex items-center gap-1.5">
           <CheckCircle2
-            className={`h-4 w-4 ${
+            aria-hidden="true"
+            className={`h-3.5 w-3.5 ${
               percentage === 100 && totalSegments > 0
                 ? 'text-success-icon'
                 : 'text-accent-icon'
@@ -49,23 +50,23 @@ export function ProgressBar({
           <span className="font-semibold tabular-nums text-success-fg">
             %{percentage}
           </span>
-          <span className="text-xs tabular-nums text-fg-muted">
+          <span className="text-meta tabular-nums text-fg-muted">
             ({confirmedCount}/{totalSegments} segment onaylandı)
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3.5 text-xs text-fg-muted">
+        <div className="flex flex-wrap items-center gap-3 text-meta text-fg-muted">
           <span className="inline-flex items-center gap-1 tabular-nums">
-            <FileText className="h-3.5 w-3.5 text-accent-icon" />
+            <FileText className="h-3.5 w-3.5 text-accent-icon" aria-hidden="true" />
             Kaynak: <strong className="font-semibold text-fg">{sourceWordCount}</strong> kelime
           </span>
           <span className="inline-flex items-center gap-1 tabular-nums">
-            <FileText className="h-3.5 w-3.5 text-success-icon" />
+            <FileText className="h-3.5 w-3.5 text-success-icon" aria-hidden="true" />
             Hedef: <strong className="font-semibold text-fg">{targetWordCount}</strong> kelime
           </span>
           <span className="hidden text-fg-subtle xl:inline">
             Kısayol: Hedef kutusunda{' '}
-            <kbd className="rounded-xs border border-line bg-subtle px-1.5 py-0.5 font-mono text-xs text-fg-secondary">
+            <kbd className="rounded-xs border border-line bg-subtle px-1 py-0.5 font-mono text-micro text-fg-secondary">
               Ctrl+Enter
             </kbd>{' '}
             ile onayla &amp; sonrakine geç
@@ -75,7 +76,7 @@ export function ProgressBar({
 
       {/* Thin Progress Track */}
       <div
-        className="mt-2.5 h-1.5 w-full overflow-hidden rounded-xs bg-muted"
+        className="mt-2 h-1 w-full overflow-hidden rounded-xs bg-muted"
         role="progressbar"
         aria-valuenow={percentage}
         aria-valuemin={0}

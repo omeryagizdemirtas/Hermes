@@ -24,17 +24,17 @@ export function AppOverlays({
   return (
     <>
       {isDraggingFile && (
-        <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-drag-overlay p-6 backdrop-blur-sm">
-          <div className="flex max-w-md flex-col items-center gap-3 rounded-modal border-2 border-dashed border-cyan-border bg-elevated px-8 py-10 text-center shadow-modal">
-            <div className="flex h-14 w-14 items-center justify-center rounded-card bg-cyan-soft text-cyan-icon">
-              <Upload className="h-7 w-7" />
+        <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-drag-overlay p-4">
+          <div className="flex max-w-md flex-col items-center gap-2.5 rounded-modal border-2 border-dashed border-accent-border-strong bg-elevated px-6 py-8 text-center shadow-modal">
+            <div className="flex h-11 w-11 items-center justify-center rounded-card bg-accent-soft text-accent-icon">
+              <Upload className="h-5 w-5" aria-hidden="true" />
             </div>
-            <p className="font-heading text-lg font-bold text-fg">
+            <p className="font-heading text-page font-semibold text-fg">
               Dosyayı buraya bırakın
             </p>
-            <p className="text-[13px] leading-relaxed text-fg-secondary">
+            <p className="text-ui leading-snug text-fg-secondary">
               Desteklenen formatlar:{' '}
-              <span className="font-mono text-xs text-cyan-fg">
+              <span className="font-mono text-meta text-accent-fg">
                 .docx, .xlsx, .txt, .md, .srt, .json, .yaml, .po, .xliff,
                 .sdlxliff, .mqxliff
               </span>
@@ -46,7 +46,7 @@ export function AppOverlays({
       {toastState && (
         <div
           role={toastState.variant === 'error' ? 'alert' : 'status'}
-          className={`fixed bottom-5 right-5 z-50 flex max-w-md items-center gap-2.5 rounded-card border bg-elevated px-4 py-3 text-[13px] font-medium shadow-popover backdrop-blur-md ${
+          className={`fixed bottom-4 right-4 z-[60] flex max-w-md items-center gap-2 rounded-card border bg-elevated px-3 py-2 text-ui font-medium shadow-popover ${
             toastState.variant === 'error'
               ? 'border-danger-border text-danger-fg'
               : toastState.variant === 'info'
@@ -55,13 +55,13 @@ export function AppOverlays({
           }`}
         >
           {toastState.variant === 'error' ? (
-            <AlertCircle className="h-4 w-4 shrink-0 text-danger-icon" />
+            <AlertCircle className="h-4 w-4 shrink-0 text-danger-icon" aria-hidden="true" />
           ) : toastState.variant === 'info' ? (
-            <Info className="h-4 w-4 shrink-0 text-accent-icon" />
+            <Info className="h-4 w-4 shrink-0 text-accent-icon" aria-hidden="true" />
           ) : (
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-success-icon" />
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-success-icon" aria-hidden="true" />
           )}
-          <span className="leading-relaxed">{toastState.message}</span>
+          <span className="leading-snug">{toastState.message}</span>
           {toastState.action && (
             <button
               type="button"
@@ -70,9 +70,9 @@ export function AppOverlays({
                 onDismissToast();
                 fn?.();
               }}
-              className="ml-1 inline-flex shrink-0 items-center gap-1 rounded-control border border-line bg-subtle px-2.5 py-1 text-xs font-semibold text-fg transition hover:border-accent-border hover:bg-accent-soft hover:text-accent-fg"
+              className="ui-transition ml-1 inline-flex h-6 shrink-0 items-center gap-1 rounded-control border border-line bg-subtle px-2 text-meta font-semibold text-fg hover:border-accent-border hover:bg-accent-soft hover:text-accent-fg"
             >
-              <Undo2 className="h-3 w-3" />
+              <Undo2 className="h-3 w-3" aria-hidden="true" />
               <span>{toastState.action.label}</span>
             </button>
           )}

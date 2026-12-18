@@ -93,7 +93,7 @@ export function Sidebar({
           aria-current={isActive ? 'page' : undefined}
           aria-label={item.label}
           title={!isExpanded ? item.label : undefined}
-          className={`ui-transition relative flex w-full items-center gap-3 rounded-control px-2.5 py-2 text-[13px] font-medium ${
+          className={`ui-transition relative flex h-8 w-full items-center gap-2.5 rounded-control px-2 text-ui font-medium ${
             isExpanded ? 'justify-start' : 'justify-center'
           } ${
             isActive
@@ -102,11 +102,15 @@ export function Sidebar({
           }`}
         >
           {isActive && (
-            <span className="absolute bottom-1.5 left-0 top-1.5 w-[2.5px] rounded-r-xs bg-accent" />
+            <span
+              aria-hidden="true"
+              className="absolute bottom-1 left-0 top-1 w-[2.5px] rounded-r-xs bg-accent"
+            />
           )}
 
           <Icon
-            className={`h-[18px] w-[18px] shrink-0 ${
+            aria-hidden="true"
+            className={`h-4 w-4 shrink-0 ${
               isActive
                 ? 'text-accent-icon'
                 : 'text-fg-muted group-hover/nav:text-fg'
@@ -114,11 +118,11 @@ export function Sidebar({
           />
 
           {isExpanded && (
-            <span className="flex flex-1 items-center justify-between gap-2 overflow-hidden whitespace-nowrap">
+            <span className="flex min-w-0 flex-1 items-center justify-between gap-2 overflow-hidden whitespace-nowrap">
               <span className="truncate">{item.label}</span>
               {item.badge !== undefined && (
                 <span
-                  className={`text-xs font-medium tabular-nums ${
+                  className={`shrink-0 text-meta font-medium tabular-nums ${
                     isActive ? 'text-accent-fg' : 'text-fg-subtle'
                   }`}
                 >
@@ -131,10 +135,10 @@ export function Sidebar({
 
         {/* Tooltip when collapsed */}
         {!isExpanded && (
-          <div className="ui-transition pointer-events-none invisible absolute left-full top-1/2 z-50 ml-2.5 -translate-y-1/2 whitespace-nowrap rounded-control border border-line bg-elevated px-2.5 py-1.5 text-[13px] font-medium text-fg shadow-popover opacity-0 group-hover/nav:visible group-hover/nav:opacity-100">
+          <div className="ui-transition pointer-events-none invisible absolute left-full top-1/2 z-40 ml-2 -translate-y-1/2 whitespace-nowrap rounded-control border border-line bg-elevated px-2 py-1 text-meta font-medium text-fg shadow-popover opacity-0 group-hover/nav:visible group-hover/nav:opacity-100">
             <span>{item.label}</span>
             {item.badge !== undefined && (
-              <span className="ml-2 text-xs font-medium tabular-nums text-fg-muted">
+              <span className="ml-1.5 text-micro font-medium tabular-nums text-fg-muted">
                 {item.badge}
               </span>
             )}
@@ -147,18 +151,18 @@ export function Sidebar({
   return (
     <aside
       aria-label="Ana gezinme çubuğu"
-      style={{ width: isExpanded ? 232 : 56 }}
-      className="sticky top-14 z-20 flex h-[calc(100vh-56px)] shrink-0 flex-col justify-between border-r border-line-subtle bg-subtle px-2 py-3 transition-[width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
+      style={{ width: isExpanded ? 200 : 48 }}
+      className="sticky top-[var(--lg-header-height)] z-20 flex h-[calc(100vh-var(--lg-header-height))] shrink-0 flex-col justify-between border-r border-line-subtle bg-subtle px-1.5 py-2 transition-[width] duration-150 ease-[var(--lg-ease-out)]"
     >
       {/* Top Expand/Collapse Toggle + Main Navigation */}
-      <div className="flex flex-col gap-1.5">
+      <div className="flex flex-col gap-1">
         <div
-          className={`mb-1 flex items-center ${
+          className={`mb-0.5 flex items-center ${
             isExpanded ? 'justify-between px-1.5' : 'justify-center'
           }`}
         >
           {isExpanded && (
-            <span className="truncate text-[13px] font-semibold text-fg-secondary">
+            <span className="truncate text-micro font-semibold tracking-[0.02em] text-fg-muted">
               Çalışma alanı
             </span>
           )}
@@ -172,12 +176,12 @@ export function Sidebar({
                 ? 'Menüyü daralt (Ctrl+B)'
                 : 'Menüyü genişlet (Ctrl+B)'
             }
-            className="ui-transition inline-flex h-8 w-8 items-center justify-center rounded-control text-fg-muted hover:bg-subtle-hover hover:text-fg"
+            className="ui-transition inline-flex h-7 w-7 items-center justify-center rounded-control text-fg-muted hover:bg-subtle-hover hover:text-fg"
           >
             {isExpanded ? (
-              <PanelLeftClose className="h-4 w-4" />
+              <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
             ) : (
-              <PanelLeftOpen className="h-4 w-4" />
+              <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
             )}
           </button>
         </div>
@@ -188,16 +192,16 @@ export function Sidebar({
       </div>
 
       {/* Bottom-Pinned Settings Item */}
-      <div className="border-t border-line-subtle pt-2.5">
+      <div className="border-t border-line-subtle pt-2">
         {renderNavButton({
           id: 'settings',
           label: 'Ayarlar',
           icon: Settings,
         })}
         {isExpanded && (
-          <div className="mt-2 px-2 text-center text-xs text-fg-subtle">
+          <div className="mt-1.5 px-1.5 text-center text-micro text-fg-subtle">
             Menü:{' '}
-            <kbd className="rounded-xs border border-line bg-surface px-1.5 py-0.5 font-mono text-xs text-fg-muted">
+            <kbd className="rounded-xs border border-line bg-surface px-1 py-0.5 font-mono text-micro text-fg-muted">
               Ctrl+B
             </kbd>
           </div>

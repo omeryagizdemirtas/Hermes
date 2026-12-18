@@ -241,4 +241,111 @@ test.describe('Hermes CAT — Core UI E2E Flows', () => {
     await page.reload();
     await expect(html).toHaveAttribute('data-theme', 'dark');
   });
+
+  test('keyboard Enter activates TxtImportModal cancel, QA card actions, and ProjectTabs delete without parent event swallowing', async ({
+    page,
+  }) => {
+    // 1. TxtImportModal: pressing Enter while focused on "İptal" must cancel, not import
+    await importInMemoryFile(
+      page,
+      'cancel-check.txt',
+      'First paragraph.\n\nSecond paragraph.',
+      'text/plain'
+    );
+    const txtDialog = page.getByRole('dialog');
+    await expect(txtDialog).toBeVisible();
+    const cancelBtn = txtDialog.getByRole('button', { name: 'İptal' });
+    await cancelBtn.focus();
+    await expect(cancelBtn).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(txtDialog).toBeHidden();
+    await expect(page.locator('[data-segment-source-id="seg-1"]')).toHaveCount(0);
+
+    // 2. QaReportPanel: pressing Enter on inner "Yoksay" button must ignore the issue
+    const qaXliff = `<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file original="kbd.html" source-language="en-US" target-language="tr-TR" datatype="plaintext">
+    <body>
+      <trans-unit id="1">
+        <source>Order total is 42 items.</source>
+        <target>Sipariş toplamı öğedir.</target>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>`;
+    await importInMemoryFile(page, 'kbd-qa.xliff', qaXliff);
+    await expect(page.locator('[data-segment-source-id="seg-1"]')).toBeVisible();
+    await page.getByRole('button', { name: /^Denetle$/i }).click();
+
+    const qaPanel = page.locator('aside').last();
+    const ignoreBtn = qaPanel.getByRole('button', { name: 'Yoksay' }).first();
+    await expect(ignoreBtn).toBeVisible();
+    await ignoreBtn.focus();
+    await expect(ignoreBtn).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(qaPanel).toContainText('Yoksayılanlar (1)');
+
+    // 3. ProjectTabs: pressing Enter on sibling delete button must delete that tab
+    await page.getByRole('button', { name: 'Yeni proje oluştur' }).click();
+    const tabList = page.getByRole('tablist', { name: 'Projeler' });
+    await expect(tabList.getByRole('tab')).toHaveCount(2);
+
+    const deleteNewProjBtn = page.getByRole('button', {
+      name: /Yeni Proje 2 projesini sil/i,
+    });
+    await deleteNewProjBtn.focus();
+    await expect(deleteNewProjBtn).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(tabList.getByRole('tab')).toHaveCount(1);
+  });
+
+  test('isolates CodeMirror undo history across project tabs sharing seg-1', async ({
+    page,
+  }) => {
+    const xliffA = `<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file original="a.html" source-language="en-US" target-language="tr-TR" datatype="plaintext">
+    <body>
+      <trans-unit id="1">
+        <source>Alpha source.</source>
+        <target></target>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>`;
+    const xliffB = `<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file original="b.html" source-language="en-US" target-language="tr-TR" datatype="plaintext">
+    <body>
+      <trans-unit id="1">
+        <source>Beta source.</source>
+        <target>Beta başlangıç.</target>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>`;
+
+    await importInMemoryFile(page, 'proj-a.xliff', xliffA);
+    await page.locator('[data-segment-target-id="seg-1"]').click();
+    const cmA = page.locator('.cm-content[data-segment-target-id="seg-1"]');
+    await expect(cmA).toBeFocused();
+    await page.keyboard.type('Alfa gizli çeviri.');
+    await expect(cmA).toContainText('Alfa gizli çeviri.');
+
+    // Import second file (creates & selects second project tab while seg-1 was active in CodeMirror)
+    await importInMemoryFile(page, 'proj-b.xliff', xliffB);
+    await expect(page.locator('[data-segment-source-id="seg-1"]')).toContainText(
+      'Beta source.'
+    );
+
+    await page.locator('[data-segment-target-id="seg-1"]').click();
+    const cmB = page.locator('.cm-content[data-segment-target-id="seg-1"]');
+    await expect(cmB).toBeFocused();
+    await expect(cmB).toContainText('Beta başlangıç.');
+
+    // Pressing Ctrl+Z in Project B must NEVER leak Project A's translation into Project B
+    await page.keyboard.press('Control+z');
+    await expect(cmB).toContainText('Beta başlangıç.');
+    await expect(cmB).not.toContainText('Alfa gizli çeviri.');
+  });
 });

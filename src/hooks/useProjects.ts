@@ -802,7 +802,25 @@ export function useProjects({
         updateActiveProject((p) => {
           const nextMap = { ...p.confirmedSegmentIds };
           delete nextMap[segmentId];
-          return { ...p, confirmedSegmentIds: nextMap };
+          const updatedStructured = Array.isArray(p.structuredSegments)
+            ? p.structuredSegments.map((s) => {
+                if (s.id !== segmentId) return s;
+                const unconfirmedStatus: SegmentStatus =
+                  s.target.trim().length === 0
+                    ? 'empty'
+                    : p.aiTranslatedSegmentIds?.[segmentId]
+                      ? 'machine_draft'
+                      : 'draft';
+                return { ...s, status: unconfirmedStatus };
+              })
+            : undefined;
+          return {
+            ...p,
+            ...(updatedStructured
+              ? { structuredSegments: updatedStructured }
+              : {}),
+            confirmedSegmentIds: nextMap,
+          };
         });
         return;
       }
@@ -1096,7 +1114,9 @@ export function useProjects({
     }
 
     const updatedSegments = segments.map((s) =>
-      clearIds.has(s.id) && s.target.length > 0 ? { ...s, target: '' } : s
+      clearIds.has(s.id)
+        ? { ...s, target: '', status: 'empty' as const }
+        : s
     );
 
     updateActiveProject((p) => {

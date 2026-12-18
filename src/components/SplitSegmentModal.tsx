@@ -88,11 +88,7 @@ export function SplitSegmentModal({
         return;
       }
       if (e.key === 'Enter' && !e.shiftKey && !e.altKey) {
-        const active = document.activeElement;
-        if (
-          active instanceof HTMLButtonElement &&
-          active.dataset.modalRole === 'cancel'
-        ) {
+        if (document.activeElement instanceof HTMLButtonElement) {
           return;
         }
         if (preview?.valid) {

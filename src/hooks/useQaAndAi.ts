@@ -43,6 +43,8 @@ export const EMPTY_QA_STATE: ProjectQaState = {
   aiError: null,
 };
 
+const EMPTY_PENDING_SUGGESTIONS: Record<string, PendingAiSuggestion> = {};
+
 /**
  * Shared toast notification state used across QA, AI, Project, and Export hooks.
  */
@@ -135,9 +137,10 @@ export function useQaAndAi({
   const [translatingSegmentId, setTranslatingSegmentId] = useState<
     string | null
   >(null);
-  const [pendingSuggestions, setPendingSuggestions] = useState<
-    Record<string, PendingAiSuggestion>
-  >({});
+  const [pendingSuggestionsByProject, setPendingSuggestionsByProject] =
+    useState<Record<string, Record<string, PendingAiSuggestion>>>({});
+  const pendingSuggestions =
+    pendingSuggestionsByProject[activeProject.id] ?? EMPTY_PENDING_SUGGESTIONS;
   const [batchProgress, setBatchProgress] = useState<{
     current: number;
     total: number;
@@ -228,6 +231,12 @@ export function useQaAndAi({
 
   const clearProjectQa = useCallback((projectId: string) => {
     setQaByProject((prev) => {
+      const next = { ...prev };
+      delete next[projectId];
+      return next;
+    });
+    setPendingSuggestionsByProject((prev) => {
+      if (!prev[projectId]) return prev;
       const next = { ...prev };
       delete next[projectId];
       return next;
@@ -456,9 +465,10 @@ export function useQaAndAi({
         });
         if (res.translation) {
           if (aiSettings.suggestionMode === 'ghost') {
-            if (activeProjectIdRef.current === projectIdAtStart) {
-              setPendingSuggestions((prev) => ({
-                ...prev,
+            setPendingSuggestionsByProject((prev) => ({
+              ...prev,
+              [projectIdAtStart]: {
+                ...(prev[projectIdAtStart] ?? {}),
                 [segmentId]: {
                   segmentId,
                   translation: res.translation,
@@ -467,7 +477,9 @@ export function useQaAndAi({
                   glossaryTermCount: res.glossaryTermCount,
                   createdAt: Date.now(),
                 },
-              }));
+              },
+            }));
+            if (activeProjectIdRef.current === projectIdAtStart) {
               showToast(
                 `Segment #${segmentNumber} için AGT önerisi hazır (Tab ile kabul edebilir veya yan panelden uygulayabilirsiniz).`,
                 'info'
@@ -479,11 +491,12 @@ export function useQaAndAi({
               segmentId,
               res.translation
             );
-            setPendingSuggestions((prev) => {
-              if (!prev[segmentId]) return prev;
-              const next = { ...prev };
-              delete next[segmentId];
-              return next;
+            setPendingSuggestionsByProject((prev) => {
+              const projMap = prev[projectIdAtStart];
+              if (!projMap?.[segmentId]) return prev;
+              const nextProjMap = { ...projMap };
+              delete nextProjMap[segmentId];
+              return { ...prev, [projectIdAtStart]: nextProjMap };
             });
             showToast(
               `Segment #${segmentNumber} AGT ile ön çevrildi (Makine Taslağı — onay bekliyor).`
@@ -532,10 +545,12 @@ export function useQaAndAi({
         segmentId,
         pending.translation
       );
-      setPendingSuggestions((prev) => {
-        const next = { ...prev };
-        delete next[segmentId];
-        return next;
+      setPendingSuggestionsByProject((prev) => {
+        const projMap = prev[activeProject.id];
+        if (!projMap?.[segmentId]) return prev;
+        const nextProjMap = { ...projMap };
+        delete nextProjMap[segmentId];
+        return { ...prev, [activeProject.id]: nextProjMap };
       });
       showToast(
         `AGT önerisi Segment #${seg.index} içine Makine Taslağı olarak eklendi.`
@@ -545,11 +560,12 @@ export function useQaAndAi({
 
   const handleDismissPendingSuggestion = useEventCallback(
     (segmentId: string) => {
-      setPendingSuggestions((prev) => {
-        if (!prev[segmentId]) return prev;
-        const next = { ...prev };
-        delete next[segmentId];
-        return next;
+      setPendingSuggestionsByProject((prev) => {
+        const projMap = prev[activeProject.id];
+        if (!projMap?.[segmentId]) return prev;
+        const nextProjMap = { ...projMap };
+        delete nextProjMap[segmentId];
+        return { ...prev, [activeProject.id]: nextProjMap };
       });
     }
   );

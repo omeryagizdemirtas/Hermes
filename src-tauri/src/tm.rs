@@ -1611,11 +1611,11 @@ mod tests {
         }
 
         // 2. Open through DbPool with migration (must be idempotent as well)
-        let pool = DbPool::open_with_init(&path, |conn| init_tm_schema_and_migrate(conn))
+        let pool = DbPool::open_with_init(&path, init_tm_schema_and_migrate)
             .expect("migrate legacy db");
 
         // Running migration a second time must succeed cleanly without duplicating or corrupting FTS5
-        pool.with_writer(|conn| init_tm_schema_and_migrate(conn))
+        pool.with_writer(init_tm_schema_and_migrate)
             .expect("second idempotent migration");
 
         // 3. Verify WAL mode, backfilled columns, and Turkish FTS5 concordance search
@@ -1653,7 +1653,7 @@ mod tests {
         let path = temp_db_path("hybrid_fuzzy");
         cleanup_db_files(&path);
 
-        let pool = DbPool::open_with_init(&path, |conn| init_tm_schema_and_migrate(conn))
+        let pool = DbPool::open_with_init(&path, init_tm_schema_and_migrate)
             .expect("open pool");
 
         pool.with_writer(|conn| {
@@ -1754,7 +1754,7 @@ mod tests {
         let path = temp_db_path("perf_10k_wal");
         cleanup_db_files(&path);
 
-        let pool = DbPool::open_with_init(&path, |conn| init_tm_schema_and_migrate(conn))
+        let pool = DbPool::open_with_init(&path, init_tm_schema_and_migrate)
             .expect("open pool");
 
         // Seed 10,000 diverse synthetic TM records in one transaction

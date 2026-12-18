@@ -136,7 +136,7 @@ export function HermesLogo({
       {markSvg}
       <span className="inline-flex items-baseline gap-2">
         <WordmarkTag
-          className={`font-heading text-[20px] font-bold leading-none tracking-[-0.03em] ${wordmarkColorClass}`}
+          className={`font-heading text-[16px] font-semibold leading-none tracking-[-0.02em] ${wordmarkColorClass}`}
         >
           Hermes
         </WordmarkTag>
@@ -144,8 +144,8 @@ export function HermesLogo({
           <span
             className={
               monochrome
-                ? 'hidden text-[13px] font-medium text-brand-mono/70 sm:inline'
-                : 'hidden text-[13px] font-medium text-fg-muted sm:inline'
+                ? 'hidden text-meta font-medium text-brand-mono/70 sm:inline'
+                : 'hidden text-meta font-medium text-fg-muted sm:inline'
             }
           >
             CAT + QA Studio

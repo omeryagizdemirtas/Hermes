@@ -25,7 +25,11 @@ function isShortcutCaptureActive(): boolean {
 function hasOpenModalDialog(): boolean {
   return (
     typeof document !== 'undefined' &&
-    Boolean(document.querySelector('[role="dialog"][aria-modal="true"]'))
+    Boolean(
+      document.querySelector(
+        '[role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]'
+      )
+    )
   );
 }
 

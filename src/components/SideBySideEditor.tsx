@@ -119,6 +119,15 @@ export function SideBySideEditor({
     selection: { start: number; end: number } | null;
   } | null>(null);
 
+  // Unmount active CodeMirror instance when replacing imported file or resetting project segments
+  const prevImportedFileRef = useRef(importedFile);
+  useEffect(() => {
+    if (prevImportedFileRef.current !== importedFile || segments.length === 0) {
+      prevImportedFileRef.current = importedFile;
+      setActiveEdit(null);
+    }
+  }, [importedFile, segments.length]);
+
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const segmentRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const editorHandlesRef = useRef<Record<string, TargetEditorHandle | null>>({});
@@ -683,8 +692,8 @@ export function SideBySideEditor({
     <section
       className={`bg-surface ${
         hasVisibleRows
-          ? 'flex h-[72vh] flex-col lg:h-[calc(100vh-98px)]'
-          : 'min-h-[calc(100vh-98px)]'
+          ? 'flex h-[72vh] flex-col lg:h-[calc(100vh-var(--lg-shell-offset))]'
+          : 'min-h-[calc(100vh-var(--lg-shell-offset))]'
       }`}
     >
       <EditorToolbar

@@ -102,9 +102,9 @@ export function ProjectTabs({
 
   return (
     <div className="bg-subtle">
-      <div className="flex h-10 w-full items-stretch gap-1 overflow-x-auto px-3 sm:px-4">
+      <div className="flex h-8 w-full items-stretch gap-1 overflow-x-auto px-2.5 sm:px-3">
         <div
-          className="flex items-stretch gap-0.5 pt-1"
+          className="flex items-stretch gap-0.5 pt-0.5"
           role="tablist"
           aria-label="Projeler"
         >
@@ -116,74 +116,81 @@ export function ProjectTabs({
             return (
               <div
                 key={project.id}
-                role="tab"
-                aria-selected={isActive}
-                tabIndex={0}
-                onClick={() => {
-                  if (!isEditing) onSelectProject(project.id);
-                }}
-                onKeyDown={(e) => {
-                  if (!isEditing && (e.key === 'Enter' || e.key === ' ')) {
-                    e.preventDefault();
-                    onSelectProject(project.id);
-                  }
-                }}
-                onDoubleClick={() => startEditing(project)}
-                title="Yeniden adlandırmak için çift tıklayın"
-                className={`ui-transition group relative flex max-w-[260px] cursor-pointer select-none items-center gap-1.5 rounded-t-control border border-b-0 px-3 text-[13px] ${
+                className={`ui-transition group relative flex max-w-[240px] select-none items-center gap-1 rounded-t-control border border-b-0 px-2 text-meta ${
                   isActive
                     ? 'border-line-subtle bg-surface font-semibold text-fg'
                     : 'border-transparent bg-transparent font-medium text-fg-muted hover:bg-subtle-hover hover:text-fg'
                 }`}
               >
                 {isActive && (
-                  <span className="absolute inset-x-0 top-0 h-[2px] rounded-t-control bg-accent" />
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 top-0 h-[2px] rounded-t-control bg-accent"
+                  />
                 )}
-
-                <FolderKanban
-                  className={`h-3.5 w-3.5 shrink-0 ${
-                    isActive ? 'text-accent-icon' : 'text-fg-subtle'
-                  }`}
-                />
 
                 {isEditing ? (
-                  <input
-                    ref={inputRef}
-                    type="text"
-                    aria-label="Proje adını düzenle"
-                    value={draftName}
-                    onChange={(e) => setDraftName(e.target.value)}
-                    onBlur={commitRename}
-                    onClick={(e) => e.stopPropagation()}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        commitRename();
-                      } else if (e.key === 'Escape') {
-                        e.preventDefault();
-                        cancelRename();
-                      }
-                    }}
-                    className="w-28 rounded-xs border border-accent bg-input px-1.5 py-0.5 text-[13px] font-normal text-fg focus:outline-none"
-                  />
+                  <div className="flex min-w-0 items-center gap-1.5 py-0.5">
+                    <FolderKanban
+                      aria-hidden="true"
+                      className={`h-3.5 w-3.5 shrink-0 ${
+                        isActive ? 'text-accent-icon' : 'text-fg-subtle'
+                      }`}
+                    />
+                    <input
+                      ref={inputRef}
+                      type="text"
+                      aria-label="Proje adını düzenle"
+                      value={draftName}
+                      onChange={(e) => setDraftName(e.target.value)}
+                      onBlur={commitRename}
+                      onClick={(e) => e.stopPropagation()}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          commitRename();
+                        } else if (e.key === 'Escape') {
+                          e.preventDefault();
+                          cancelRename();
+                        }
+                      }}
+                      className="w-28 rounded-xs border border-accent bg-input px-1.5 py-0.5 text-meta font-normal text-fg focus:outline-none"
+                    />
+                  </div>
                 ) : (
-                  <span className="truncate">{project.name}</span>
-                )}
-
-                {formatTag && !isEditing && (
-                  <span className="shrink-0 text-[13px] font-normal text-fg-subtle">
-                    .{formatTag}
-                  </span>
-                )}
-
-                {project.localOnlyPolicy && !isEditing && (
-                  <span
-                    title="NDA: Yalnızca Yerel Mod aktif"
-                    aria-label="NDA: Yalnızca Yerel Mod"
-                    className="inline-flex shrink-0 items-center text-warning-icon"
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    onClick={() => onSelectProject(project.id)}
+                    onDoubleClick={() => startEditing(project)}
+                    title="Yeniden adlandırmak için çift tıklayın"
+                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 py-1 text-left focus-visible:rounded-xs"
                   >
-                    <Lock className="h-3 w-3" />
-                  </span>
+                    <FolderKanban
+                      aria-hidden="true"
+                      className={`h-3.5 w-3.5 shrink-0 ${
+                        isActive ? 'text-accent-icon' : 'text-fg-subtle'
+                      }`}
+                    />
+                    <span className="min-w-0 truncate">{project.name}</span>
+
+                    {formatTag && (
+                      <span className="shrink-0 font-mono text-micro font-normal text-fg-subtle">
+                        .{formatTag}
+                      </span>
+                    )}
+
+                    {project.localOnlyPolicy && (
+                      <span
+                        title="NDA: Yalnızca Yerel Mod aktif"
+                        aria-label="NDA: Yalnızca Yerel Mod"
+                        className="inline-flex shrink-0 items-center text-warning-icon"
+                      >
+                        <Lock className="h-3 w-3" aria-hidden="true" />
+                      </span>
+                    )}
+                  </button>
                 )}
 
                 <button
@@ -194,13 +201,13 @@ export function ProjectTabs({
                   }}
                   aria-label={`${project.name} projesini sil`}
                   title="Projeyi Sil"
-                  className={`ui-transition ml-0.5 rounded-xs p-0.5 ${
+                  className={`ui-transition ml-0.5 shrink-0 rounded-xs p-0.5 ${
                     isActive
                       ? 'text-fg-muted hover:bg-danger-soft hover:text-danger-fg'
                       : 'text-fg-subtle opacity-65 hover:bg-danger-soft hover:text-danger-fg group-hover:opacity-100'
                   }`}
                 >
-                  <X className="h-3 w-3" />
+                  <X className="h-3 w-3" aria-hidden="true" />
                 </button>
               </div>
             );
@@ -212,13 +219,13 @@ export function ProjectTabs({
           onClick={onCreateProject}
           aria-label="Yeni proje oluştur"
           title="Yeni Proje Oluştur"
-          className="ui-transition my-auto ml-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-control text-fg-muted hover:bg-subtle-hover hover:text-fg"
+          className="ui-transition my-auto ml-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-control text-fg-muted hover:bg-subtle-hover hover:text-fg"
         >
-          <Plus className="h-3.5 w-3.5" />
+          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
 
         {/* Right-side: Quiet Shortcut Profile, Project NDA Toggle & Inline Progress Summary */}
-        <div className="ml-auto flex shrink-0 items-center gap-3 pl-3">
+        <div className="ml-auto flex shrink-0 items-center gap-2 pl-2">
           {onOpenShortcutSettings && (
             <button
               type="button"
@@ -228,18 +235,18 @@ export function ProjectTabs({
               }${
                 hasShortcutConflicts ? ' — çakışma var' : ''
               }. Değiştirmek veya düzenlemek için tıklayın.`}
-              className="ui-transition hidden items-center gap-1.5 rounded-control px-2 py-1 text-[13px] font-medium text-fg-muted hover:bg-subtle-hover hover:text-fg sm:inline-flex"
+              className="ui-transition hidden h-6 items-center gap-1.5 rounded-control px-2 text-meta font-medium text-fg-muted hover:bg-subtle-hover hover:text-fg sm:inline-flex"
             >
-              <Keyboard className="h-3.5 w-3.5 text-fg-subtle" />
+              <Keyboard className="h-3.5 w-3.5 text-fg-subtle" aria-hidden="true" />
               <span>{getShortcutProfileMeta(shortcutProfileId).shortName}</span>
               {hasShortcutConflicts ? (
                 <span
-                  className="h-1.5 w-1.5 rounded-full bg-danger-icon"
+                  className="h-1.5 w-1.5 rounded-xs bg-danger-icon"
                   aria-label="Kısayol çakışması"
                 />
               ) : hasCustomShortcuts ? (
                 <span
-                  className="h-1.5 w-1.5 rounded-full bg-accent"
+                  className="h-1.5 w-1.5 rounded-xs bg-accent"
                   aria-label="Özelleştirilmiş kısayollar"
                 />
               ) : null}
@@ -256,13 +263,14 @@ export function ProjectTabs({
                   ? 'NDA / Yalnızca Yerel Mod aktif — bulut AI çağrıları engellenir. Kapatmak için tıklayın.'
                   : 'Bu proje için NDA / Yalnızca Yerel Mod kilidini aç (bulut AI isteklerini engeller)'
               }
-              className={`ui-transition inline-flex items-center gap-1.5 rounded-control px-2 py-1 text-[13px] font-medium ${
+              className={`ui-transition inline-flex h-6 items-center gap-1.5 rounded-control px-2 text-meta font-medium ${
                 localOnlyPolicy
                   ? 'bg-warning-soft text-warning-fg hover:bg-warning-soft-hover'
                   : 'text-fg-muted hover:bg-subtle-hover hover:text-fg'
               }`}
             >
               <Lock
+                aria-hidden="true"
                 className={`h-3.5 w-3.5 ${
                   localOnlyPolicy ? 'text-warning-icon' : 'text-fg-subtle'
                 }`}
@@ -273,7 +281,7 @@ export function ProjectTabs({
 
           {progress.totalSegments > 0 && (
             <div
-              className="hidden shrink-0 items-center gap-2 border-l border-line-subtle pl-3 text-[13px] tabular-nums text-fg-muted md:flex"
+              className="hidden shrink-0 items-center gap-1.5 border-l border-line-subtle pl-2.5 text-meta tabular-nums text-fg-muted md:flex"
               aria-label="Çeviri ilerleme özeti"
             >
               <span

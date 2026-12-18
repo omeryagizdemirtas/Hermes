@@ -625,11 +625,11 @@ async fn fetch_local_models(client: &Client, base_url: &Url) -> Result<Vec<Strin
         let origin = base_url.origin().ascii_serialization();
         if origin != "null" {
             let tags_url = format!("{origin}/api/tags");
-            if let Ok(tags_resp) = client
-                .get(&tags_url)
-                .timeout(Duration::from_secs(6))
-                .send()
-                .await
+            let mut tags_req = client.get(&tags_url).timeout(Duration::from_secs(6));
+            if let Some(ref token) = local_token {
+                tags_req = tags_req.bearer_auth(token);
+            }
+            if let Ok(tags_resp) = tags_req.send().await
                 && tags_resp.status().is_success()
                 && let Ok(text) = tags_resp.text().await
                 && let Ok(json_val) = serde_json::from_str::<Value>(&text)

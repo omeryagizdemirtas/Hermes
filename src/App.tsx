@@ -283,7 +283,7 @@ export default function App() {
         onDownloadMqmHtml={() => void exportFlow.handleExportMqmHtml()}
       />
 
-      <div className="flex min-h-[calc(100vh-56px)]">
+      <div className="flex min-h-[calc(100vh-var(--lg-header-height))]">
         <Sidebar
           activeSection={activeSection}
           onSelectSection={handleSelectNavSection}
@@ -316,7 +316,7 @@ export default function App() {
             className={
               activeSection === 'editor'
                 ? 'w-full flex-1 bg-surface'
-                : 'mx-auto w-full max-w-[1400px] flex-1 px-6 py-6 sm:px-8'
+                : 'w-full flex-1 px-5 py-4 sm:px-6'
             }
           >
             {activeSection === 'editor' && (
@@ -329,6 +329,7 @@ export default function App() {
               >
                 <div className="min-w-0">
                   <SideBySideEditor
+                    key={proj.activeProject.id}
                     segmentationMode={proj.activeProject.segmentationMode}
                     importedFile={proj.activeProject.importedFile}
                     qaEditorSettings={settings.qaEditorSettings}

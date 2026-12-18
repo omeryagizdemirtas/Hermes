@@ -122,7 +122,7 @@ export function EditorContextPanel({
 }: EditorContextPanelProps) {
   return (
     <div className="min-w-0">
-      <aside className="flex flex-col overflow-hidden border-t border-line-subtle bg-surface lg:sticky lg:top-[98px] lg:h-[calc(100vh-98px)] lg:border-l lg:border-t-0">
+      <aside className="flex flex-col overflow-hidden border-t border-line-subtle bg-surface lg:sticky lg:top-[var(--lg-shell-offset)] lg:h-[calc(100vh-var(--lg-shell-offset))] lg:border-l lg:border-t-0">
         <div className="flex h-[45px] shrink-0 items-stretch border-b border-line-subtle bg-surface px-2">
           <div
             className="flex flex-1 items-stretch gap-1"

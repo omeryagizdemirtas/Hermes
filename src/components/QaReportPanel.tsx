@@ -228,7 +228,7 @@ export function QaReportPanel({
       className={
         embedded
           ? 'flex min-h-0 flex-1 flex-col'
-          : 'flex flex-col overflow-hidden border-l border-line-subtle bg-surface lg:sticky lg:top-[98px] lg:h-[calc(100vh-98px)]'
+          : 'flex flex-col overflow-hidden border-l border-line-subtle bg-surface lg:sticky lg:top-[var(--lg-shell-offset)] lg:h-[calc(100vh-var(--lg-shell-offset))]'
       }
     >
       {/* Pinned Compact Severity Strip (only ~54px tall — never crowds the issue feed) */}
@@ -849,15 +849,7 @@ export function QaReportPanel({
                   return (
                     <div
                       key={span.id}
-                      role="button"
-                      tabIndex={0}
                       onClick={() => onFocusSegment(span.segmentId)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          onFocusSegment(span.segmentId);
-                        }
-                      }}
                       className="ui-transition cursor-pointer px-4 py-3 hover:bg-subtle/60"
                     >
                       <div className="flex items-center justify-between gap-2">
@@ -873,9 +865,17 @@ export function QaReportPanel({
                           </span>
                         </div>
                         <div className="flex items-center gap-1.5">
-                          <span className="text-xs font-semibold tabular-nums text-accent-fg">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onFocusSegment(span.segmentId);
+                            }}
+                            aria-label={`Segment #${segIdx} konumuna git`}
+                            className="rounded-xs px-1 py-0.5 text-xs font-semibold tabular-nums text-accent-fg hover:bg-accent-soft"
+                          >
                             #{segIdx}
-                          </span>
+                          </button>
                           {onDeleteErrorSpan && (
                             <button
                               type="button"
@@ -959,14 +959,6 @@ export function QaReportPanel({
                 <div
                   key={issue.id}
                   onClick={() => onSelectIssue(issue)}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      onSelectIssue(issue);
-                    }
-                  }}
                   className={`ui-transition group cursor-pointer border-l-[3px] px-4 py-3.5 ${
                     issue.ignored
                       ? 'border-l-line bg-subtle/40 opacity-65'
@@ -1052,9 +1044,17 @@ export function QaReportPanel({
                         )}
                         {issue.engine === 'ai' ? 'AI' : 'Kural'}
                       </span>
-                      <span className="text-xs font-semibold tabular-nums text-accent-fg">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSelectIssue(issue);
+                        }}
+                        aria-label={`Segment #${issue.segmentIndex} bulgusuna git: ${issue.title}`}
+                        className="rounded-xs px-1 py-0.5 text-xs font-semibold tabular-nums text-accent-fg hover:bg-accent-soft"
+                      >
                         #{issue.segmentIndex}
-                      </span>
+                      </button>
                     </div>
                   </div>
 

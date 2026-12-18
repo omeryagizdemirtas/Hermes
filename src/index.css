@@ -5,6 +5,8 @@
 @layer base {
   :root {
     font-family: var(--font-ui);
+    font-feature-settings: 'cv11', 'ss01';
+    scroll-padding-top: var(--lg-header-height);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
@@ -21,7 +23,7 @@
   h3,
   h4 {
     font-family: var(--font-heading);
-    letter-spacing: -0.02em;
+    letter-spacing: -0.01em;
   }
 
   code,
@@ -41,6 +43,17 @@
     transition-timing-function: var(--lg-ease-out);
     transition-duration: var(--lg-duration-base);
   }
+
+  /* Universal keyboard focus indicator (zero-specificity so component rings win).
+   * CodeMirror content is excluded: its target surface draws its own focus border. */
+  :where(a, button, select, input, textarea, summary, [role], [tabindex]):focus-visible {
+    outline: 2px solid var(--lg-focus-ring);
+    outline-offset: 1px;
+  }
+
+  :where(.cm-content):focus-visible {
+    outline: none;
+  }
 }
 
 /* Explicit motion utility for interactive surfaces */
@@ -56,10 +69,10 @@
   transition-timing-function: var(--lg-ease-out);
 }
 
-/* Theme-aware custom scrollbars */
+/* Theme-aware custom scrollbars (10px hit area, 6px visual thumb) */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
 }
 
 ::-webkit-scrollbar-track {
@@ -68,7 +81,9 @@
 
 ::-webkit-scrollbar-thumb {
   background: var(--lg-scrollbar-thumb);
-  border-radius: var(--lg-radius-xs);
+  background-clip: padding-box;
+  border: 2px solid transparent;
+  border-radius: 6px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
@@ -114,7 +129,7 @@
   background: transparent;
   color: var(--lg-fg-primary);
   font-family: var(--font-ui);
-  font-size: 14.5px;
+  font-size: var(--lg-editor-font-size);
   line-height: var(--lg-editor-line-height);
   outline: none;
 }
