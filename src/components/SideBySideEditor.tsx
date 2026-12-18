@@ -295,11 +295,19 @@ export function SideBySideEditor({
         hasDefaultMaxChars: Boolean(defaultMaxChars),
       }),
     getItemKey: (index) => visibleSegments[index]?.id ?? index,
+    measureElement: (element, entry) => {
+      const box = entry?.borderBoxSize?.[0];
+      if (box && box.blockSize > 0) {
+        return Math.ceil(box.blockSize);
+      }
+      return Math.ceil(element.getBoundingClientRect().height);
+    },
     overscan: 8,
   });
 
-  // Re-measure cached row heights AND immediately measure all mounted DOM nodes so
-  // `rowVirtualizer.measure()` never leaves visible rows stuck at `estimateSize`.
+  // Re-measure cached row heights AND immediately sync all mounted DOM nodes via
+  // `resizeItem` so transient resize-induced scroll clamping (`isScrolling === true`)
+  // never leaves visible rows stuck at `estimateSize`.
   const remeasureAllRows = useCallback(
     (resetCache: boolean) => {
       if (resetCache) {
@@ -309,7 +317,14 @@ export function SideBySideEditor({
       if (!scroller) return;
       const nodes = scroller.querySelectorAll<HTMLElement>('[data-index]');
       nodes.forEach((node) => {
-        rowVirtualizer.measureElement(node);
+        const idxAttr = node.getAttribute('data-index');
+        const idx = idxAttr !== null ? Number(idxAttr) : Number.NaN;
+        const height = Math.ceil(node.getBoundingClientRect().height);
+        if (!Number.isNaN(idx) && height > 0) {
+          rowVirtualizer.resizeItem(idx, height);
+        } else {
+          rowVirtualizer.measureElement(node);
+        }
       });
     },
     [rowVirtualizer]
@@ -814,17 +829,21 @@ export function SideBySideEditor({
         />
       ) : (
         <div className="flex min-h-0 flex-1 flex-col">
-          {/* Pinned Column Header */}
-          <div className="hidden shrink-0 grid-cols-[44px_minmax(0,1fr)_minmax(0,1fr)_122px] gap-4 border-b border-line-subtle bg-subtle/70 px-4 py-2 text-[13px] font-medium text-fg-muted md:grid">
+          {/* Pinned Column Header — 3+1 Cockpit Spine Grid */}
+          <div className="hidden h-7 shrink-0 grid-cols-[42px_minmax(0,1fr)_32px_minmax(0,1fr)] items-center gap-2 border-b border-line-subtle bg-subtle/70 px-3 text-micro font-semibold tracking-[0.02em] text-fg-muted md:grid">
             <div className="text-center">#</div>
             <div className="px-1">Kaynak segment</div>
-            <div className="px-3">Hedef segment</div>
-            <div className="text-center">İşlem</div>
+            <div className="text-center" title="Segment durumu (onaylamak için tıklayın)">
+              <span className="sr-only">Durum</span>
+              <span aria-hidden="true">•</span>
+            </div>
+            <div className="px-2">Hedef segment</div>
           </div>
 
           {/* Virtualized Variable-Height Viewport */}
           <div
             ref={scrollContainerRef}
+            data-testid="segment-grid-viewport"
             className="min-h-0 flex-1 overflow-y-auto"
           >
             <div

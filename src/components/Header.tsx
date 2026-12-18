@@ -18,14 +18,22 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { HermesLogo } from './HermesLogo';
+import { ProjectTabs } from './ProjectTabs';
 import {
   LANGUAGE_OPTIONS,
   type AiProvider,
   type ImportedFileFormat,
   type LanguageCode,
+  type Project,
 } from '../types/qa';
 
 interface HeaderProps {
+  projects: Project[];
+  activeProjectId: string;
+  onSelectProject: (projectId: string) => void;
+  onCreateProject: () => void;
+  onRenameProject: (projectId: string, newName: string) => void;
+  onDeleteProject: (projectId: string) => void;
   sourceLang: LanguageCode;
   targetLang: LanguageCode;
   onSourceLangChange: (lang: LanguageCode) => void;
@@ -68,6 +76,12 @@ const FORMAT_EXT_LABEL: Record<ImportedFileFormat, string> = {
 };
 
 export function Header({
+  projects,
+  activeProjectId,
+  onSelectProject,
+  onCreateProject,
+  onRenameProject,
+  onDeleteProject,
   sourceLang,
   targetLang,
   onSourceLangChange,
@@ -126,22 +140,38 @@ export function Header({
   };
 
   return (
-    <header className="sticky top-0 z-30 h-11 border-b border-line-subtle bg-header">
-      <div className="flex h-full items-center justify-between gap-3 px-3 sm:px-4">
-        {/* Clean Brand Lockup */}
-        <div className="flex shrink-0 items-baseline gap-2">
-          <HermesLogo
-            variant="horizontal"
-            size={20}
-            wordmarkAs="h1"
+    <header className="sticky top-0 z-30 h-[var(--lg-header-height)] border-b border-line-subtle bg-header">
+      <div className="flex h-full items-center justify-between gap-2.5 px-3">
+        {/* Left: Hermes Brand Lockup + Compact Inline Project Tabs */}
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+          <div className="flex shrink-0 items-baseline gap-1.5">
+            <HermesLogo
+              variant="horizontal"
+              size={18}
+              wordmarkAs="h1"
+            />
+            <span className="hidden text-micro font-normal tabular-nums text-fg-subtle xl:inline">
+              v{__APP_VERSION__}
+            </span>
+          </div>
+
+          <span
+            aria-hidden="true"
+            className="h-4 w-px shrink-0 bg-line-subtle"
           />
-          <span className="hidden text-meta font-normal tabular-nums text-fg-subtle sm:inline">
-            v{__APP_VERSION__}
-          </span>
+
+          <ProjectTabs
+            projects={projects}
+            activeProjectId={activeProjectId}
+            onSelectProject={onSelectProject}
+            onCreateProject={onCreateProject}
+            onRenameProject={onRenameProject}
+            onDeleteProject={onDeleteProject}
+          />
         </div>
 
-        {/* Focused Single-Row Controls */}
-        <div className="flex min-w-0 items-center gap-1.5">
+        {/* Center/Right: Language Pair + AI + Export + Primary QA Action */}
+        <div className="flex shrink-0 items-center gap-1.5">
           {/* Active Language Pair Selector */}
           <div
             className="inline-flex h-7 items-center gap-0.5 rounded-control border border-line bg-surface px-1"

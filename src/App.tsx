@@ -6,7 +6,7 @@ import { GlossaryPanel } from './components/GlossaryPanel';
 import { GuideView } from './components/GuideView';
 import { Header } from './components/Header';
 import { ImportExportView } from './components/ImportExportView';
-import { ProjectTabs } from './components/ProjectTabs';
+import { StatusBar } from './components/layout/StatusBar';
 import { SettingsView } from './components/SettingsView';
 import { Sidebar, type NavSection } from './components/Sidebar';
 import { SideBySideEditor } from './components/SideBySideEditor';
@@ -35,7 +35,7 @@ export default function App() {
   const [activeSection, setActiveSection] = useState<NavSection>('editor');
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(false);
   const [isRightPanelCollapsed, setIsRightPanelCollapsed] = useState(false);
-  const [rightTab, setRightTab] = useState<RightPanelTab>('qa');
+  const [rightTab, setRightTab] = useState<RightPanelTab>('context');
   const [annotationMode, setAnnotationMode] = useState(false);
 
   const { toastState, showToast, dismissToast } = useToast();
@@ -177,7 +177,7 @@ export default function App() {
   const handleOpenConcordance = useCallback(
     (selectedText: string) => {
       setActiveSection('editor');
-      setRightTab('tm');
+      setRightTab('context');
       setIsRightPanelCollapsed(false);
       if (selectedText) tm.setConcordanceQuery(selectedText);
       requestAnimationFrame(() => {
@@ -254,6 +254,12 @@ export default function App() {
       />
 
       <Header
+        projects={proj.projects}
+        activeProjectId={proj.activeProject.id}
+        onSelectProject={proj.handleSelectProject}
+        onCreateProject={proj.handleCreateProject}
+        onRenameProject={proj.handleRenameProject}
+        onDeleteProject={handleDeleteProject}
         sourceLang={proj.sourceLang}
         targetLang={proj.targetLang}
         onSourceLangChange={proj.handleSourceLangChange}
@@ -283,7 +289,7 @@ export default function App() {
         onDownloadMqmHtml={() => void exportFlow.handleExportMqmHtml()}
       />
 
-      <div className="flex min-h-[calc(100vh-var(--lg-header-height))]">
+      <div className="flex min-h-[calc(100vh-var(--lg-shell-offset))]">
         <Sidebar
           activeSection={activeSection}
           onSelectSection={handleSelectNavSection}
@@ -295,23 +301,6 @@ export default function App() {
         />
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <ProjectTabs
-            projects={proj.projects}
-            activeProjectId={proj.activeProject.id}
-            segments={proj.segments}
-            confirmedSegmentIds={proj.activeProject.confirmedSegmentIds}
-            localOnlyPolicy={proj.activeLocalOnly}
-            onToggleLocalOnlyPolicy={proj.handleToggleLocalOnlyPolicy}
-            shortcutProfileId={settings.shortcutConfig.profileId}
-            hasCustomShortcuts={settings.hasCustomShortcuts}
-            hasShortcutConflicts={settings.shortcutConflicts.length > 0}
-            onOpenShortcutSettings={() => openSettingsAtTab('shortcuts')}
-            onSelectProject={proj.handleSelectProject}
-            onCreateProject={proj.handleCreateProject}
-            onRenameProject={proj.handleRenameProject}
-            onDeleteProject={handleDeleteProject}
-          />
-
           <main
             className={
               activeSection === 'editor'
@@ -443,6 +432,9 @@ export default function App() {
                     onExportXml={(list) =>
                       void exportFlow.handleDownloadXml(list)
                     }
+                    glossaryTerms={proj.glossaryTerms}
+                    translatingSegmentId={qa.translatingSegmentId}
+                    onPreTranslateSegment={qa.handlePreTranslateSegmentStable}
                     activePendingSuggestion={
                       proj.activeSegment
                         ? (qa.pendingSuggestions[proj.activeSegment.id] ?? null)
@@ -618,6 +610,19 @@ export default function App() {
           </main>
         </div>
       </div>
+
+      <StatusBar
+        segments={proj.segments}
+        confirmedSegmentIds={proj.activeProject.confirmedSegmentIds}
+        activeSegment={proj.activeSegment}
+        defaultMaxChars={proj.activeProject.defaultMaxChars}
+        localOnlyPolicy={proj.activeLocalOnly}
+        onToggleLocalOnlyPolicy={proj.handleToggleLocalOnlyPolicy}
+        shortcutProfileId={settings.shortcutConfig.profileId}
+        hasCustomShortcuts={settings.hasCustomShortcuts}
+        hasShortcutConflicts={settings.shortcutConflicts.length > 0}
+        onOpenShortcutSettings={() => openSettingsAtTab('shortcuts')}
+      />
 
       {fileImport.pendingTxtImport && (
         <TxtImportModal

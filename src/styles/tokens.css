@@ -28,11 +28,10 @@
   /* Typography — segment editor text (source column + CodeMirror target) */
   --lg-editor-font-size: 14.5px;
 
-  /* Density reference (4px grid) — mirrored in MASTER.md, applied via Tailwind
-   * h-* / px-* utilities: control xs 22 · sm 26 · md 28 · lg 32; table row 32;
-   * shell: header 44 · project tabs 32 (+2 progress hairline) · toolbar 36. */
-  --lg-header-height: 44px;
-  --lg-shell-offset: 78px; /* header 44 + project tabs 32 + progress hairline 2 */
+  /* Cockpit shell geometry (42px unified top bar + 28px bottom status bar = 70px) */
+  --lg-header-height: 42px;
+  --lg-statusbar-height: 28px;
+  --lg-shell-offset: 70px;
 
   /* Shadows — whisper-quiet elevation only for floating popovers & modals */
   --lg-shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
@@ -411,6 +410,40 @@
   --lg-band-fuzzy-75: #2563eb;
   --lg-band-fuzzy-50: #1e3a8a;
   --lg-band-none: #64748b;
+}
+
+/* High-contrast OS accessibility mode — strengthens hairlines & secondary text */
+@media (prefers-contrast: more) {
+  :root,
+  [data-theme='light'] {
+    --lg-border-subtle: #98a2b3;
+    --lg-border-default: #667085;
+    --lg-border-strong: #344054;
+    --lg-fg-primary: #000000;
+    --lg-fg-secondary: #101828;
+    --lg-fg-muted: #1d2939;
+    --lg-fg-subtle: #344054;
+    --lg-accent-border: #1849c6;
+    --lg-danger-border: #b41338;
+    --lg-warning-border: #92400e;
+    --lg-success-border: #047857;
+    --lg-info-border: #0369a1;
+  }
+
+  [data-theme='dark'] {
+    --lg-border-subtle: #8d98ac;
+    --lg-border-default: #adb8cb;
+    --lg-border-strong: #d5dce8;
+    --lg-fg-primary: #ffffff;
+    --lg-fg-secondary: #f1f5f9;
+    --lg-fg-muted: #dce4f0;
+    --lg-fg-subtle: #c4cfdf;
+    --lg-accent-border: #9cc1fc;
+    --lg-danger-border: #fda4af;
+    --lg-warning-border: #fcd34d;
+    --lg-success-border: #6ee7b7;
+    --lg-info-border: #7dd3fc;
+  }
 }
 
 @theme {

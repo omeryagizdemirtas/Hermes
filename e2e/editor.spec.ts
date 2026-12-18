@@ -484,4 +484,72 @@ test.describe('Hermes CAT — Core UI E2E Flows', () => {
     expect(seg12Height).toBeGreaterThan(36);
     expect(seg12Height).toBeLessThanOrEqual(96);
   });
+
+  test('cockpit layout reserves >= 68% viewport height for segment grid at 1280x720 with live Context tab and StatusBar telemetry', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.getByRole('button', { name: /Örnek/i }).first().click();
+    await expect(page.locator('[data-segment-source-id="seg-1"]')).toBeVisible();
+
+    // Default right panel tab is live "Bağlam" (not empty QA state)
+    const contextTab = page.getByRole('tab', { name: /Bağlam/i });
+    await expect(contextTab).toHaveAttribute('aria-selected', 'true');
+
+    // Single-row EditorToolbar & >= 68% viewport height for the segment grid viewport
+    const metrics = await page.evaluate(() => {
+      const grid = document.querySelector<HTMLElement>(
+        '[data-testid="segment-grid-viewport"]'
+      );
+      const toolbar = document.querySelector<HTMLElement>(
+        '[data-testid="editor-toolbar"]'
+      );
+      const rows = Array.from(
+        document.querySelectorAll<HTMLElement>('[data-index]')
+      )
+        .map((el) => {
+          const r = el.getBoundingClientRect();
+          return {
+            index: Number(el.getAttribute('data-index')),
+            top: r.top,
+            bottom: r.bottom,
+          };
+        })
+        .sort((a, b) => a.index - b.index);
+      const overlaps: string[] = [];
+      for (let i = 0; i < rows.length - 1; i++) {
+        if (
+          rows[i + 1].index === rows[i].index + 1 &&
+          rows[i].bottom > rows[i + 1].top + 1
+        ) {
+          overlaps.push(`${rows[i].index}->${rows[i + 1].index}`);
+        }
+      }
+      return {
+        gridHeight: grid?.getBoundingClientRect().height ?? 0,
+        toolbarHeight: toolbar?.getBoundingClientRect().height ?? 0,
+        viewportHeight: window.innerHeight,
+        overlaps,
+      };
+    });
+
+    expect(metrics.toolbarHeight).toBeLessThanOrEqual(42);
+    expect(metrics.gridHeight / metrics.viewportHeight).toBeGreaterThanOrEqual(
+      0.68
+    );
+    expect(metrics.overlaps).toEqual([]);
+
+    // Bottom StatusBar shows progress %, word count, and active shortcut profile
+    const statusBar = page.locator('[data-testid="cockpit-status-bar"]');
+    await expect(statusBar).toBeVisible();
+    await expect(
+      statusBar.locator('[data-testid="statusbar-progress"]')
+    ).toContainText('%0');
+    await expect(
+      statusBar.locator('[data-testid="statusbar-words"]')
+    ).toContainText('kelime');
+    await expect(
+      statusBar.locator('[data-testid="statusbar-shortcut-profile"]')
+    ).toContainText('Hermes');
+  });
 });

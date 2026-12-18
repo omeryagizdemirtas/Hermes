@@ -152,7 +152,7 @@ export function Sidebar({
     <aside
       aria-label="Ana gezinme çubuğu"
       style={{ width: isExpanded ? 200 : 48 }}
-      className="sticky top-[var(--lg-header-height)] z-20 flex h-[calc(100vh-var(--lg-header-height))] shrink-0 flex-col justify-between border-r border-line-subtle bg-subtle px-1.5 py-2 transition-[width] duration-150 ease-[var(--lg-ease-out)]"
+      className="sticky top-[var(--lg-header-height)] z-20 flex h-[calc(100vh-var(--lg-shell-offset))] shrink-0 flex-col justify-between border-r border-line-subtle bg-subtle px-1.5 py-2 transition-[width] duration-150 ease-[var(--lg-ease-out)]"
     >
       {/* Top Expand/Collapse Toggle + Main Navigation */}
       <div className="flex flex-col gap-1">
