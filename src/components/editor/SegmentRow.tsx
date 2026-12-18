@@ -458,7 +458,7 @@ export const SegmentRow = memo(function SegmentRow({
       id={segment.id}
       ref={(el) => registerRowRef(segment.id, el)}
       onClick={() => onSelectSegment(segment.id)}
-      className={`group/row relative flex flex-col gap-2.5 px-4 py-3 transition-colors ${
+      className={`group/row relative flex flex-col gap-1.5 px-3 py-1.5 transition-colors ${
         isHighlighted
           ? 'segment-highlight-pulse bg-accent-row'
           : hasSearchMatch
@@ -522,12 +522,12 @@ export const SegmentRow = memo(function SegmentRow({
         </div>
       )}
 
-      {/* Main 4-Column Row (Document Surface — no nested boxes) */}
-      <div className="grid gap-4 md:grid-cols-[44px_minmax(0,1fr)_minmax(0,1fr)_112px]">
-        {/* Index + Issue + AI Draft Badge */}
-        <div className="flex flex-row items-center justify-between gap-1.5 pt-1 md:flex-col md:items-center md:justify-start">
+      {/* Main 3+1 Spine Row: # (42px) | Source (1fr) | Status Spine (32px) | Target (1fr) */}
+      <div className="grid gap-2 md:grid-cols-[42px_minmax(0,1fr)_32px_minmax(0,1fr)]">
+        {/* Column 1: Compact Index + Issue / LQA Counters */}
+        <div className="flex flex-row items-center justify-between gap-1 pt-0.5 md:flex-col md:items-center md:justify-start">
           <span
-            className={`ui-transition inline-flex h-6 min-w-[34px] items-center justify-center rounded-badge px-1 text-xs font-semibold tabular-nums ${
+            className={`ui-transition inline-flex h-5 min-w-[32px] items-center justify-center rounded-badge px-1 text-micro font-semibold tabular-nums ${
               isHighlighted
                 ? 'bg-accent text-on-accent'
                 : isConfirmed
@@ -538,79 +538,83 @@ export const SegmentRow = memo(function SegmentRow({
             #{segment.index}
           </span>
 
-          <div className="flex flex-wrap items-center justify-center gap-1">
+          <div className="flex flex-wrap items-center justify-center gap-0.5">
             {isMachineDraft && (
               <span
-                className="inline-flex items-center gap-0.5 rounded-xs border border-dashed border-ai-border bg-ai-soft px-1 py-0.5 text-xs font-semibold text-ai-fg"
+                className="inline-flex items-center gap-0.5 rounded-xs border border-dashed border-ai-border bg-ai-soft px-1 py-0 text-[10px] font-semibold text-ai-fg"
                 title="Makine Taslağı (machine_draft) — çevirmen onayı bekliyor"
               >
-                <Bot className="h-3 w-3" aria-hidden="true" />
+                <Bot className="h-2.5 w-2.5" aria-hidden="true" />
                 MT
               </span>
             )}
             {hasCritical && (
               <span
-                className="inline-flex items-center gap-0.5 rounded-xs bg-danger-soft px-1 py-0.5 text-xs font-semibold tabular-nums text-danger-fg"
+                className="inline-flex items-center gap-0.5 rounded-xs bg-danger-soft px-1 py-0 text-[10px] font-semibold tabular-nums text-danger-fg"
                 title={`${issueCounts?.critical} kritik hata`}
               >
-                <AlertCircle className="h-3 w-3" />
+                <AlertCircle className="h-2.5 w-2.5" aria-hidden="true" />
                 {issueCounts?.critical}
               </span>
             )}
             {hasWarning && (
               <span
-                className="inline-flex items-center gap-0.5 rounded-xs bg-warning-soft px-1 py-0.5 text-xs font-semibold tabular-nums text-warning-fg"
+                className="inline-flex items-center gap-0.5 rounded-xs bg-warning-soft px-1 py-0 text-[10px] font-semibold tabular-nums text-warning-fg"
                 title={`${issueCounts?.warning} uyarı`}
               >
-                <AlertTriangle className="h-3 w-3" />
+                <AlertTriangle className="h-2.5 w-2.5" aria-hidden="true" />
                 {issueCounts?.warning}
               </span>
             )}
             {hasSuggestion && (
               <span
-                className="inline-flex items-center gap-0.5 rounded-xs bg-info-soft px-1 py-0.5 text-xs font-semibold tabular-nums text-info-fg"
+                className="inline-flex items-center gap-0.5 rounded-xs bg-info-soft px-1 py-0 text-[10px] font-semibold tabular-nums text-info-fg"
                 title={`${issueCounts?.suggestion} öneri`}
               >
-                <Info className="h-3 w-3" />
+                <Info className="h-2.5 w-2.5" aria-hidden="true" />
                 {issueCounts?.suggestion}
               </span>
             )}
             {segmentErrorSpans && segmentErrorSpans.length > 0 && (
               <span
-                className="inline-flex items-center gap-0.5 rounded-xs border border-warning-border bg-warning-soft px-1 py-0.5 text-xs font-semibold tabular-nums text-warning-fg"
+                className="inline-flex items-center gap-0.5 rounded-xs border border-warning-border bg-warning-soft px-1 py-0 text-[10px] font-semibold tabular-nums text-warning-fg"
                 title={`${segmentErrorSpans.length} LQA Error Span işareti`}
               >
-                <Highlighter className="h-3 w-3" />
+                <Highlighter className="h-2.5 w-2.5" aria-hidden="true" />
                 {segmentErrorSpans.length}
               </span>
             )}
           </div>
         </div>
 
-        {/* Source Segment — Clean borderless document typography */}
+        {/* Column 2: Source Segment — Clean borderless document typography */}
         <div
           data-segment-source-id={segment.id}
-          className="min-w-0 break-words px-1 py-1.5 text-[14.5px] font-normal leading-[var(--lg-editor-line-height)] text-fg"
+          className="min-w-0 break-words px-1 py-1 text-[14.5px] font-normal leading-[var(--lg-editor-line-height)] text-fg"
         >
-          <div className="mb-1 flex flex-wrap items-center gap-1.5">
-            {segment.meta?.keyPath && (
-              <span className="inline-flex items-center gap-1 rounded-xs border border-warning-border bg-warning-soft px-1.5 py-0.5 font-mono text-xs text-warning-fg">
-                <KeyRound className="h-3 w-3" />
-                {segment.meta.keyPath}
-              </span>
-            )}
-            {segment.meta?.unitId && (
-              <span className="inline-flex items-center gap-1 rounded-xs border border-success-border bg-success-soft px-1.5 py-0.5 font-mono text-xs text-success-fg">
-                <FileCode2 className="h-3 w-3" />
-                {segment.meta.unitId}
-              </span>
-            )}
-            {segment.meta?.poPluralIndex !== undefined && (
-              <span className="inline-flex items-center rounded-xs border border-accent-border bg-accent-soft px-1.5 py-0.5 font-mono text-[11px] font-semibold text-accent-fg">
-                Çoğul [{segment.meta.poPluralIndex}]
-              </span>
-            )}
-          </div>
+          {(segment.meta?.keyPath ||
+            segment.meta?.unitId ||
+            segment.meta?.poPluralIndex !== undefined) && (
+            <div className="mb-1 flex flex-wrap items-center gap-1.5">
+              {segment.meta?.keyPath && (
+                <span className="inline-flex items-center gap-1 rounded-xs border border-warning-border bg-warning-soft px-1.5 py-0.5 font-mono text-xs text-warning-fg">
+                  <KeyRound className="h-3 w-3" aria-hidden="true" />
+                  {segment.meta.keyPath}
+                </span>
+              )}
+              {segment.meta?.unitId && (
+                <span className="inline-flex items-center gap-1 rounded-xs border border-success-border bg-success-soft px-1.5 py-0.5 font-mono text-xs text-success-fg">
+                  <FileCode2 className="h-3 w-3" aria-hidden="true" />
+                  {segment.meta.unitId}
+                </span>
+              )}
+              {segment.meta?.poPluralIndex !== undefined && (
+                <span className="inline-flex items-center rounded-xs border border-accent-border bg-accent-soft px-1.5 py-0.5 font-mono text-[11px] font-semibold text-accent-fg">
+                  Çoğul [{segment.meta.poPluralIndex}]
+                </span>
+              )}
+            </div>
+          )}
           {segment.meta?.poDeveloperComment && (
             <div
               title="Geliştirici bağlam notu (.po / .pot — salt-okunur)"
@@ -640,7 +644,106 @@ export const SegmentRow = memo(function SegmentRow({
           </div>
         </div>
 
-        {/* Target Segment — Quiet passive surface, crisp cobalt border on focus (or Error Span LQA Surface) */}
+        {/* Column 3: Middle Status Spine (32px — color-blind safe glyph + thin vertical rail) */}
+        <div className="relative flex flex-row items-center justify-start gap-1.5 md:flex-col md:items-center md:justify-start md:pt-1">
+          <span
+            aria-hidden="true"
+            className={`pointer-events-none hidden md:block absolute bottom-0 top-0 left-1/2 w-[2px] -translate-x-1/2 rounded-xs ${
+              hasCritical || isCharLimitExceeded || hasSubtitleAlert
+                ? 'bg-danger-bar'
+                : isConfirmed
+                  ? 'bg-success-bar'
+                  : isLocked || hasWarning
+                    ? 'bg-warning-bar'
+                    : isMachineDraft
+                      ? 'bg-ai-icon'
+                      : 'bg-line-subtle'
+            }`}
+          />
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleConfirmSegment(segment.id);
+            }}
+            aria-pressed={isConfirmed}
+            aria-label={
+              isConfirmed
+                ? `Segment #${segment.index} onaylandı — taslağa almak için tıklayın`
+                : `Segment #${segment.index} durum: ${
+                    hasCritical || isCharLimitExceeded || hasSubtitleAlert
+                      ? 'QA hatalı'
+                      : isLocked
+                        ? 'kilitli'
+                        : isMachineDraft
+                          ? 'MT taslak'
+                          : isEmptyTarget
+                            ? 'boş'
+                            : 'taslak'
+                  } — onaylamak için tıklayın`
+            }
+            title={
+              isConfirmed
+                ? 'Onaylandı — Taslak durumuna almak için tıklayın'
+                : `${
+                    hasCritical || isCharLimitExceeded || hasSubtitleAlert
+                      ? 'QA Hatalı'
+                      : isLocked
+                        ? 'Kilitli'
+                        : isMachineDraft
+                          ? 'MT Taslak'
+                          : isEmptyTarget
+                            ? 'Boş'
+                            : 'Taslak'
+                  } — Onaylamak için tıklayın${
+                    shortcutBindings.confirm_next_unconfirmed
+                      ? ` (${shortcutBindings.confirm_next_unconfirmed})`
+                      : ''
+                  }`
+            }
+            className={`ui-transition relative z-[1] inline-flex h-6 w-6 items-center justify-center rounded-badge border ${
+              hasCritical || isCharLimitExceeded || hasSubtitleAlert
+                ? 'border-danger-border bg-danger-soft text-danger-icon hover:bg-danger-soft-hover'
+                : isConfirmed
+                  ? 'border-success-border bg-success-soft text-success-icon hover:bg-success-soft-hover'
+                  : isLocked
+                    ? 'border-warning-border bg-warning-soft text-warning-icon hover:bg-warning-soft-hover'
+                    : isMachineDraft
+                      ? 'border-dashed border-ai-border bg-ai-soft text-ai-icon hover:bg-ai-soft-hover'
+                      : hasWarning
+                        ? 'border-warning-border bg-warning-soft text-warning-icon hover:bg-warning-soft-hover'
+                        : 'border-line-subtle bg-surface text-fg-subtle hover:border-line hover:bg-subtle hover:text-fg'
+            }`}
+          >
+            {hasCritical || isCharLimitExceeded || hasSubtitleAlert ? (
+              <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : isConfirmed ? (
+              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : isLocked ? (
+              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : isMachineDraft ? (
+              <Bot className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : hasWarning ? (
+              <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : isEmptyTarget ? (
+              <CircleDashed className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <Circle className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+          </button>
+
+          {hasComment && (
+            <span
+              className="relative z-[1] inline-flex h-4 w-4 items-center justify-center rounded-xs bg-surface text-accent-icon"
+              title={`Not: ${comment}`}
+            >
+              <MessageSquare className="h-3 w-3" aria-hidden="true" />
+            </span>
+          )}
+        </div>
+
+        {/* Column 4: Target Segment — Quiet passive surface, crisp cobalt border on focus (or Error Span LQA Surface) */}
         <div className="min-w-0">
           {annotationMode && onAddErrorSpan && onDeleteErrorSpan ? (
             <TargetErrorSpanSurface
@@ -654,7 +757,7 @@ export const SegmentRow = memo(function SegmentRow({
           <div className="relative">
             {isLocked && (
               <span
-                className="pointer-events-none absolute right-2 top-2 z-[2] inline-flex items-center gap-1 rounded-badge border border-warning-border bg-warning-soft px-1.5 py-0.5 text-xs font-semibold text-warning-fg"
+                className="pointer-events-none absolute right-2 top-1.5 z-[2] inline-flex items-center gap-1 rounded-badge border border-warning-border bg-warning-soft px-1.5 py-0.5 text-micro font-semibold text-warning-fg transition-opacity group-hover/row:opacity-0 group-focus-within/row:opacity-0"
                 aria-hidden="true"
               >
                 <Lock className="h-3 w-3" />
@@ -967,250 +1070,167 @@ export const SegmentRow = memo(function SegmentRow({
           )}
         </div>
 
-        {/* Action Column — Progressive Disclosure */}
-        <div className="flex flex-row items-center justify-end gap-1 pt-0.5 md:flex-col md:items-stretch md:justify-start">
-          {/* Minimal Status Toggle (always visible) */}
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggleConfirmSegment(segment.id);
-            }}
-            aria-pressed={isConfirmed}
-            title={
-              isConfirmed
-                ? 'Onaylandı — Taslak durumuna almak için tıklayın'
-                : `Taslak — Onaylamak için tıklayın${
-                    shortcutBindings.confirm_next_unconfirmed
-                      ? ` (veya ${shortcutBindings.confirm_next_unconfirmed})`
+      </div>
+
+      {/* Floating Compact Row Action Strip (zero impact on row height) */}
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className={`absolute right-3 top-1 z-10 inline-flex items-center gap-0.5 rounded-control border border-line bg-elevated/95 px-0.5 py-0.5 shadow-xs transition-opacity duration-150 ${
+          showRowActions
+            ? 'opacity-100'
+            : 'pointer-events-none opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 group-focus-within/row:pointer-events-auto group-focus-within/row:opacity-100'
+        }`}
+      >
+        <button
+          type="button"
+          disabled={
+            isLocked ||
+            isTranslatingThis ||
+            isBatchRunning ||
+            !segment.source.trim()
+          }
+          onClick={(e) => {
+            e.stopPropagation();
+            onPreTranslateSegment(segment.id);
+          }}
+          aria-label={`Segment ${segment.index} için AI Çevir`}
+          title={
+            isLocked
+              ? 'Kilitli segment — AI Çevir devre dışı'
+              : `AI Çevir — Bağlamlı ön çeviri${
+                  shortcutBindings.ai_translate
+                    ? ` (${shortcutBindings.ai_translate})`
+                    : ''
+                }`
+          }
+          className="inline-flex h-[22px] w-[22px] items-center justify-center rounded-xs text-ai-btn-fg transition hover:bg-ai-btn-bg-hover disabled:cursor-not-allowed disabled:opacity-35"
+        >
+          {isTranslatingThis ? (
+            <Loader2
+              className="h-3.5 w-3.5 animate-spin text-ai-btn-icon"
+              aria-hidden="true"
+            />
+          ) : (
+            <Sparkles className="h-3.5 w-3.5 text-ai-btn-icon" aria-hidden="true" />
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleLockSegment(segment.id);
+          }}
+          aria-pressed={isLocked}
+          aria-label={
+            isLocked
+              ? `Segment ${segment.index} kilidini aç`
+              : `Segment ${segment.index} kilitle`
+          }
+          title={
+            isLocked
+              ? `Kilitli — Kilidi açmak için tıklayın${
+                  shortcutBindings.toggle_lock
+                    ? ` (${shortcutBindings.toggle_lock})`
+                    : ''
+                }`
+              : `Segmenti kilitle${
+                  shortcutBindings.toggle_lock
+                    ? ` (${shortcutBindings.toggle_lock})`
+                    : ''
+                }`
+          }
+          className={`inline-flex h-[22px] w-[22px] items-center justify-center rounded-xs transition ${
+            isLocked
+              ? 'bg-warning-soft text-warning-fg hover:bg-warning-soft-hover'
+              : 'text-fg-muted hover:bg-subtle-hover hover:text-fg'
+          }`}
+        >
+          {isLocked ? (
+            <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+          ) : (
+            <Unlock className="h-3.5 w-3.5" aria-hidden="true" />
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            if (commentOpen) {
+              setCommentOpen(false);
+            } else {
+              openCommentEditor();
+            }
+          }}
+          aria-expanded={commentOpen}
+          aria-label={`Segment ${segment.index} notu`}
+          title={hasComment ? `Not: ${comment}` : 'Not / yorum ekle'}
+          className={`relative inline-flex h-[22px] w-[22px] items-center justify-center rounded-xs transition ${
+            commentOpen || hasComment
+              ? 'bg-ai-soft text-ai-fg hover:bg-ai-soft-hover'
+              : 'text-fg-muted hover:bg-subtle-hover hover:text-fg'
+          }`}
+        >
+          <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+          {hasComment && (
+            <span className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-xs bg-ai-icon" />
+          )}
+        </button>
+
+        <span
+          title={
+            isBatchRunning
+              ? 'Toplu ön çeviri çalışırken bölme yapılamaz'
+              : canSplit
+                ? `Segmenti böl${
+                    shortcutBindings.split_segment
+                      ? ` (${shortcutBindings.split_segment})`
                       : ''
                   }`
-            }
-            className={`inline-flex items-center justify-center gap-1 rounded-badge px-2 py-1 text-xs font-medium transition ${
-              isConfirmed
-                ? 'text-success-fg hover:bg-success-soft'
-                : isMachineDraft
-                  ? 'border border-dashed border-ai-border bg-ai-soft/70 text-ai-fg hover:bg-ai-soft'
-                  : 'text-fg-muted hover:bg-subtle-hover hover:text-fg'
-            }`}
+                : (splitDisabledReason ?? 'Bu segment bölünemez')
+          }
+        >
+          <button
+            type="button"
+            disabled={!canSplit || isBatchRunning}
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenSplitModal(segment.id);
+            }}
+            aria-label={`Segment ${segment.index} böl`}
+            className="inline-flex h-[22px] w-[22px] items-center justify-center rounded-xs text-fg-muted transition hover:bg-accent-soft hover:text-accent-fg disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-fg-muted"
           >
-            {isConfirmed ? (
-              <>
-                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-success-icon" />
-                <span>Onaylandı</span>
-              </>
-            ) : isMachineDraft ? (
-              <>
-                <Bot className="h-3.5 w-3.5 shrink-0 text-ai-icon" />
-                <span>MT Taslak</span>
-              </>
-            ) : isEmptyTarget ? (
-              <>
-                <CircleDashed className="h-3.5 w-3.5 shrink-0 text-fg-subtle/80" />
-                <span>Boş</span>
-              </>
-            ) : (
-              <>
-                <Circle className="h-3.5 w-3.5 shrink-0 text-fg-subtle/65" />
-                <span>Taslak</span>
-              </>
-            )}
+            <Scissors className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
+        </span>
 
-          {/* Progressive Disclosure Stack */}
-          <div className="relative">
-            {!showRowActions && (isLocked || hasComment) && (
-              <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-center gap-1.5 transition-opacity duration-150 group-hover/row:opacity-0 group-focus-within/row:opacity-0">
-                {isLocked && (
-                  <span
-                    className="inline-flex h-6 w-6 items-center justify-center rounded-xs text-warning-icon"
-                    title={`Kilitli segment${
-                      shortcutBindings.toggle_lock
-                        ? ` (${shortcutBindings.toggle_lock})`
-                        : ''
-                    }`}
-                  >
-                    <Lock className="h-3.5 w-3.5" />
-                  </span>
-                )}
-                {hasComment && (
-                  <span
-                    className="inline-flex h-6 w-6 items-center justify-center rounded-xs text-accent-icon"
-                    title={`Not: ${comment}`}
-                  >
-                    <MessageSquare className="h-3.5 w-3.5" />
-                  </span>
-                )}
-              </div>
-            )}
-
-            <div
-              className={`flex flex-col gap-1 transition-opacity duration-150 ${
-                showRowActions
-                  ? 'opacity-100'
-                  : 'pointer-events-none opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 group-focus-within/row:pointer-events-auto group-focus-within/row:opacity-100'
-              }`}
-            >
-              <button
-                type="button"
-                disabled={
-                  isLocked ||
-                  isTranslatingThis ||
-                  isBatchRunning ||
-                  !segment.source.trim()
-                }
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onPreTranslateSegment(segment.id);
-                }}
-                aria-label={`Segment ${segment.index} için AI Çevir`}
-                title={
-                  isLocked
-                    ? 'Kilitli segment — AI Çevir devre dışı'
-                    : `Bağlamlı AI Ön Çevir${
-                        shortcutBindings.ai_translate
-                          ? ` (${shortcutBindings.ai_translate})`
-                          : ''
-                      }`
-                }
-                className="inline-flex items-center justify-center gap-1 rounded-badge px-2 py-1 text-xs font-medium text-ai-btn-fg transition hover:bg-ai-btn-bg-hover disabled:cursor-not-allowed disabled:opacity-35"
-              >
-                {isTranslatingThis ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-ai-btn-icon" />
-                    <span>Çevir...</span>
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="h-3.5 w-3.5 text-ai-btn-icon" />
-                    <span>AI Çevir</span>
-                  </>
-                )}
-              </button>
-
-              {/* Single Clean Row of 4 Borderless Ghost Icons */}
-              <div className="flex items-center justify-center gap-0.5">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onToggleLockSegment(segment.id);
-                  }}
-                  aria-pressed={isLocked}
-                  aria-label={
-                    isLocked
-                      ? `Segment ${segment.index} kilidini aç`
-                      : `Segment ${segment.index} kilitle`
-                  }
-                  title={
-                    isLocked
-                      ? `Kilitli — Kilidi açmak için tıklayın${
-                          shortcutBindings.toggle_lock
-                            ? ` (${shortcutBindings.toggle_lock})`
-                            : ''
-                        }`
-                      : `Segmenti kilitle${
-                          shortcutBindings.toggle_lock
-                            ? ` (${shortcutBindings.toggle_lock})`
-                            : ''
-                        }`
-                  }
-                  className={`inline-flex h-6 w-6 items-center justify-center rounded-xs transition ${
-                    isLocked
-                      ? 'bg-warning-soft text-warning-fg hover:bg-warning-soft-hover'
-                      : 'text-fg-muted hover:bg-subtle-hover hover:text-fg'
-                  }`}
-                >
-                  {isLocked ? (
-                    <Lock className="h-3.5 w-3.5" />
-                  ) : (
-                    <Unlock className="h-3.5 w-3.5" />
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (commentOpen) {
-                      setCommentOpen(false);
-                    } else {
-                      openCommentEditor();
-                    }
-                  }}
-                  aria-expanded={commentOpen}
-                  aria-label={`Segment ${segment.index} notu`}
-                  title={hasComment ? `Not: ${comment}` : 'Not / yorum ekle'}
-                  className={`relative inline-flex h-6 w-6 items-center justify-center rounded-xs transition ${
-                    commentOpen || hasComment
-                      ? 'bg-ai-soft text-ai-fg hover:bg-ai-soft-hover'
-                      : 'text-fg-muted hover:bg-subtle-hover hover:text-fg'
-                  }`}
-                >
-                  <MessageSquare className="h-3.5 w-3.5" />
-                  {hasComment && (
-                    <span className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-ai-icon" />
-                  )}
-                </button>
-
-                <span
-                  title={
-                    isBatchRunning
-                      ? 'Toplu ön çeviri çalışırken bölme yapılamaz'
-                      : canSplit
-                        ? `Segmenti böl${
-                            shortcutBindings.split_segment
-                              ? ` (${shortcutBindings.split_segment})`
-                              : ''
-                          }`
-                        : (splitDisabledReason ?? 'Bu segment bölünemez')
-                  }
-                >
-                  <button
-                    type="button"
-                    disabled={!canSplit || isBatchRunning}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onOpenSplitModal(segment.id);
-                    }}
-                    aria-label={`Segment ${segment.index} böl`}
-                    className="inline-flex h-6 w-6 items-center justify-center rounded-xs text-fg-muted transition hover:bg-accent-soft hover:text-accent-fg disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-fg-muted"
-                  >
-                    <Scissors className="h-3.5 w-3.5" />
-                  </button>
-                </span>
-
-                <span
-                  title={
-                    isBatchRunning
-                      ? 'Toplu ön çeviri çalışırken birleştirme yapılamaz'
-                      : canMergeNext
-                        ? `Sonraki segment ile birleştir${
-                            shortcutBindings.merge_segment
-                              ? ` (${shortcutBindings.merge_segment})`
-                              : ''
-                          }`
-                        : (mergeDisabledReason ??
-                          'Sonraki segment ile birleştirilemez')
-                  }
-                >
-                  <button
-                    type="button"
-                    disabled={!canMergeNext || isBatchRunning}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onMergeWithNext(segment.id);
-                    }}
-                    aria-label={`Segment ${segment.index} sonrakiyle birleştir`}
-                    className="inline-flex h-6 w-6 items-center justify-center rounded-xs text-fg-muted transition hover:bg-cyan-soft hover:text-cyan-fg disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-fg-muted"
-                  >
-                    <Merge className="h-3.5 w-3.5" />
-                  </button>
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
+        <span
+          title={
+            isBatchRunning
+              ? 'Toplu ön çeviri çalışırken birleştirme yapılamaz'
+              : canMergeNext
+                ? `Sonraki segment ile birleştir${
+                    shortcutBindings.merge_segment
+                      ? ` (${shortcutBindings.merge_segment})`
+                      : ''
+                  }`
+                : (mergeDisabledReason ?? 'Sonraki segment ile birleştirilemez')
+          }
+        >
+          <button
+            type="button"
+            disabled={!canMergeNext || isBatchRunning}
+            onClick={(e) => {
+              e.stopPropagation();
+              onMergeWithNext(segment.id);
+            }}
+            aria-label={`Segment ${segment.index} sonrakiyle birleştir`}
+            className="inline-flex h-[22px] w-[22px] items-center justify-center rounded-xs text-fg-muted transition hover:bg-cyan-soft hover:text-cyan-fg disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-fg-muted"
+          >
+            <Merge className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </span>
       </div>
 
       {/* Inline Comment / Note Editor */}

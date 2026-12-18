@@ -26,7 +26,7 @@ export type SegmentFilter =
 
 export type ClearAction = 'targets' | 'reset';
 
-export type RightPanelTab = 'qa' | 'tm';
+export type RightPanelTab = 'context' | 'qa';
 
 export interface BatchProgress {
   current: number;
