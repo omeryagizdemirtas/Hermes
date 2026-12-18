@@ -238,7 +238,7 @@ describe('10,000-segment virtualization, filtering, and index resolution', () =>
       const h = estimateSegmentRowHeight(segments[i]);
       if (h < minHeight) minHeight = h;
     }
-    expect(minHeight).toBeGreaterThanOrEqual(88);
+    expect(minHeight).toBeGreaterThanOrEqual(56);
 
     const elapsedMs = performance.now() - startMs;
     expect(elapsedMs).toBeLessThan(250);

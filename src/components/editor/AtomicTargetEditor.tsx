@@ -652,7 +652,7 @@ export function AtomicTargetEditor({
     <div
       ref={hostRef}
       data-segment-target-id={segmentId}
-      className={`hermes-cm-root w-full rounded-control border px-3 py-1.5 transition focus-within:outline-none focus-within:ring-2 ${surfaceClassName}`}
+      className={`hermes-cm-root w-full rounded-control border px-2.5 py-1 transition focus-within:outline-none focus-within:ring-2 ${surfaceClassName}`}
     />
   );
 }

@@ -298,12 +298,72 @@ export function SideBySideEditor({
     overscan: 8,
   });
 
-  // Re-measure cached row heights cleanly when container width or surface mode changes
+  // Re-measure cached row heights AND immediately measure all mounted DOM nodes so
+  // `rowVirtualizer.measure()` never leaves visible rows stuck at `estimateSize`.
+  const remeasureAllRows = useCallback(
+    (resetCache: boolean) => {
+      if (resetCache) {
+        rowVirtualizer.measure();
+      }
+      const scroller = scrollContainerRef.current;
+      if (!scroller) return;
+      const nodes = scroller.querySelectorAll<HTMLElement>('[data-index]');
+      nodes.forEach((node) => {
+        rowVirtualizer.measureElement(node);
+      });
+    },
+    [rowVirtualizer]
+  );
+
+  // Re-measure reliably whenever layout mode, tags, invisibles, or LQA surface changes
   useEffect(() => {
-    if (effectiveLayoutEpoch > 0 || annotationMode) {
-      rowVirtualizer.measure();
-    }
-  }, [effectiveLayoutEpoch, showInvisibles, compactTags, annotationMode, rowVirtualizer]);
+    const rafId = requestAnimationFrame(() => {
+      remeasureAllRows(true);
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [
+    effectiveLayoutEpoch,
+    showInvisibles,
+    compactTags,
+    annotationMode,
+    remeasureAllRows,
+  ]);
+
+  // Re-measure mounted rows when entering/exiting CodeMirror 6 editing on a segment
+  useEffect(() => {
+    const rafId = requestAnimationFrame(() => {
+      remeasureAllRows(false);
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [activeEdit?.segmentId, remeasureAllRows]);
+
+  // Observe scroll container width directly (covers window resize, right panel toggle,
+  // and sidebar CSS width transitions so line-wrap height changes never overlap)
+  useEffect(() => {
+    const scroller = scrollContainerRef.current;
+    if (!scroller || typeof ResizeObserver === 'undefined') return;
+
+    let lastWidth = Math.round(scroller.getBoundingClientRect().width);
+    let rafId = 0;
+
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      const nextWidth = Math.round(entry.contentRect.width);
+      if (nextWidth === 0 || nextWidth === lastWidth) return;
+      lastWidth = nextWidth;
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        remeasureAllRows(true);
+      });
+    });
+
+    observer.observe(scroller);
+    return () => {
+      cancelAnimationFrame(rafId);
+      observer.disconnect();
+    };
+  }, [remeasureAllRows, visibleSegments.length]);
 
   const handleActivateEdit = useCallback(
     (segmentId: string, clickCoords?: { x: number; y: number }) => {
@@ -755,7 +815,7 @@ export function SideBySideEditor({
       ) : (
         <div className="flex min-h-0 flex-1 flex-col">
           {/* Pinned Column Header */}
-          <div className="hidden shrink-0 grid-cols-[44px_minmax(0,1fr)_minmax(0,1fr)_112px] gap-4 border-b border-line-subtle bg-subtle/70 px-4 py-2 text-[13px] font-medium text-fg-muted md:grid">
+          <div className="hidden shrink-0 grid-cols-[44px_minmax(0,1fr)_minmax(0,1fr)_122px] gap-4 border-b border-line-subtle bg-subtle/70 px-4 py-2 text-[13px] font-medium text-fg-muted md:grid">
             <div className="text-center">#</div>
             <div className="px-1">Kaynak segment</div>
             <div className="px-3">Hedef segment</div>
@@ -789,7 +849,7 @@ export function SideBySideEditor({
 
                 return (
                   <div
-                    key={segment.id}
+                    key={virtualRow.key}
                     data-index={virtualRow.index}
                     ref={rowVirtualizer.measureElement}
                     style={{

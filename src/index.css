@@ -145,7 +145,7 @@
 }
 
 .hermes-cm-root .cm-content {
-  min-height: 44px;
+  min-height: 24px;
   padding: 0;
   caret-color: var(--lg-accent);
   white-space: pre-wrap;

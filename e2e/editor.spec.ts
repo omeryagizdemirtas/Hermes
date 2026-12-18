@@ -348,4 +348,140 @@ test.describe('Hermes CAT — Core UI E2E Flows', () => {
     await expect(cmB).toContainText('Beta başlangıç.');
     await expect(cmB).not.toContainText('Alfa gizli çeviri.');
   });
+
+  test('measures mixed 1-line and multi-line virtualized rows without overlap across panel toggle, viewport resize, and multiline editing', async ({
+    page,
+  }) => {
+    const longParagraph =
+      'This is an intentionally long multi-line localization segment that wraps across four to five lines inside the side-by-side CAT editor viewport so we can verify that TanStack Virtual measures its exact rendered border-box height and never allows the bottom lines of this segment to overlap the immediately following segment row.';
+    const longTurkish =
+      'Bu, yan yana CAT editör görünümünde dört ila beş satıra sarılacak şekilde bilinçli olarak uzun hazırlanmış çok satırlı bir yerelleştirme segmentidir; böylece TanStack Virtual ölçüm mekanizmasının gerçek yüksekliği hesaplayıp alt satırların sonraki segmentin üstüne taşmamasını sağladığını doğrulayabiliriz.';
+
+    const units = [
+      { id: 1, src: 'Short heading.', tgt: 'Kısa başlık.' },
+      { id: 2, src: longParagraph, tgt: longTurkish },
+      { id: 3, src: 'Save changes.', tgt: 'Değişiklikleri kaydet.' },
+      { id: 4, src: 'Cancel action.', tgt: 'İşlemi iptal et.' },
+      { id: 5, src: 'Delete item.', tgt: 'Öğeyi sil.' },
+      { id: 6, src: 'Open settings.', tgt: 'Ayarları aç.' },
+      { id: 7, src: 'Export report.', tgt: 'Raporu dışa aktar.' },
+      { id: 8, src: 'Confirm translation.', tgt: 'Çeviriyi onayla.' },
+      { id: 9, src: 'Check glossary.', tgt: 'Terimceyi kontrol et.' },
+      { id: 10, src: longParagraph + ' ' + longParagraph.slice(0, 110), tgt: longTurkish + ' ' + longTurkish.slice(0, 110) },
+      { id: 11, src: 'Next segment right after long row.', tgt: 'Uzun satırdan hemen sonraki segment.' },
+      { id: 12, src: 'Short row 12.', tgt: 'Kısa satır 12.' },
+      { id: 13, src: 'Short row 13.', tgt: 'Kısa satır 13.' },
+      { id: 14, src: 'Short row 14.', tgt: 'Kısa satır 14.' },
+      { id: 15, src: 'Short row 15.', tgt: 'Kısa satır 15.' },
+    ];
+
+    const mixedXliff = `<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file original="mixed-heights.html" source-language="en-US" target-language="tr-TR" datatype="plaintext">
+    <body>
+      ${units
+        .map(
+          (u) => `<trans-unit id="${u.id}">
+        <source>${u.src}</source>
+        <target>${u.tgt}</target>
+      </trans-unit>`
+        )
+        .join('\n      ')}
+    </body>
+  </file>
+</xliff>`;
+
+    await importInMemoryFile(page, 'mixed-heights.xliff', mixedXliff);
+    await expect(page.locator('[data-segment-source-id="seg-1"]')).toBeVisible();
+    await expect(page.locator('[data-segment-source-id="seg-2"]')).toBeVisible();
+
+    const assertNoRowOverlaps = async (contextLabel: string) => {
+      await expect
+        .poll(
+          async () => {
+            return page.evaluate(() => {
+              const rows = Array.from(
+                document.querySelectorAll<HTMLElement>('[data-index]')
+              )
+                .map((el) => {
+                  const rect = el.getBoundingClientRect();
+                  return {
+                    index: Number(el.getAttribute('data-index')),
+                    top: rect.top,
+                    bottom: rect.bottom,
+                    height: rect.height,
+                  };
+                })
+                .sort((a, b) => a.index - b.index);
+
+              const overlaps: string[] = [];
+              for (let i = 0; i < rows.length - 1; i++) {
+                const prev = rows[i];
+                const next = rows[i + 1];
+                if (next.index === prev.index + 1 && prev.bottom > next.top + 1) {
+                  overlaps.push(
+                    `#${prev.index + 1}(bottom=${prev.bottom.toFixed(1)}) > #${next.index + 1}(top=${next.top.toFixed(1)})`
+                  );
+                }
+              }
+              return { count: rows.length, overlaps };
+            });
+          },
+          { message: `Row overlaps detected during: ${contextLabel}` }
+        )
+        .toMatchObject({ overlaps: [] });
+    };
+
+    // 1. Initial render: zero overlap & compact 1-line row height (<= 96px)
+    await assertNoRowOverlaps('initial-render');
+    const initialHeights = await page.evaluate(() => {
+      const r1 = document.querySelector<HTMLElement>('[data-index="0"]')?.getBoundingClientRect().height ?? 0;
+      const r2 = document.querySelector<HTMLElement>('[data-index="1"]')?.getBoundingClientRect().height ?? 0;
+      const r3 = document.querySelector<HTMLElement>('[data-index="2"]')?.getBoundingClientRect().height ?? 0;
+      return { r1, r2, r3 };
+    });
+    expect(initialHeights.r1).toBeGreaterThan(36);
+    expect(initialHeights.r1).toBeLessThanOrEqual(96);
+    expect(initialHeights.r3).toBeLessThanOrEqual(96);
+    expect(initialHeights.r2).toBeGreaterThan(initialHeights.r1 + 40);
+
+    // 2. Collapse & re-open the right QA/TM panel (triggers layout width change + remeasure)
+    await page.getByRole('button', { name: 'Hata Raporu / TM panelini daralt' }).click();
+    await assertNoRowOverlaps('right-panel-collapsed');
+
+    await page.getByRole('button', { name: 'Sağ paneli aç' }).click();
+    await assertNoRowOverlaps('right-panel-reopened');
+
+    // 3. Narrow viewport width so text wraps onto more lines (ResizeObserver remeasure)
+    await page.setViewportSize({ width: 960, height: 800 });
+    await assertNoRowOverlaps('narrowed-viewport-960');
+
+    // 4. Jump to long segment #10 and verify #10 -> #11 -> #12 -> #13 -> #15 have zero overlap
+    await page.keyboard.press('Control+g');
+    const goToDialog = page.getByRole('dialog');
+    await expect(goToDialog).toBeVisible();
+    await goToDialog.locator('#goto-segment-input').fill('10');
+    await goToDialog.getByRole('button', { name: /^Git$/i }).click();
+    await expect(goToDialog).toBeHidden();
+    await expect(page.locator('[data-segment-source-id="seg-10"]')).toBeVisible();
+    await assertNoRowOverlaps('jumped-to-long-seg-10');
+
+    // 5. Type extra newlines inside active CodeMirror 6 segment #10 and verify #11 shifts down cleanly
+    const cm10 = page.locator('.cm-content[data-segment-target-id="seg-10"]');
+    await expect(cm10).toBeFocused();
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Ek satır 1');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Ek satır 2');
+    await assertNoRowOverlaps('multiline-edit-in-seg-10');
+
+    // Restore default viewport and verify short rows (#12, #13) remain compact
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await assertNoRowOverlaps('restored-viewport-1440');
+    const seg12Height = await page.evaluate(
+      () => document.querySelector<HTMLElement>('[data-index="11"]')?.getBoundingClientRect().height ?? 0
+    );
+    expect(seg12Height).toBeGreaterThan(36);
+    expect(seg12Height).toBeLessThanOrEqual(96);
+  });
 });
