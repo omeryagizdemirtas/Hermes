@@ -1,12 +1,13 @@
 import { useCallback, useMemo, useState } from 'react';
 import { AnalysisView } from './components/AnalysisView';
 import { AppOverlays } from './components/AppOverlays';
+import { ConfirmDialog } from './components/ConfirmDialog';
 import { EmptySegmentsExportModal } from './components/EmptySegmentsExportModal';
 import { GlossaryPanel } from './components/GlossaryPanel';
 import { GuideView } from './components/GuideView';
 import { Header } from './components/Header';
 import { ImportExportView } from './components/ImportExportView';
-import { ProjectTabs } from './components/ProjectTabs';
+import { StatusBar } from './components/layout/StatusBar';
 import { SettingsView } from './components/SettingsView';
 import { Sidebar, type NavSection } from './components/Sidebar';
 import { SideBySideEditor } from './components/SideBySideEditor';
@@ -20,7 +21,8 @@ import { useGlobalEditorShortcuts } from './hooks/useEditorShortcuts';
 import { useEventCallback } from './hooks/useEventCallback';
 import { useExportWorkflow } from './hooks/useExportWorkflow';
 import { useFileImport } from './hooks/useFileImport';
-import { getLangIso, useProjects } from './hooks/useProjects';
+import { useProjects } from './hooks/useProjects';
+import { getLangIso } from './utils/projectModel';
 import { useQaAndAi, useToast } from './hooks/useQaAndAi';
 import { useTmAndGlossary } from './hooks/useTmAndGlossary';
 import type { SegmentationMode, SettingsTab } from './types/qa';
@@ -28,6 +30,7 @@ import {
   buildContextRecordsFromSegments,
   type TmContextRecord,
 } from './utils/analysisUtils';
+import { applyRawTextEdit } from './utils/rawTextEdit';
 import { buildSegments } from './utils/segmenter';
 
 export default function App() {
@@ -35,8 +38,11 @@ export default function App() {
   const [activeSection, setActiveSection] = useState<NavSection>('editor');
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(false);
   const [isRightPanelCollapsed, setIsRightPanelCollapsed] = useState(false);
-  const [rightTab, setRightTab] = useState<RightPanelTab>('qa');
+  const [rightTab, setRightTab] = useState<RightPanelTab>('context');
   const [annotationMode, setAnnotationMode] = useState(false);
+  const [pendingReset, setPendingReset] = useState<'sample' | 'clear' | null>(
+    null
+  );
 
   const { toastState, showToast, dismissToast } = useToast();
   const settings = useAppSettings({ showToast });
@@ -97,6 +103,7 @@ export default function App() {
     targetLang: proj.targetLang,
     qaEditorSettings: settings.qaEditorSettings,
     onSegmentTargetChange: proj.handleSegmentTargetChange,
+    onFocusSegment: proj.handleFocusSegment,
     showToast,
   });
 
@@ -166,9 +173,27 @@ export default function App() {
     proj.clearUnlockedTargets(qa.resetActiveQa);
   });
 
-  const handleLoadSample = useCallback(() => {
+  const hasContent =
+    proj.segments.length > 0 ||
+    proj.activeProject.sourceText.trim().length > 0 ||
+    proj.activeProject.targetText.trim().length > 0;
+
+  const loadSampleNow = () =>
     proj.loadSampleProject(qa.resetActiveQa, () => setActiveSection('editor'));
-  }, [proj.loadSampleProject, qa.resetActiveQa]);
+
+  // Overwrites the active project's texts and termbase, so ask first
+  const handleLoadSample = useEventCallback(() => {
+    if (hasContent || proj.glossaryTerms.length > 0) setPendingReset('sample');
+    else loadSampleNow();
+  });
+
+  // The editor toolbar has its own confirmation; the import / export page does not
+  const handleRequestClearAll = useEventCallback(() => {
+    if (hasContent) setPendingReset('clear');
+    else handleClearAll();
+  });
+
+  const closePendingReset = useCallback(() => setPendingReset(null), []);
 
   const handleClearAll = useCallback(() => {
     proj.resetActiveProject(qa.resetActiveQa);
@@ -177,7 +202,7 @@ export default function App() {
   const handleOpenConcordance = useCallback(
     (selectedText: string) => {
       setActiveSection('editor');
-      setRightTab('tm');
+      setRightTab('context');
       setIsRightPanelCollapsed(false);
       if (selectedText) tm.setConcordanceQuery(selectedText);
       requestAnimationFrame(() => {
@@ -192,6 +217,7 @@ export default function App() {
     bindings: settings.shortcutBindings,
     isEditorActive: activeSection === 'editor',
     isModalBlocking:
+      pendingReset !== null ||
       Boolean(fileImport.pendingTxtImport) ||
       Boolean(fileImport.pendingXlsxImport) ||
       Boolean(exportFlow.pendingEmptyExport),
@@ -214,10 +240,6 @@ export default function App() {
     onNotify: showToast,
   });
 
-  const hasContent =
-    proj.segments.length > 0 ||
-    proj.activeProject.sourceText.trim().length > 0 ||
-    proj.activeProject.targetText.trim().length > 0;
   const hasTargetText =
     proj.activeProject.targetText.trim().length > 0 ||
     proj.segments.some((s) => s.target.trim().length > 0);
@@ -228,13 +250,23 @@ export default function App() {
     const records: TmContextRecord[] = [];
     for (const p of proj.projects) {
       if (p.id === proj.activeProject.id) continue;
+      const samePair =
+        (p.sourceLang ?? 'EN') === proj.sourceLang &&
+        (p.targetLang ?? 'TR') === proj.targetLang;
+      if (!samePair) continue;
       const segs = Array.isArray(p.structuredSegments)
         ? p.structuredSegments
         : buildSegments(p.sourceText, p.targetText, p.segmentationMode);
       records.push(...buildContextRecordsFromSegments(segs));
     }
     return records;
-  }, [activeSection, proj.projects, proj.activeProject.id]);
+  }, [
+    activeSection,
+    proj.projects,
+    proj.activeProject.id,
+    proj.sourceLang,
+    proj.targetLang,
+  ]);
 
   return (
     <div
@@ -247,13 +279,19 @@ export default function App() {
       <input
         ref={fileImport.fileImportInputRef}
         type="file"
-        accept=".docx,.xlsx,.txt,.md,.markdown,.srt,.json,.yaml,.yml,.po,.pot,.xliff,.xlf,.sdlxliff,.mqxliff"
+        accept=".docx,.xlsx,.pptx,.resx,.txt,.md,.markdown,.srt,.json,.yaml,.yml,.po,.pot,.xliff,.xlf,.sdlxliff,.mqxliff"
         onChange={fileImport.handleFileInputChange}
         className="hidden"
         aria-label="Çeviri dosyası içe aktar"
       />
 
       <Header
+        projects={proj.projects}
+        activeProjectId={proj.activeProject.id}
+        onSelectProject={proj.handleSelectProject}
+        onCreateProject={proj.handleCreateProject}
+        onRenameProject={proj.handleRenameProject}
+        onDeleteProject={handleDeleteProject}
         sourceLang={proj.sourceLang}
         targetLang={proj.targetLang}
         onSourceLangChange={proj.handleSourceLangChange}
@@ -283,7 +321,7 @@ export default function App() {
         onDownloadMqmHtml={() => void exportFlow.handleExportMqmHtml()}
       />
 
-      <div className="flex min-h-[calc(100vh-var(--lg-header-height))]">
+      <div className="flex min-h-[calc(100vh-var(--lg-shell-offset))]">
         <Sidebar
           activeSection={activeSection}
           onSelectSection={handleSelectNavSection}
@@ -295,23 +333,6 @@ export default function App() {
         />
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <ProjectTabs
-            projects={proj.projects}
-            activeProjectId={proj.activeProject.id}
-            segments={proj.segments}
-            confirmedSegmentIds={proj.activeProject.confirmedSegmentIds}
-            localOnlyPolicy={proj.activeLocalOnly}
-            onToggleLocalOnlyPolicy={proj.handleToggleLocalOnlyPolicy}
-            shortcutProfileId={settings.shortcutConfig.profileId}
-            hasCustomShortcuts={settings.hasCustomShortcuts}
-            hasShortcutConflicts={settings.shortcutConflicts.length > 0}
-            onOpenShortcutSettings={() => openSettingsAtTab('shortcuts')}
-            onSelectProject={proj.handleSelectProject}
-            onCreateProject={proj.handleCreateProject}
-            onRenameProject={proj.handleRenameProject}
-            onDeleteProject={handleDeleteProject}
-          />
-
           <main
             className={
               activeSection === 'editor'
@@ -443,6 +464,9 @@ export default function App() {
                     onExportXml={(list) =>
                       void exportFlow.handleDownloadXml(list)
                     }
+                    glossaryTerms={proj.glossaryTerms}
+                    translatingSegmentId={qa.translatingSegmentId}
+                    onPreTranslateSegment={qa.handlePreTranslateSegmentStable}
                     activePendingSuggestion={
                       proj.activeSegment
                         ? (qa.pendingSuggestions[proj.activeSegment.id] ?? null)
@@ -488,32 +512,14 @@ export default function App() {
                 sourceText={proj.activeProject.sourceText}
                 targetText={proj.activeProject.targetText}
                 onSourceChange={(val) =>
-                  proj.updateActiveProject((p) => ({
-                    ...p,
-                    sourceText: val,
-                    ...(!p.importedFile
-                      ? { structuredSegments: undefined }
-                      : {}),
-                  }))
+                  proj.updateActiveProject((p) => applyRawTextEdit(p, { sourceText: val }))
                 }
                 onTargetChange={(val) =>
-                  proj.updateActiveProject((p) => ({
-                    ...p,
-                    targetText: val,
-                    ...(!p.importedFile
-                      ? { structuredSegments: undefined }
-                      : {}),
-                  }))
+                  proj.updateActiveProject((p) => applyRawTextEdit(p, { targetText: val }))
                 }
                 segmentationMode={proj.activeProject.segmentationMode}
                 onSegmentationModeChange={(mode: SegmentationMode) =>
-                  proj.updateActiveProject((p) => ({
-                    ...p,
-                    segmentationMode: mode,
-                    ...(!p.importedFile
-                      ? { structuredSegments: undefined }
-                      : {}),
-                  }))
+                  proj.updateActiveProject((p) => applyRawTextEdit(p, { segmentationMode: mode }))
                 }
                 txtImportMode={fileImport.txtImportMode}
                 onTxtImportModeChange={fileImport.setTxtImportMode}
@@ -523,7 +529,7 @@ export default function App() {
                 hasQaReport={qa.activeQa.hasRunQa}
                 onTriggerFileImport={fileImport.triggerFileImport}
                 onLoadSample={handleLoadSample}
-                onClearAll={handleClearAll}
+                onClearAll={handleRequestClearAll}
                 onGoToEditor={() => setActiveSection('editor')}
                 onCopyTarget={exportFlow.handleCopyTarget}
                 onDownloadOriginalFormat={() =>
@@ -619,6 +625,19 @@ export default function App() {
         </div>
       </div>
 
+      <StatusBar
+        segments={proj.segments}
+        confirmedSegmentIds={proj.activeProject.confirmedSegmentIds}
+        activeSegment={proj.activeSegment}
+        defaultMaxChars={proj.activeProject.defaultMaxChars}
+        localOnlyPolicy={proj.activeLocalOnly}
+        onToggleLocalOnlyPolicy={proj.handleToggleLocalOnlyPolicy}
+        shortcutProfileId={settings.shortcutConfig.profileId}
+        hasCustomShortcuts={settings.hasCustomShortcuts}
+        hasShortcutConflicts={settings.shortcutConflicts.length > 0}
+        onOpenShortcutSettings={() => openSettingsAtTab('shortcuts')}
+      />
+
       {fileImport.pendingTxtImport && (
         <TxtImportModal
           fileName={fileImport.pendingTxtImport.file.name}
@@ -646,6 +665,32 @@ export default function App() {
         isXliff={exportFlow.pendingEmptyExport?.isXliff ?? false}
         onChoose={exportFlow.handleConfirmEmptyExport}
         onCancel={exportFlow.cancelEmptyExport}
+      />
+
+      <ConfirmDialog
+        isOpen={pendingReset !== null}
+        title={
+          pendingReset === 'sample'
+            ? 'Örnek proje yüklensin mi?'
+            : 'Aktif proje temizlensin mi?'
+        }
+        description={
+          <>
+            <strong className="text-fg">{proj.activeProject.name}</strong>{' '}
+            {pendingReset === 'sample'
+              ? 'projesindeki metinler, çeviriler ve terimce örnek verilerle değiştirilecek.'
+              : 'projesindeki tüm kaynak metinler, çeviriler, onaylar ve notlar silinecek.'}{' '}
+            Bu işlem geri alınamaz.
+          </>
+        }
+        confirmLabel={pendingReset === 'sample' ? 'Örneği Yükle' : 'Temizle'}
+        onCancel={closePendingReset}
+        onConfirm={() => {
+          const action = pendingReset;
+          setPendingReset(null);
+          if (action === 'sample') loadSampleNow();
+          else if (action === 'clear') handleClearAll();
+        }}
       />
 
       <AppOverlays

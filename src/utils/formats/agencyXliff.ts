@@ -3,7 +3,7 @@ import type {
   EmptySegmentPolicy,
   ExportFormatOptions,
   ImportedProjectPayload,
-} from '../fileFormats';
+} from './shared';
 import { saveExportedFile, type SaveFileResult } from '../downloadUtils';
 
 const XML_LIKE_TAG_RE = /<\/?[a-zA-Z_][\w:.-]*(?:\s[^<>]*)?\/?>/;
@@ -22,6 +22,15 @@ const MQ_CONFIRMED_STATES = new Set([
   'reviewer2confirmed',
   'confirmed',
 ]);
+
+/** Honors `translate="no"` on the unit itself or inherited from <group> / <file>. */
+export function isXliffTranslatable(el: Element): boolean {
+  for (let cur: Element | null = el; cur; cur = cur.parentElement) {
+    const flag = cur.getAttribute('translate')?.trim().toLowerCase();
+    if (flag) return flag !== 'no';
+  }
+  return true;
+}
 
 function escapeXmlAttrValue(val: string): string {
   return val
@@ -268,6 +277,7 @@ export async function importSdlXliffFile(
   let segIndex = 1;
 
   transUnits.forEach((tu, tuIdx) => {
+    if (!isXliffTranslatable(tu)) return;
     const tuId = tu.getAttribute('id') ?? String(tuIdx + 1);
 
     // Map <sdl:seg-defs><sdl:seg id="mid" conf="..." locked="..."/>
@@ -568,6 +578,7 @@ export async function importMqXliffFile(
   let segIndex = 1;
 
   transUnits.forEach((tu, idx) => {
+    if (!isXliffTranslatable(tu)) return;
     const srcEl = getDirectChildByLocalName(tu, 'source');
     const tgtEl = getDirectChildByLocalName(tu, 'target');
     const src = extractInnerXml(srcEl, rootNs);

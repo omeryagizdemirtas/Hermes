@@ -18,7 +18,7 @@ import type {
   Segment,
   SettingsTab,
 } from '../types/qa';
-import { applySegmentsToProject } from './useProjects';
+import { applySegmentsToProject } from '../utils/projectModel';
 import { useEventCallback } from './useEventCallback';
 import type { NotifyFn } from './useAppSettings';
 

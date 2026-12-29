@@ -228,7 +228,7 @@ export function QaReportPanel({
       className={
         embedded
           ? 'flex min-h-0 flex-1 flex-col'
-          : 'flex flex-col overflow-hidden border-l border-line-subtle bg-surface lg:sticky lg:top-[var(--lg-shell-offset)] lg:h-[calc(100vh-var(--lg-shell-offset))]'
+          : 'flex flex-col overflow-hidden border-l border-line-subtle bg-surface lg:sticky lg:top-[var(--lg-header-height)] lg:h-[calc(100vh-var(--lg-shell-offset))]'
       }
     >
       {/* Pinned Compact Severity Strip (only ~54px tall — never crowds the issue feed) */}

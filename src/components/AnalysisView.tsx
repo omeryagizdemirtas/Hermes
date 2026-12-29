@@ -89,6 +89,7 @@ export function AnalysisView({
     setIsLoading(true);
     try {
       const summary = await analyzeProjectSegments(segments, sourceLang, {
+        targetLang,
         tmContextRecords: siblingContextRecords,
       });
       setResult(summary);
@@ -100,7 +101,7 @@ export function AnalysisView({
   useEffect(() => {
     void runAnalysis();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [segments, tmVersion, sourceLang, siblingContextRecords]);
+  }, [segments, tmVersion, sourceLang, targetLang, siblingContextRecords]);
 
   const activePreset = useMemo(
     () => presets.find((p) => p.id === activePresetId) ?? BUILT_IN_CAT_PRESET,

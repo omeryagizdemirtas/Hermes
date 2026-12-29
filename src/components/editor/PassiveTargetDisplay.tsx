@@ -89,7 +89,7 @@ export const PassiveTargetDisplay = memo(function PassiveTargetDisplay({
       onFocus={() => {
         onActivate();
       }}
-      className={`min-h-[56px] w-full cursor-text whitespace-pre-wrap break-words rounded-control border px-3 py-1.5 text-[14.5px] font-normal leading-[var(--lg-editor-line-height)] transition focus:outline-none focus:ring-2 ${surfaceClassName}`}
+      className={`min-h-[34px] w-full cursor-text whitespace-pre-wrap break-words rounded-control border px-2.5 py-1 text-[14.5px] font-normal leading-[var(--lg-editor-line-height)] transition focus:outline-none focus:ring-2 ${surfaceClassName}`}
     >
       {targetText.length === 0 ? (
         <span className="select-none text-fg-subtle/75">{placeholder}</span>

@@ -5,7 +5,7 @@ import type {
   Segment,
   SegmentMeta,
 } from '../types/qa';
-import { computeSrtDurationSec } from './fileFormats';
+import { computeSrtDurationSec } from './formats/srtFormat';
 import { reconstructSourceText, reconstructTargetText } from './segmenter';
 
 export type StructuralFormat = ImportedFileFormat | 'po' | 'txt';
@@ -99,7 +99,13 @@ function clampSafeSplitOffset(text: string, rawPos: number): number {
 function deriveExportGroupId(seg: Segment): string {
   const m = seg.meta;
   if (m?.exportGroupId) return m.exportGroupId;
-  if (m?.paragraphIndex !== undefined) return `docx-p-${m.paragraphIndex}`;
+  if (m?.paragraphIndex !== undefined) {
+    return `docx-${m.docxPartPath ?? 'word/document.xml'}-p-${m.paragraphIndex}`;
+  }
+  if (m?.pptxPartPath !== undefined && m?.pptxParagraphIndex !== undefined) {
+    return `pptx-${m.pptxPartPath}-p-${m.pptxParagraphIndex}`;
+  }
+  if (m?.resxName !== undefined) return `resx-${m.resxName}`;
   if (m?.txtParagraphIndex !== undefined) return `txt-p-${m.txtParagraphIndex}`;
   if (m?.startTime !== undefined || m?.srtIndex !== undefined) {
     return `srt-cue-${m.srtIndex ?? seg.id}`;
@@ -154,6 +160,17 @@ function inferFormatFromSegments(
   if (explicitFormat) return explicitFormat;
   const ma = segA.meta;
   const mb = segB.meta;
+  if (
+    ma?.pptxPartPath !== undefined ||
+    mb?.pptxPartPath !== undefined ||
+    ma?.pptxParagraphIndex !== undefined ||
+    mb?.pptxParagraphIndex !== undefined
+  ) {
+    return 'pptx';
+  }
+  if (ma?.resxName !== undefined || mb?.resxName !== undefined) {
+    return 'resx';
+  }
   if (
     ma?.xlsxSheetPath !== undefined ||
     mb?.xlsxSheetPath !== undefined ||
@@ -227,8 +244,21 @@ export function areSameStructuralOrigin(
   }
   if (
     ma.paragraphIndex !== undefined &&
-    ma.paragraphIndex === mb.paragraphIndex
+    ma.paragraphIndex === mb.paragraphIndex &&
+    (ma.docxPartPath ?? 'word/document.xml') ===
+      (mb.docxPartPath ?? 'word/document.xml')
   ) {
+    return true;
+  }
+  if (ma.pptxPartPath || mb.pptxPartPath) {
+    // `keyPath` is only the slide label here: equal labels are NOT the same paragraph
+    return (
+      ma.pptxPartPath === mb.pptxPartPath &&
+      ma.pptxParagraphIndex !== undefined &&
+      ma.pptxParagraphIndex === mb.pptxParagraphIndex
+    );
+  }
+  if (ma.resxName && ma.resxName === mb.resxName) {
     return true;
   }
   if (
@@ -606,6 +636,46 @@ export function canMergeWithNext(
     };
   }
 
+  if (effectiveFormat === 'pptx') {
+    const slideA =
+      segA.meta?.keyPath ??
+      (segA.meta?.pptxSlideNumber
+        ? `Slayt ${segA.meta.pptxSlideNumber}`
+        : '?');
+    const slideB =
+      segB.meta?.keyPath ??
+      (segB.meta?.pptxSlideNumber
+        ? `Slayt ${segB.meta.pptxSlideNumber}`
+        : '?');
+    return {
+      allowed: false,
+      canMerge: false,
+      reason: `Farklı PowerPoint metin bloklarına ("${slideA}" ve "${slideB}") ait segmentler slayt düzenini korumak için birleştirilemez.`,
+    };
+  }
+
+  if (effectiveFormat === 'resx') {
+    const keyA = segA.meta?.resxName ?? segA.meta?.keyPath ?? '?';
+    const keyB = segB.meta?.resxName ?? segB.meta?.keyPath ?? '?';
+    return {
+      allowed: false,
+      canMerge: false,
+      reason: `Farklı RESX kaynak anahtarlarına ("${keyA}" ve "${keyB}") ait segmentler .NET XML yapısını korumak için birleştirilemez.`,
+    };
+  }
+
+  if (effectiveFormat === 'docx') {
+    const partA = segA.meta?.docxPartPath ?? 'word/document.xml';
+    const partB = segB.meta?.docxPartPath ?? 'word/document.xml';
+    if (partA !== partB) {
+      return {
+        allowed: false,
+        canMerge: false,
+        reason: `Farklı Word belge parçalarına ("${partA}" ve "${partB}") ait segmentler belge bütünlüğünü korumak için birleştirilemez.`,
+      };
+    }
+  }
+
   if (effectiveFormat === 'po') {
     return {
       allowed: false,
@@ -634,6 +704,30 @@ function generateUniqueSplitId(segments: Segment[], baseId: string): string {
  * returning a new re-indexed `Segment[]` array while preserving object references
  * for all preceding untouched segments.
  */
+/**
+ * Shares a character limit between two halves by source length. The halves plus
+ * their joining character never exceed the original limit (for limits of 3+).
+ */
+function splitMaxChars(
+  limit: number | undefined,
+  sourceA: string,
+  sourceB: string
+): [number | undefined, number | undefined] {
+  if (!limit) return [undefined, undefined];
+  const total = Math.max(2, limit - 1);
+  const share = sourceA.length / Math.max(1, sourceA.length + sourceB.length);
+  const first = Math.min(total - 1, Math.max(1, Math.round(total * share)));
+  return [first, total - first];
+}
+
+/** Inverse of `splitMaxChars`; a limit set on only one side is kept as is. */
+function mergeMaxChars(
+  a: number | undefined,
+  b: number | undefined
+): number | undefined {
+  return a && b ? a + b + 1 : a || b || undefined;
+}
+
 export function splitSegmentAt(
   segments: Segment[],
   index: number,
@@ -702,6 +796,8 @@ export function splitSegmentAt(
     part2Meta = { joinWithPrev: '\n' };
   }
 
+  const [maxChars1, maxChars2] = splitMaxChars(seg.maxChars, source1, source2);
+
   const part1: Segment = {
     id: seg.id,
     index: index + 1,
@@ -710,6 +806,7 @@ export function splitSegmentAt(
     target: target1,
     ...(part1Meta ? { meta: part1Meta } : {}),
     ...(seg.comment ? { comment: seg.comment } : {}),
+    ...(maxChars1 ? { maxChars: maxChars1 } : {}),
   };
 
   const part2: Segment = {
@@ -719,6 +816,7 @@ export function splitSegmentAt(
     source: source2,
     target: target2,
     ...(part2Meta ? { meta: part2Meta } : {}),
+    ...(maxChars2 ? { maxChars: maxChars2 } : {}),
   };
 
   const next: Segment[] = new Array(segments.length + 1);
@@ -757,61 +855,169 @@ function smartJoinTexts(
   return `${textA.trimEnd()} ${textB.trimStart()}`;
 }
 
+/** Numeric bracket markers (`[12]`) in `source` that are literal text (e.g. citations), not tags. */
+function collectLiteralBracketIds(
+  source: string,
+  tags: Record<string, string>
+): Set<string> {
+  const ids = new Set<string>();
+  for (const m of source.matchAll(/\[\/?(\d+)\]/g)) {
+    if (tags[m[1]] === undefined) ids.add(m[1]);
+  }
+  return ids;
+}
+
+function rewriteDocxTagIds(text: string, remap: Map<string, string>): string {
+  if (remap.size === 0) return text;
+  return text.replace(
+    /\[(\/?)((?:h|fn|en)?\d+)\]/g,
+    (full, slash: string, id: string) => {
+      const mapped = remap.get(id);
+      return mapped ? `[${slash}${mapped}]` : full;
+    }
+  );
+}
+
+function renameDocxIds(seg: Segment, remap: Map<string, string>): Segment {
+  if (remap.size === 0) return seg;
+  const renameKeys = <T,>(rec: Record<string, T> | undefined) =>
+    rec &&
+    Object.fromEntries(
+      Object.entries(rec).map(([id, v]) => [remap.get(id) ?? id, v])
+    );
+  return {
+    ...seg,
+    source: rewriteDocxTagIds(seg.source, remap),
+    target: rewriteDocxTagIds(seg.target, remap),
+    meta: {
+      ...seg.meta,
+      docxTags: renameKeys(seg.meta?.docxTags),
+      docxHyperlinks: renameKeys(seg.meta?.docxHyperlinks),
+      docxNoteRefs: renameKeys(seg.meta?.docxNoteRefs),
+    },
+  };
+}
+
+/** Remembers which paragraph a segment's links live in before it moves into `into`'s paragraph. */
+function pinHyperlinksToParagraph(seg: Segment, into: Segment): Segment {
+  const own = seg.meta?.paragraphIndex;
+  if (
+    !seg.meta?.docxHyperlinks ||
+    own === undefined ||
+    own === into.meta?.paragraphIndex
+  ) {
+    return seg;
+  }
+  return {
+    ...seg,
+    meta: {
+      ...seg.meta,
+      docxHyperlinks: Object.fromEntries(
+        Object.entries(seg.meta.docxHyperlinks).map(([id, link]) => [
+          id,
+          { ...link, paragraphIndex: link.paragraphIndex ?? own },
+        ])
+      ),
+    },
+  };
+}
+
+/**
+ * Hyperlinks and note references are numbered per paragraph (`h1`, `fn1`, ...).
+ * When another paragraph is merged in, its numbers continue after the first one's.
+ */
+function buildStructuralIdRemap(
+  metaA: SegmentMeta | undefined,
+  metaB: SegmentMeta | undefined
+): Map<string, string> {
+  const remap = new Map<string, string>();
+  if (
+    metaA?.paragraphIndex === undefined ||
+    metaA.paragraphIndex === metaB?.paragraphIndex
+  ) {
+    return remap;
+  }
+  const idsOf = (m: SegmentMeta | undefined) => [
+    ...Object.keys(m?.docxHyperlinks ?? {}),
+    ...Object.keys(m?.docxNoteRefs ?? {}),
+  ];
+  const idsA = idsOf(metaA);
+  for (const id of idsOf(metaB)) {
+    const prefix = id.replace(/\d+$/, '');
+    const offset = idsA.filter((a) => a.replace(/\d+$/, '') === prefix).length;
+    if (offset > 0) {
+      remap.set(id, `${prefix}${Number(id.slice(prefix.length)) + offset}`);
+    }
+  }
+  return remap;
+}
+
+/**
+ * Combines both segments' style tags, renumbering any tag that would collide
+ * with a different tag or with literal `[n]` text in the other segment.
+ */
 function renumberCollidingDocxTags(
-  tagsA: Record<string, string> | undefined,
-  tagsB: Record<string, string> | undefined,
-  sourceB: string,
-  targetB: string
+  segA: Segment,
+  segB: Segment
 ): {
   mergedTags: Record<string, string> | undefined;
+  sourceA: string;
+  targetA: string;
   sourceB: string;
   targetB: string;
+  remapB: Map<string, string>;
 } {
-  if (!tagsA && !tagsB) {
-    return { mergedTags: undefined, sourceB, targetB };
-  }
-  if (!tagsB) {
-    return { mergedTags: { ...tagsA }, sourceB, targetB };
-  }
-  if (!tagsA) {
-    return { mergedTags: { ...tagsB }, sourceB, targetB };
-  }
+  const tagsA = segA.meta?.docxTags ?? {};
+  const tagsB = segB.meta?.docxTags ?? {};
+  const literalsA = collectLiteralBracketIds(segA.source, tagsA);
+  const literalsB = collectLiteralBracketIds(segB.source, tagsB);
 
-  const mergedTags: Record<string, string> = { ...tagsA };
-  const remap = new Map<string, string>();
   let nextNumericId =
     Math.max(
       0,
-      ...Object.keys(tagsA)
-        .concat(Object.keys(tagsB))
-        .map((k) => Number(k))
+      ...[
+        ...Object.keys(tagsA),
+        ...Object.keys(tagsB),
+        ...literalsA,
+        ...literalsB,
+      ]
+        .map(Number)
         .filter(Number.isFinite)
     ) + 1;
 
-  for (const [id, rPrXml] of Object.entries(tagsB)) {
-    if (mergedTags[id] === undefined) {
-      mergedTags[id] = rPrXml;
-    } else if (mergedTags[id] !== rPrXml) {
+  const mergedTags: Record<string, string> = {};
+  const remapA = new Map<string, string>();
+  const remapB = new Map<string, string>();
+
+  for (const [id, rPrXml] of Object.entries(tagsA)) {
+    if (literalsB.has(id)) {
       const freshId = String(nextNumericId++);
       mergedTags[freshId] = rPrXml;
-      remap.set(id, freshId);
+      remapA.set(id, freshId);
+    } else {
+      mergedTags[id] = rPrXml;
+    }
+  }
+  for (const [id, rPrXml] of Object.entries(tagsB)) {
+    const collides =
+      literalsA.has(id) ||
+      (mergedTags[id] !== undefined && mergedTags[id] !== rPrXml);
+    if (collides) {
+      const freshId = String(nextNumericId++);
+      mergedTags[freshId] = rPrXml;
+      remapB.set(id, freshId);
+    } else {
+      mergedTags[id] = rPrXml;
     }
   }
 
-  if (remap.size === 0) {
-    return { mergedTags, sourceB, targetB };
-  }
-
-  const rewriteTags = (text: string) =>
-    text.replace(/\[(\/?)(\d+)\]/g, (full, slash: string, num: string) => {
-      const mapped = remap.get(num);
-      return mapped ? `[${slash}${mapped}]` : full;
-    });
-
   return {
-    mergedTags,
-    sourceB: rewriteTags(sourceB),
-    targetB: rewriteTags(targetB),
+    mergedTags: Object.keys(mergedTags).length > 0 ? mergedTags : undefined,
+    sourceA: rewriteDocxTagIds(segA.source, remapA),
+    targetA: rewriteDocxTagIds(segA.target, remapA),
+    sourceB: rewriteDocxTagIds(segB.source, remapB),
+    targetB: rewriteDocxTagIds(segB.target, remapB),
+    remapB,
   };
 }
 
@@ -837,22 +1043,27 @@ export function mergeSegments(
   }
 
   const segA = segments[index];
-  const segB = segments[index + 1];
+  const structuralRemap = buildStructuralIdRemap(
+    segA.meta,
+    segments[index + 1].meta
+  );
+  const segB = renameDocxIds(
+    pinHyperlinksToParagraph(segments[index + 1], segA),
+    structuralRemap
+  );
   const preferredSep: ' ' | '\n' = segB.meta?.joinWithPrev ?? ' ';
 
   const {
     mergedTags,
+    sourceA: adjustedSourceA,
+    targetA: adjustedTargetA,
     sourceB: adjustedSourceB,
     targetB: adjustedTargetB,
-  } = renumberCollidingDocxTags(
-    segA.meta?.docxTags,
-    segB.meta?.docxTags,
-    segB.source,
-    segB.target
-  );
+    remapB: styleRemap,
+  } = renumberCollidingDocxTags(segA, segB);
 
-  const mergedSource = smartJoinTexts(segA.source, adjustedSourceB, preferredSep);
-  const mergedTarget = smartJoinTexts(segA.target, adjustedTargetB, preferredSep);
+  const mergedSource = smartJoinTexts(adjustedSourceA, adjustedSourceB, preferredSep);
+  const mergedTarget = smartJoinTexts(adjustedTargetA, adjustedTargetB, preferredSep);
 
   const commentParts = [segA.comment?.trim(), segB.comment?.trim()].filter(
     (c): c is string => Boolean(c && c.length > 0)
@@ -924,6 +1135,19 @@ export function mergeSegments(
       baseMeta.docxTags = mergedTags;
     } else {
       delete baseMeta.docxTags;
+    }
+
+    if (segA.meta?.docxHyperlinks || segB.meta?.docxHyperlinks) {
+      baseMeta.docxHyperlinks = {
+        ...segB.meta?.docxHyperlinks,
+        ...segA.meta?.docxHyperlinks,
+      };
+    }
+    if (segA.meta?.docxNoteRefs || segB.meta?.docxNoteRefs) {
+      baseMeta.docxNoteRefs = {
+        ...segB.meta?.docxNoteRefs,
+        ...segA.meta?.docxNoteRefs,
+      };
     }
 
     // DOCX paragraph merge handling
@@ -1003,6 +1227,8 @@ export function mergeSegments(
       ? segB.lineGroup - segA.lineGroup
       : 0;
 
+  const mergedMaxChars = mergeMaxChars(segA.maxChars, segB.maxChars);
+
   const mergedSegment: Segment = {
     id: segA.id,
     index: index + 1,
@@ -1011,6 +1237,7 @@ export function mergeSegments(
     target: mergedTarget,
     ...(mergedMeta ? { meta: mergedMeta } : {}),
     ...(mergedComment ? { comment: mergedComment } : {}),
+    ...(mergedMaxChars ? { maxChars: mergedMaxChars } : {}),
   };
 
   const next: Segment[] = new Array(segments.length - 1);
@@ -1040,7 +1267,17 @@ export function mergeSegments(
   next[index] = mergedSegment;
 
   for (let i = index + 2; i < segments.length; i++) {
-    const s = segments[i];
+    let s = segments[i];
+    if (
+      unifyDocxParagraph &&
+      s.meta?.paragraphIndex === unifyDocxParagraph.fromParagraphIndex &&
+      s.meta.docxPartPath === segB.meta?.docxPartPath
+    ) {
+      s = renameDocxIds(
+        pinHyperlinksToParagraph(s, segA),
+        new Map([...structuralRemap, ...styleRemap])
+      );
+    }
     let updatedMeta = s.meta;
     if (
       unifySrtGroup &&
@@ -1130,9 +1367,11 @@ export function commitSplitOrMergeToProject(
   // and untouched segment IDs persist losslessly across reloads & SQLite saves.
   const nextLocks: Record<string, boolean> = {};
   const nextComments: Record<string, string> = {};
+  const nextMaxChars: Record<string, number> = {};
   for (const seg of nextSegments) {
     if (seg.locked) nextLocks[seg.id] = true;
     if (seg.comment && seg.comment.trim()) nextComments[seg.id] = seg.comment;
+    if (seg.maxChars) nextMaxChars[seg.id] = seg.maxChars;
   }
 
   return {
@@ -1144,5 +1383,137 @@ export function commitSplitOrMergeToProject(
     aiTranslatedSegmentIds: nextAiMap,
     lockedSegmentIds: nextLocks,
     segmentComments: nextComments,
+    maxCharsBySegmentId: nextMaxChars,
+  };
+}
+
+export interface SplitMergeUndoRecord {
+  /** Full segment list right before the split / merge. */
+  before: Segment[];
+  /** Full segment list right after the split / merge. */
+  after: Segment[];
+  /** Array index of the segment that was split, or of the first merged segment. */
+  index: number;
+}
+
+/**
+ * Reverses ONLY the structural split / merge described by `record`, keeping all
+ * work done since (translations, confirmations, comments, locks, glossary, ...).
+ * If the split / merged rows themselves were edited afterwards, their new text is
+ * kept in the restored rows as an unconfirmed draft.
+ * Returns `null` when the segment structure has changed again in the meantime.
+ */
+export function undoSplitOrMergeOnProject(
+  project: Project,
+  record: SplitMergeUndoRecord
+): Project | null {
+  const { before, after, index } = record;
+  const current = project.structuredSegments;
+  if (
+    !current ||
+    current.length !== after.length ||
+    current.some((s, i) => s.id !== after[i].id || s.source !== after[i].source)
+  ) {
+    return null;
+  }
+
+  const wasSplit = after.length > before.length;
+  const rowsBefore = wasSplit ? 1 : 2;
+  const rowsAfter = wasSplit ? 2 : 1;
+  const editedRows = current.slice(index, index + rowsAfter);
+  const originalRows = before.slice(index, index + rowsBefore);
+  const targetEdited = editedRows.some(
+    (s, i) => s.target !== after[index + i].target
+  );
+  const commentEdited = editedRows.some(
+    (s, i) => (s.comment ?? '') !== (after[index + i].comment ?? '')
+  );
+  const editedTarget = editedRows.reduce(
+    (acc, s, i) =>
+      i === 0 ? s.target : smartJoinTexts(acc, s.target, s.meta?.joinWithPrev),
+    ''
+  );
+  const editedComment = editedRows
+    .map((s) => s.comment?.trim())
+    .filter(Boolean)
+    .join('\n');
+  const locked = editedRows.some((s) => s.locked);
+  const maxCharsEdited = editedRows.some(
+    (s, i) => s.maxChars !== after[index + i].maxChars
+  );
+  const editedMaxChars = wasSplit
+    ? [mergeMaxChars(editedRows[0].maxChars, editedRows[1].maxChars)]
+    : splitMaxChars(
+        editedRows[0].maxChars,
+        originalRows[0].source,
+        originalRows[1].source
+      );
+
+  const nextConfirmed = { ...project.confirmedSegmentIds };
+  const nextAiMap = { ...(project.aiTranslatedSegmentIds ?? {}) };
+  for (const row of [...editedRows, ...originalRows]) {
+    delete nextConfirmed[row.id];
+    delete nextAiMap[row.id];
+  }
+
+  const restoredRows = originalRows.map((original, i): Segment => {
+    const row: Segment = { ...original };
+    if (targetEdited) {
+      row.target = i === 0 ? editedTarget : '';
+      row.status = row.target.trim() ? 'draft' : 'empty';
+    }
+    if (commentEdited) {
+      row.comment = i === 0 && editedComment ? editedComment : undefined;
+    }
+    if (locked) row.locked = true;
+    if (maxCharsEdited) row.maxChars = editedMaxChars[i];
+    if (row.status === 'confirmed') nextConfirmed[row.id] = true;
+    if (row.status === 'machine_draft') nextAiMap[row.id] = true;
+    return row;
+  });
+
+  // Untouched rows: structure (index, lineGroup, meta) from before, content from now
+  const restored = before.map((original, i): Segment => {
+    if (i >= index && i < index + rowsBefore) return restoredRows[i - index];
+    const now = current[i < index ? i : i - rowsBefore + rowsAfter];
+    return {
+      ...now,
+      index: original.index,
+      lineGroup: original.lineGroup,
+      meta: original.meta,
+    };
+  });
+
+  const restoredIds = new Set(restored.map((s) => s.id));
+  const base: Project = {
+    ...project,
+    structuredSegments: restored,
+    confirmedSegmentIds: nextConfirmed,
+    aiTranslatedSegmentIds: nextAiMap,
+    errorSpans: project.errorSpans?.filter((s) => restoredIds.has(s.segmentId)),
+  };
+  if (project.importedFile) {
+    return {
+      ...base,
+      sourceText: restored.map((s) => s.source).join('\n'),
+      targetText: restored.map((s) => s.target).join('\n'),
+    };
+  }
+
+  const nextLocks: Record<string, boolean> = {};
+  const nextComments: Record<string, string> = {};
+  const nextMaxChars: Record<string, number> = {};
+  for (const seg of restored) {
+    if (seg.locked) nextLocks[seg.id] = true;
+    if (seg.comment?.trim()) nextComments[seg.id] = seg.comment;
+    if (seg.maxChars) nextMaxChars[seg.id] = seg.maxChars;
+  }
+  return {
+    ...base,
+    sourceText: reconstructSourceText(restored),
+    targetText: reconstructTargetText(restored),
+    lockedSegmentIds: nextLocks,
+    segmentComments: nextComments,
+    maxCharsBySegmentId: nextMaxChars,
   };
 }

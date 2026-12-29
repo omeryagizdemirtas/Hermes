@@ -1,33 +1,30 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
+  Check,
   ChevronDown,
   Eraser,
+  Filter,
   Highlighter,
   Loader2,
   Lock,
   MessageSquare,
+  MoreHorizontal,
   PanelRightOpen,
   RotateCcw,
   Ruler,
   Search,
   Sparkles,
   StopCircle,
-  X,
 } from 'lucide-react';
 import {
   AI_TONE_PROFILES,
   type AiToneProfile,
 } from '../../types/qa';
 import { FindReplaceBar, type FindScope } from '../FindReplaceBar';
-import type {
-  BatchProgress,
-  ClearAction,
-  FilterCounts,
-  SegmentFilter,
-} from './types';
+import type { BatchProgress, ClearAction, FilterCounts, SegmentFilter } from './types';
 
-export interface EditorToolbarProps {
+interface EditorToolbarProps {
   hasSegments: boolean;
   activeFilter: SegmentFilter;
   onSelectFilter: (filter: SegmentFilter) => void;
@@ -59,11 +56,11 @@ export interface EditorToolbarProps {
   showReplace: boolean;
   onToggleReplace: () => void;
   findQuery: string;
-  onFindQueryChange: (val: string) => void;
+  onFindQueryChange: (q: string) => void;
   replaceText: string;
-  onReplaceTextChange: (val: string) => void;
+  onReplaceTextChange: (t: string) => void;
   findScope: FindScope;
-  onFindScopeChange: (scope: FindScope) => void;
+  onFindScopeChange: (s: FindScope) => void;
   caseSensitive: boolean;
   onToggleCaseSensitive: () => void;
   totalMatches: number;
@@ -73,12 +70,14 @@ export interface EditorToolbarProps {
   onPrevMatch: () => void;
   onReplaceCurrent: () => void;
   onReplaceAll: () => void;
-  findInputRef: RefObject<HTMLInputElement | null>;
+  findInputRef: React.RefObject<HTMLInputElement | null>;
 }
 
 /**
- * Unified editor toolbar housing segment filters, batch AI pre-translation,
- * Find & Replace bar, clear/reset menu, and right context-panel toggle.
+ * Single-row 36px compact editor cockpit toolbar. Keeps segment filters in a
+ * unified compact dropdown (plus 1-click error pill when issues exist) and
+ * folds secondary tools (Tone, Character Limit, Clear/Reset) into a clean `···`
+ * overflow menu so the bar never wraps onto a second line.
  */
 export function EditorToolbar({
   hasSegments,
@@ -127,35 +126,35 @@ export function EditorToolbar({
   onReplaceAll,
   findInputRef,
 }: EditorToolbarProps) {
-  const [clearMenuOpen, setClearMenuOpen] = useState(false);
-  const [limitMenuOpen, setLimitMenuOpen] = useState(false);
+  const [filterMenuOpen, setFilterMenuOpen] = useState(false);
+  const [overflowMenuOpen, setOverflowMenuOpen] = useState(false);
   const [limitDraft, setLimitDraft] = useState('');
-  const clearMenuRef = useRef<HTMLDivElement | null>(null);
-  const limitMenuRef = useRef<HTMLDivElement | null>(null);
+  const filterMenuRef = useRef<HTMLDivElement | null>(null);
+  const overflowMenuRef = useRef<HTMLDivElement | null>(null);
   const isBatchRunning = Boolean(batchProgress);
 
   useEffect(() => {
-    if (!clearMenuOpen && !limitMenuOpen) return;
+    if (!filterMenuOpen && !overflowMenuOpen) return;
     const onPointerDown = (e: MouseEvent) => {
       if (
-        clearMenuOpen &&
-        clearMenuRef.current &&
-        !clearMenuRef.current.contains(e.target as Node)
+        filterMenuOpen &&
+        filterMenuRef.current &&
+        !filterMenuRef.current.contains(e.target as Node)
       ) {
-        setClearMenuOpen(false);
+        setFilterMenuOpen(false);
       }
       if (
-        limitMenuOpen &&
-        limitMenuRef.current &&
-        !limitMenuRef.current.contains(e.target as Node)
+        overflowMenuOpen &&
+        overflowMenuRef.current &&
+        !overflowMenuRef.current.contains(e.target as Node)
       ) {
-        setLimitMenuOpen(false);
+        setOverflowMenuOpen(false);
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setClearMenuOpen(false);
-        setLimitMenuOpen(false);
+        setFilterMenuOpen(false);
+        setOverflowMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', onPointerDown);
@@ -164,100 +163,155 @@ export function EditorToolbar({
       document.removeEventListener('mousedown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [clearMenuOpen, limitMenuOpen]);
+  }, [filterMenuOpen, overflowMenuOpen]);
+
+  const filterItems: ReadonlyArray<{
+    id: SegmentFilter;
+    label: string;
+    count: number;
+  }> = [
+    { id: 'all', label: 'Tümü', count: filterCounts.all },
+    { id: 'unconfirmed', label: 'Onaysız', count: filterCounts.unconfirmed },
+    { id: 'empty', label: 'Boş', count: filterCounts.empty },
+    { id: 'qa_errors', label: 'Hatalı', count: filterCounts.qa_errors },
+    { id: 'ai_translated', label: 'AI', count: filterCounts.ai_translated },
+    { id: 'locked', label: 'Kilitli', count: filterCounts.locked },
+    { id: 'commented', label: 'Yorumlu', count: filterCounts.commented },
+  ];
+
+  const activeFilterItem =
+    filterItems.find((item) => item.id === activeFilter) ?? filterItems[0];
 
   return (
     <>
       {(hasSegments || (isRightPanelCollapsed && onToggleRightPanel)) && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle bg-surface px-4 py-2">
-          {/* Left: Unified Segmented Filter Strip (plain tabular counts, no nested pills) */}
+        <div
+          data-testid="editor-toolbar"
+          className="flex h-9 shrink-0 flex-nowrap items-center justify-between gap-2 border-b border-line-subtle bg-surface px-3"
+        >
+          {/* Left: Compact Single Filter Dropdown + Optional Quick Error Toggle */}
           {hasSegments ? (
-            <div
-              className="inline-flex flex-wrap items-center rounded-control border border-line-subtle bg-subtle p-0.5"
-              role="group"
-              aria-label="Segment filtreleri"
-            >
-              {(
-                [
-                  { id: 'all', label: 'Tümü', count: filterCounts.all },
-                  {
-                    id: 'unconfirmed',
-                    label: 'Onaylanmamış',
-                    count: filterCounts.unconfirmed,
-                  },
-                  { id: 'empty', label: 'Boş', count: filterCounts.empty },
-                  {
-                    id: 'qa_errors',
-                    label: 'Hatalı',
-                    count: filterCounts.qa_errors,
-                  },
-                  {
-                    id: 'ai_translated',
-                    label: 'AI',
-                    count: filterCounts.ai_translated,
-                  },
-                  { id: 'locked', label: 'Kilitli', count: filterCounts.locked },
-                  {
-                    id: 'commented',
-                    label: 'Yorumlu',
-                    count: filterCounts.commented,
-                  },
-                ] as const
-              ).map((f) => {
-                const isSelected = activeFilter === f.id;
-                return (
-                  <button
-                    key={f.id}
-                    type="button"
-                    aria-pressed={isSelected}
-                    onClick={() => onSelectFilter(f.id)}
-                    className={`ui-transition inline-flex items-center gap-1.5 rounded-badge px-2.5 py-1 text-[13px] font-medium ${
-                      isSelected
-                        ? f.id === 'qa_errors'
-                          ? 'bg-danger-soft font-semibold text-danger-fg'
-                          : f.id === 'locked'
-                            ? 'bg-warning-soft font-semibold text-warning-fg'
-                            : 'bg-surface font-semibold text-fg shadow-xs'
-                        : 'text-fg-muted hover:text-fg'
+            <div className="flex min-w-0 items-center gap-1.5">
+              <div className="relative" ref={filterMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => setFilterMenuOpen((v) => !v)}
+                  aria-haspopup="menu"
+                  aria-expanded={filterMenuOpen}
+                  aria-label="Segment filtresi"
+                  className={`ui-transition inline-flex h-7 items-center gap-1.5 rounded-control border px-2 text-meta font-medium whitespace-nowrap ${
+                    activeFilter !== 'all'
+                      ? activeFilter === 'qa_errors'
+                        ? 'border-danger-border bg-danger-soft font-semibold text-danger-fg'
+                        : activeFilter === 'locked'
+                          ? 'border-warning-border bg-warning-soft font-semibold text-warning-fg'
+                          : 'border-accent-border bg-accent-soft font-semibold text-accent-fg'
+                      : 'border-line bg-surface text-fg-secondary hover:bg-subtle hover:text-fg'
+                  }`}
+                >
+                  <Filter className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>{activeFilterItem.label}</span>
+                  <span className="tabular-nums opacity-80">
+                    {activeFilterItem.count}
+                  </span>
+                  <ChevronDown
+                    className={`ui-transition h-3 w-3 shrink-0 ${
+                      filterMenuOpen ? 'rotate-180' : ''
                     }`}
+                    aria-hidden="true"
+                  />
+                </button>
+
+                {filterMenuOpen && (
+                  <div
+                    role="menu"
+                    aria-label="Segment filtreleri"
+                    className="absolute left-0 top-full z-40 mt-1 w-48 overflow-hidden rounded-card border border-line bg-elevated p-1 shadow-popover"
                   >
-                    {f.id === 'qa_errors' && (
-                      <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    )}
-                    {f.id === 'locked' && (
-                      <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
-                    )}
-                    {f.id === 'commented' && (
-                      <MessageSquare className="h-3 w-3 shrink-0" aria-hidden="true" />
-                    )}
-                    <span>{f.label}</span>
-                    <span
-                      className={`text-xs tabular-nums ${
-                        isSelected
-                          ? f.id === 'qa_errors'
-                            ? 'text-danger-fg'
-                            : f.id === 'locked'
-                              ? 'text-warning-fg'
-                              : 'text-accent-fg'
-                          : 'text-fg-subtle'
-                      }`}
-                    >
-                      {f.count}
-                    </span>
-                  </button>
-                );
-              })}
+                    {filterItems.map((f) => {
+                      const isSelected = activeFilter === f.id;
+                      return (
+                        <button
+                          key={f.id}
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={isSelected}
+                          onClick={() => {
+                            onSelectFilter(f.id);
+                            setFilterMenuOpen(false);
+                          }}
+                          className={`ui-transition flex h-7 w-full items-center justify-between gap-2 rounded-control px-2 text-left text-meta ${
+                            isSelected
+                              ? 'bg-accent-soft font-semibold text-accent-fg'
+                              : 'text-fg-secondary hover:bg-subtle hover:text-fg'
+                          }`}
+                        >
+                          <span className="inline-flex items-center gap-1.5 truncate">
+                            {f.id === 'qa_errors' && (
+                              <AlertCircle
+                                className="h-3 w-3 shrink-0 text-danger-icon"
+                                aria-hidden="true"
+                              />
+                            )}
+                            {f.id === 'locked' && (
+                              <Lock
+                                className="h-3 w-3 shrink-0 text-warning-icon"
+                                aria-hidden="true"
+                              />
+                            )}
+                            {f.id === 'commented' && (
+                              <MessageSquare
+                                className="h-3 w-3 shrink-0 text-accent-icon"
+                                aria-hidden="true"
+                              />
+                            )}
+                            <span>{f.label}</span>
+                          </span>
+                          <span className="inline-flex items-center gap-1.5 tabular-nums text-micro">
+                            <span>{f.count}</span>
+                            {isSelected && (
+                              <Check className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            )}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {filterCounts.qa_errors > 0 && activeFilter !== 'qa_errors' && (
+                <button
+                  type="button"
+                  onClick={() => onSelectFilter('qa_errors')}
+                  title="Yalnızca QA hatalı segmentleri filtrele"
+                  className="ui-transition hidden h-7 items-center gap-1 rounded-control border border-danger-border bg-danger-soft px-2 text-micro font-semibold whitespace-nowrap tabular-nums text-danger-fg hover:bg-danger-soft-hover sm:inline-flex"
+                >
+                  <AlertCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span>Hatalı {filterCounts.qa_errors}</span>
+                </button>
+              )}
+
+              {activeFilter !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => onSelectFilter('all')}
+                  className="ui-transition hidden h-6 items-center rounded-xs px-1.5 text-micro font-medium whitespace-nowrap text-fg-muted hover:bg-subtle hover:text-fg sm:inline-flex"
+                >
+                  Filtreyi temizle
+                </button>
+              )}
             </div>
           ) : (
             <div />
           )}
 
-          {/* Right: Compact Connected Control Groups */}
-          <div className="flex flex-wrap items-center gap-2">
+          {/* Right: Single-Row Compact Tools + `···` Overflow Menu */}
+          <div className="flex shrink-0 flex-nowrap items-center gap-1.5">
             {hasSegments && (
               <>
-                {/* Group 1: AI Tone + Pre-Translate Connected Bar */}
-                <div className="inline-flex items-stretch overflow-hidden rounded-control border border-line bg-surface divide-x divide-line-subtle">
+                {/* Compact AI Tone (xl+) + Batch Pre-Translate */}
+                <div className="inline-flex h-7 items-stretch overflow-hidden rounded-control border border-line bg-surface divide-x divide-line-subtle">
                   <select
                     aria-label="AI Ton ve Resmiyet Profili"
                     value={toneProfile}
@@ -265,7 +319,7 @@ export function EditorToolbar({
                       onToneProfileChange(e.target.value as AiToneProfile)
                     }
                     title="AGT AI ön-çeviri ton ve resmiyet profili"
-                    className="cursor-pointer bg-transparent px-2.5 py-1.5 text-[13px] font-medium text-fg-secondary focus:bg-subtle focus:outline-none"
+                    className="hidden cursor-pointer bg-transparent px-2 text-meta font-medium text-fg-secondary focus:bg-subtle focus:outline-none xl:inline-block"
                   >
                     {AI_TONE_PROFILES.map((opt) => (
                       <option
@@ -283,15 +337,21 @@ export function EditorToolbar({
                     disabled={isBatchRunning || filterCounts.emptyUnlocked === 0}
                     onClick={onPreTranslateEmptySegments}
                     title="Boş hedef segmentleri bağlam, terimce ve TM ile toplu ön çevir (kilitli segmentler atlanır)"
-                    className="ui-transition inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[13px] font-semibold text-accent-fg hover:bg-accent-soft disabled:cursor-not-allowed disabled:opacity-40"
+                    className="ui-transition inline-flex items-center gap-1 px-2 text-meta font-semibold whitespace-nowrap text-accent-fg hover:bg-accent-soft disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     {batchProgress ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin text-accent-icon" />
+                      <Loader2
+                        className="h-3.5 w-3.5 animate-spin text-accent-icon"
+                        aria-hidden="true"
+                      />
                     ) : (
-                      <Sparkles className="h-3.5 w-3.5 text-accent-icon" />
+                      <Sparkles
+                        className="h-3.5 w-3.5 text-accent-icon"
+                        aria-hidden="true"
+                      />
                     )}
                     <span className="tabular-nums">
-                      Boşları Ön Çevir
+                      Ön Çevir
                       {filterCounts.emptyUnlocked > 0
                         ? ` (${filterCounts.emptyUnlocked})`
                         : ''}
@@ -299,9 +359,9 @@ export function EditorToolbar({
                   </button>
                 </div>
 
-                {/* Group 2: Connected View & Annotation Mode Segmented Toggles */}
+                {/* Compact View & LQA Toggles */}
                 <div
-                  className="inline-flex items-stretch overflow-hidden rounded-control border border-line bg-surface divide-x divide-line-subtle"
+                  className="inline-flex h-7 items-stretch overflow-hidden rounded-control border border-line bg-surface divide-x divide-line-subtle"
                   role="group"
                   aria-label="Görünüm ve işaretleme seçenekleri"
                 >
@@ -311,7 +371,7 @@ export function EditorToolbar({
                     aria-pressed={showInvisibles}
                     aria-label="Görünmez karakterleri göster veya gizle"
                     title="Görünmez karakterleri göster (boşluk ·, NBSP °, sekme →, satır sonu ↵, gizli Unicode)"
-                    className={`ui-transition inline-flex items-center justify-center px-2.5 py-1.5 font-mono text-[13px] font-semibold leading-none ${
+                    className={`ui-transition inline-flex items-center justify-center px-2 font-mono text-meta font-semibold leading-none ${
                       showInvisibles
                         ? 'bg-accent-soft text-accent-fg'
                         : 'text-fg-secondary hover:bg-subtle hover:text-fg'
@@ -330,16 +390,13 @@ export function EditorToolbar({
                         ? 'Kısa Etiketler (<1>) açık — ham etiketleri göstermek için tıklayın'
                         : 'Tam Etiketler açık — uzun etiketleri kompakt <1> çiplerine daraltmak için tıklayın'
                     }
-                    className={`ui-transition inline-flex items-center gap-1 px-2.5 py-1.5 text-[13px] font-medium ${
+                    className={`ui-transition inline-flex items-center px-2 font-mono text-micro font-semibold leading-none ${
                       compactTags
-                        ? 'bg-accent-soft font-semibold text-accent-fg'
+                        ? 'bg-accent-soft text-accent-fg'
                         : 'text-fg-secondary hover:bg-subtle hover:text-fg'
                     }`}
                   >
-                    <span className="font-mono text-xs leading-none">
-                      &lt;1&gt;
-                    </span>
-                    <span className="hidden xl:inline">Kısa etiket</span>
+                    &lt;1&gt;
                   </button>
 
                   {onToggleAnnotationMode && (
@@ -349,16 +406,19 @@ export function EditorToolbar({
                       aria-pressed={annotationMode}
                       aria-label="Hızlı LQA hata işaretleme (Error Span) modunu aç veya kapat"
                       title="Hızlı Error Span Annotation modu — hedef metinde hatalı kelime/öbeği seçip tek tıkla Minor / Major / Critical işaretleyin"
-                      className={`ui-transition inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[13px] font-medium ${
+                      className={`ui-transition inline-flex items-center gap-1 px-2 text-meta font-medium whitespace-nowrap ${
                         annotationMode
                           ? 'bg-warning-soft font-semibold text-warning-fg'
                           : 'text-fg-secondary hover:bg-subtle hover:text-fg'
                       }`}
                     >
-                      <Highlighter className="h-3.5 w-3.5" />
-                      <span className="hidden sm:inline">LQA İşaretle</span>
+                      <Highlighter
+                        className="h-3.5 w-3.5 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span className="hidden md:inline">LQA</span>
                       {errorSpanCount > 0 && (
-                        <span className="text-xs font-semibold tabular-nums">
+                        <span className="text-micro font-semibold tabular-nums">
                           {errorSpanCount}
                         </span>
                       )}
@@ -366,220 +426,219 @@ export function EditorToolbar({
                   )}
                 </div>
 
-                {/* Group 3: Connected Utility Tools (Limit | Find | Clear) */}
-                <div className="inline-flex items-stretch rounded-control border border-line bg-surface divide-x divide-line-subtle">
-                  {/* Project-wide Character Limit Popover */}
-                  <div className="relative flex" ref={limitMenuRef}>
+                {/* Find / Replace + Secondary Overflow (`···`) */}
+                <div className="inline-flex h-7 items-stretch rounded-control border border-line bg-surface divide-x divide-line-subtle">
+                  <button
+                    type="button"
+                    onClick={onToggleFindOpen}
+                    aria-expanded={findOpen}
+                    aria-label="Bul ve Değiştir"
+                    title={`Bul & Değiştir${
+                      findShortcut || findReplaceShortcut
+                        ? ` (${[findShortcut, findReplaceShortcut].filter(Boolean).join(' / ')})`
+                        : ''
+                    }`}
+                    className={`ui-transition inline-flex items-center gap-1 rounded-l-control px-2 text-meta font-medium whitespace-nowrap ${
+                      findOpen
+                        ? 'bg-accent-soft font-semibold text-accent-fg'
+                        : 'text-fg-secondary hover:bg-subtle hover:text-fg'
+                    }`}
+                  >
+                    <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span className="hidden lg:inline">Bul</span>
+                  </button>
+
+                  <div className="relative flex" ref={overflowMenuRef}>
                     <button
                       type="button"
                       onClick={() => {
                         setLimitDraft(
                           defaultMaxChars ? String(defaultMaxChars) : ''
                         );
-                        setLimitMenuOpen((v) => !v);
+                        setOverflowMenuOpen((v) => !v);
                       }}
-                      aria-haspopup="dialog"
-                      aria-expanded={limitMenuOpen}
+                      aria-haspopup="menu"
+                      aria-expanded={overflowMenuOpen}
+                      aria-label="Diğer editör araçları"
                       title={
                         defaultMaxChars
-                          ? `Proje geneli karakter limiti: ${defaultMaxChars} (değiştirmek için tıklayın)`
-                          : 'Proje geneli karakter limiti belirle (UI / altyazı vb.)'
+                          ? `Karakter limiti (Max ${defaultMaxChars}), Ton ve Temizle araçları`
+                          : 'Karakter limiti, Ton ve Temizle araçları'
                       }
-                      className={`ui-transition inline-flex items-center gap-1.5 rounded-l-control px-2.5 py-1.5 text-[13px] font-medium tabular-nums ${
-                        defaultMaxChars || limitMenuOpen
+                      className={`ui-transition inline-flex items-center gap-1 rounded-r-control px-2 text-meta font-medium whitespace-nowrap ${
+                        overflowMenuOpen || defaultMaxChars
                           ? 'bg-accent-soft font-semibold text-accent-fg'
                           : 'text-fg-secondary hover:bg-subtle hover:text-fg'
                       }`}
                     >
-                      <Ruler className="h-3.5 w-3.5" />
-                      <span className="hidden sm:inline">
-                        {defaultMaxChars ? `Max ${defaultMaxChars}` : 'Limit'}
-                      </span>
+                      {defaultMaxChars ? (
+                        <span className="text-micro tabular-nums">
+                          Max {defaultMaxChars}
+                        </span>
+                      ) : (
+                        <MoreHorizontal
+                          className="h-3.5 w-3.5"
+                          aria-hidden="true"
+                        />
+                      )}
                     </button>
 
-                    {limitMenuOpen && (
-                      <div
-                        role="dialog"
-                        aria-label="Proje karakter limiti"
-                        className="absolute right-0 top-full z-30 mt-1.5 w-64 rounded-card border border-line bg-elevated p-3 shadow-popover"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[13px] font-semibold text-fg">
-                            Proje karakter limiti
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => setLimitMenuOpen(false)}
-                            aria-label="Kapat"
-                            className="rounded-xs p-0.5 text-fg-muted hover:bg-subtle-hover hover:text-fg"
-                          >
-                            <X className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-
-                        <p className="mt-1 text-xs leading-snug text-fg-muted">
-                          Etiketsiz hedef uzunluğunu tüm segmentlerde izler.
-                          XLIFF veya satır bazlı özel limitler korunur.
-                        </p>
-
-                        <div className="mt-2.5 flex flex-wrap gap-1">
-                          {[
-                            { val: 42, label: '42 (Altyazı)' },
-                            { val: 60, label: '60 (UI)' },
-                            { val: 120, label: '120' },
-                            { val: 160, label: '160' },
-                          ].map((preset) => (
-                            <button
-                              key={preset.val}
-                              type="button"
-                              onClick={() => {
-                                onSetProjectDefaultMaxChars(preset.val);
-                                setLimitMenuOpen(false);
-                              }}
-                              className={`ui-transition rounded-xs border px-2 py-0.5 text-xs font-medium tabular-nums ${
-                                defaultMaxChars === preset.val
-                                  ? 'border-accent-border bg-accent-soft text-accent-fg'
-                                  : 'border-line bg-subtle text-fg-secondary hover:border-accent-border hover:text-fg'
-                              }`}
-                            >
-                              {preset.label}
-                            </button>
-                          ))}
-                        </div>
-
-                        <form
-                          onSubmit={(e) => {
-                            e.preventDefault();
-                            const parsed = Number.parseInt(limitDraft.trim(), 10);
-                            if (Number.isFinite(parsed) && parsed > 0) {
-                              onSetProjectDefaultMaxChars(parsed);
-                              setLimitMenuOpen(false);
-                            }
-                          }}
-                          className="mt-2.5 flex items-center gap-1.5"
-                        >
-                          <input
-                            type="number"
-                            min={1}
-                            max={100000}
-                            value={limitDraft}
-                            onChange={(e) => setLimitDraft(e.target.value)}
-                            placeholder="Örn. 80"
-                            aria-label="Özel karakter limiti"
-                            className="w-full rounded-control border border-line bg-input px-2.5 py-1 text-[13px] tabular-nums text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none"
-                          />
-                          <button
-                            type="submit"
-                            className="ui-transition shrink-0 rounded-control bg-accent px-2.5 py-1 text-xs font-semibold text-on-accent hover:bg-accent-hover"
-                          >
-                            Uygula
-                          </button>
-                        </form>
-
-                        {defaultMaxChars && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onSetProjectDefaultMaxChars(undefined);
-                              setLimitMenuOpen(false);
-                            }}
-                            className="ui-transition mt-2 w-full rounded-control border border-line bg-surface py-1 text-xs font-medium text-danger-fg hover:border-danger-border hover:bg-danger-soft"
-                          >
-                            Proje limitini kaldır
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={onToggleFindOpen}
-                    aria-expanded={findOpen}
-                    title={`Bul & Değiştir${
-                      findShortcut || findReplaceShortcut
-                        ? ` (${[findShortcut, findReplaceShortcut].filter(Boolean).join(' / ')})`
-                        : ''
-                    }`}
-                    className={`ui-transition inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[13px] font-medium ${
-                      findOpen
-                        ? 'bg-accent-soft font-semibold text-accent-fg'
-                        : 'text-fg-secondary hover:bg-subtle hover:text-fg'
-                    }`}
-                  >
-                    <Search className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">Bul / Değiştir</span>
-                  </button>
-
-                  {/* "Temizle" dropdown: Hedefleri Temizle / Projeyi Sıfırla */}
-                  <div className="relative flex" ref={clearMenuRef}>
-                    <button
-                      type="button"
-                      disabled={isBatchRunning}
-                      onClick={() => setClearMenuOpen((v) => !v)}
-                      aria-haspopup="menu"
-                      aria-expanded={clearMenuOpen}
-                      title="Hedefleri temizle veya projeyi sıfırla"
-                      className={`ui-transition inline-flex items-center gap-1 rounded-r-control px-2.5 py-1.5 text-[13px] font-medium disabled:cursor-not-allowed disabled:opacity-40 ${
-                        clearMenuOpen
-                          ? 'bg-danger-soft text-danger-fg'
-                          : 'text-fg-secondary hover:bg-subtle hover:text-fg'
-                      }`}
-                    >
-                      <Eraser className="h-3.5 w-3.5" />
-                      <span className="hidden sm:inline">Temizle</span>
-                      <ChevronDown
-                        className={`ui-transition h-3 w-3 ${
-                          clearMenuOpen ? 'rotate-180' : ''
-                        }`}
-                      />
-                    </button>
-
-                    {clearMenuOpen && (
+                    {overflowMenuOpen && (
                       <div
                         role="menu"
-                        className="absolute right-0 top-full z-30 mt-1.5 w-72 overflow-hidden rounded-card border border-line bg-elevated p-1.5 shadow-popover"
+                        aria-label="Diğer editör araçları"
+                        className="absolute right-0 top-full z-40 mt-1 w-72 overflow-hidden rounded-card border border-line bg-elevated p-2 shadow-popover"
                       >
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setClearMenuOpen(false);
-                            onRequestClear('targets');
-                          }}
-                          className="ui-transition flex w-full items-start gap-2.5 rounded-control px-2.5 py-2 text-left hover:bg-subtle"
-                        >
-                          <Eraser className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning-icon" />
-                          <span>
-                            <span className="block text-[13px] font-semibold text-fg">
-                              Hedefleri Temizle
+                        {/* Tone selector for viewports < xl */}
+                        <div className="mb-2 border-b border-line-subtle pb-2 xl:hidden">
+                          <label className="block text-micro font-semibold text-fg-muted">
+                            AI Ton ve Resmiyet Profili
+                            <select
+                              value={toneProfile}
+                              onChange={(e) =>
+                                onToneProfileChange(
+                                  e.target.value as AiToneProfile
+                                )
+                              }
+                              className="mt-1 h-7 w-full rounded-control border border-line bg-input px-2 text-meta font-medium text-fg focus:border-accent focus:outline-none"
+                            >
+                              {AI_TONE_PROFILES.map((opt) => (
+                                <option
+                                  key={opt.id}
+                                  value={opt.id}
+                                  className="bg-elevated text-fg"
+                                >
+                                  {opt.label}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        </div>
+
+                        {/* Project Character Limit Section */}
+                        <div className="border-b border-line-subtle pb-2.5">
+                          <div className="flex items-center gap-1.5 text-micro font-semibold text-fg-muted">
+                            <Ruler className="h-3 w-3" aria-hidden="true" />
+                            <span>Proje karakter limiti</span>
+                          </div>
+                          <div className="mt-1.5 flex flex-wrap gap-1">
+                            {[
+                              { val: 42, label: '42 (Altyazı)' },
+                              { val: 60, label: '60 (UI)' },
+                              { val: 120, label: '120' },
+                              { val: 160, label: '160' },
+                            ].map((preset) => (
+                              <button
+                                key={preset.val}
+                                type="button"
+                                onClick={() => {
+                                  onSetProjectDefaultMaxChars(preset.val);
+                                  setOverflowMenuOpen(false);
+                                }}
+                                className={`ui-transition rounded-xs border px-1.5 py-0.5 text-micro font-medium tabular-nums ${
+                                  defaultMaxChars === preset.val
+                                    ? 'border-accent-border bg-accent-soft text-accent-fg'
+                                    : 'border-line bg-subtle text-fg-secondary hover:border-accent-border hover:text-fg'
+                                }`}
+                              >
+                                {preset.label}
+                              </button>
+                            ))}
+                          </div>
+                          <form
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              const parsed = Number.parseInt(
+                                limitDraft.trim(),
+                                10
+                              );
+                              if (Number.isFinite(parsed) && parsed > 0) {
+                                onSetProjectDefaultMaxChars(parsed);
+                                setOverflowMenuOpen(false);
+                              }
+                            }}
+                            className="mt-2 flex items-center gap-1.5"
+                          >
+                            <input
+                              type="number"
+                              min={1}
+                              max={100000}
+                              value={limitDraft}
+                              onChange={(e) => setLimitDraft(e.target.value)}
+                              placeholder="Özel limit (ör. 80)"
+                              aria-label="Özel karakter limiti"
+                              className="h-7 w-full rounded-control border border-line bg-input px-2 text-meta tabular-nums text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none"
+                            />
+                            <button
+                              type="submit"
+                              className="ui-transition h-7 shrink-0 rounded-control bg-accent px-2.5 text-micro font-semibold text-on-accent hover:bg-accent-hover"
+                            >
+                              Uygula
+                            </button>
+                          </form>
+                          {defaultMaxChars && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onSetProjectDefaultMaxChars(undefined);
+                                setOverflowMenuOpen(false);
+                              }}
+                              className="ui-transition mt-1.5 w-full rounded-control border border-line bg-surface py-1 text-micro font-medium text-danger-fg hover:border-danger-border hover:bg-danger-soft"
+                            >
+                              Proje limitini kaldır
+                            </button>
+                          )}
+                        </div>
+
+                        {/* Clear / Reset Actions */}
+                        <div className="mt-1.5 space-y-0.5">
+                          <button
+                            type="button"
+                            role="menuitem"
+                            disabled={isBatchRunning}
+                            onClick={() => {
+                              setOverflowMenuOpen(false);
+                              onRequestClear('targets');
+                            }}
+                            className="ui-transition flex w-full items-start gap-2 rounded-control px-2 py-1.5 text-left hover:bg-subtle disabled:opacity-40"
+                          >
+                            <Eraser
+                              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning-icon"
+                              aria-hidden="true"
+                            />
+                            <span>
+                              <span className="block text-meta font-semibold text-fg">
+                                Hedefleri Temizle
+                              </span>
+                              <span className="block text-micro text-fg-muted">
+                                Kilitli olmayan hedefleri ve onayları siler
+                              </span>
                             </span>
-                            <span className="mt-0.5 block text-xs leading-snug text-fg-muted">
-                              Kilitli olmayan hedefleri ve onay durumlarını siler;
-                              kaynak metinler korunur.
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            disabled={isBatchRunning}
+                            onClick={() => {
+                              setOverflowMenuOpen(false);
+                              onRequestClear('reset');
+                            }}
+                            className="ui-transition flex w-full items-start gap-2 rounded-control px-2 py-1.5 text-left hover:bg-danger-soft disabled:opacity-40"
+                          >
+                            <RotateCcw
+                              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-danger-icon"
+                              aria-hidden="true"
+                            />
+                            <span>
+                              <span className="block text-meta font-semibold text-danger-fg">
+                                Projeyi Sıfırla
+                              </span>
+                              <span className="block text-micro text-fg-muted">
+                                Aktif sekmedeki tüm segmentleri temizler
+                              </span>
                             </span>
-                          </span>
-                        </button>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setClearMenuOpen(false);
-                            onRequestClear('reset');
-                          }}
-                          className="ui-transition flex w-full items-start gap-2.5 rounded-control px-2.5 py-2 text-left hover:bg-danger-soft"
-                        >
-                          <RotateCcw className="mt-0.5 h-3.5 w-3.5 shrink-0 text-danger-icon" />
-                          <span>
-                            <span className="block text-[13px] font-semibold text-danger-fg">
-                              Projeyi Sıfırla
-                            </span>
-                            <span className="mt-0.5 block text-xs leading-snug text-fg-muted">
-                              Aktif sekmedeki tüm segmentleri (kaynak + hedef)
-                              tamamen temizler.
-                            </span>
-                          </span>
-                        </button>
+                          </button>
+                        </div>
                       </div>
                     )}
                   </div>
@@ -591,15 +650,18 @@ export function EditorToolbar({
               <button
                 type="button"
                 onClick={onToggleRightPanel}
-                title="Hata Raporu / Çeviri Belleği (TM) panelini aç"
+                title="Bağlam ve Proje QA / MQM panelini aç"
                 aria-label="Sağ paneli aç"
-                className="ui-transition inline-flex items-center gap-1.5 rounded-control border border-accent-border bg-accent-soft px-2.5 py-1.5 text-[13px] font-semibold text-accent-fg hover:bg-accent-soft-hover"
+                className="ui-transition inline-flex h-7 items-center gap-1 rounded-control border border-accent-border bg-accent-soft px-2 text-meta font-semibold whitespace-nowrap text-accent-fg hover:bg-accent-soft-hover"
               >
-                <PanelRightOpen className="h-3.5 w-3.5 text-accent-icon" />
-                <span>QA / TM Paneli</span>
+                <PanelRightOpen
+                  className="h-3.5 w-3.5 text-accent-icon"
+                  aria-hidden="true"
+                />
+                <span>Bağlam / QA</span>
                 {rightPanelBadgeCount !== undefined &&
                   rightPanelBadgeCount > 0 && (
-                    <span className="text-xs font-semibold tabular-nums">
+                    <span className="text-micro font-semibold tabular-nums">
                       {rightPanelBadgeCount}
                     </span>
                   )}
@@ -611,19 +673,21 @@ export function EditorToolbar({
 
       {/* Batch Pre-Translation Progress Bar */}
       {batchProgress && (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-accent-border bg-accent-soft px-4 py-2.5 text-[13px]">
-          <div className="flex flex-1 items-center gap-3">
-            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-accent-icon" />
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-accent-border bg-accent-soft px-3 py-2 text-meta">
+          <div className="flex flex-1 items-center gap-2.5">
+            <Loader2
+              className="h-3.5 w-3.5 shrink-0 animate-spin text-accent-icon"
+              aria-hidden="true"
+            />
             <div className="flex-1">
               <div className="flex items-center justify-between text-accent-fg">
                 <span className="font-semibold">
-                  Bağlamlı AI Ön Çeviri çalışıyor:{' '}
+                  Bağlamlı AI Ön Çeviri:{' '}
                   <span className="tabular-nums">
                     {batchProgress.current} / {batchProgress.total}
-                  </span>{' '}
-                  segment çevriliyor...
+                  </span>
                 </span>
-                <span className="text-xs font-semibold tabular-nums text-accent-fg">
+                <span className="text-micro font-semibold tabular-nums text-accent-fg">
                   %
                   {Math.round(
                     (batchProgress.current / Math.max(1, batchProgress.total)) *
@@ -631,7 +695,7 @@ export function EditorToolbar({
                   )}
                 </span>
               </div>
-              <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-xs bg-muted">
+              <div className="mt-1 h-1 w-full overflow-hidden rounded-xs bg-muted">
                 <div
                   className="ui-bar-transition h-full rounded-xs bg-accent"
                   style={{
@@ -648,9 +712,9 @@ export function EditorToolbar({
           <button
             type="button"
             onClick={onCancelBatchPreTranslate}
-            className="ui-transition inline-flex items-center gap-1 rounded-control border border-danger-border bg-danger-soft px-2.5 py-1 text-xs font-semibold text-danger-fg hover:bg-danger-soft-hover"
+            className="ui-transition inline-flex h-6 items-center gap-1 rounded-control border border-danger-border bg-danger-soft px-2 text-micro font-semibold text-danger-fg hover:bg-danger-soft-hover"
           >
-            <StopCircle className="h-3.5 w-3.5" />
+            <StopCircle className="h-3 w-3" aria-hidden="true" />
             İptal
           </button>
         </div>

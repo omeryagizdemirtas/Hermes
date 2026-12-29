@@ -110,7 +110,7 @@ export function estimateSegmentRowHeight(
   segment: Segment | undefined,
   options?: { isSubtitleMode?: boolean; hasDefaultMaxChars?: boolean }
 ): number {
-  if (!segment) return 96;
+  if (!segment) return 60;
 
   const maxLen = Math.max(segment.source.length, segment.target.length);
   const srcLines = segment.source ? segment.source.split('\n').length : 1;
@@ -118,22 +118,22 @@ export function estimateSegmentRowHeight(
   const approxWrappedLines = Math.max(
     srcLines,
     tgtLines,
-    Math.ceil(maxLen / 64),
-    2
+    Math.ceil(maxLen / 56),
+    1
   );
 
-  let height = 44 + approxWrappedLines * 24;
+  let height = 34 + approxWrappedLines * 24;
   if (options?.isSubtitleMode && segment.meta?.durationSec !== undefined) {
-    height += 42;
-  }
-  if (segment.meta?.keyPath || segment.meta?.unitId) {
-    height += 26;
-  }
-  if (segment.maxChars || options?.hasDefaultMaxChars) {
-    height += 24;
-  }
-  if (segment.comment?.trim()) {
     height += 36;
   }
-  return Math.max(88, height);
+  if (segment.meta?.keyPath || segment.meta?.unitId) {
+    height += 24;
+  }
+  if (segment.maxChars || options?.hasDefaultMaxChars) {
+    height += 22;
+  }
+  if (segment.comment?.trim()) {
+    height += 32;
+  }
+  return Math.max(58, height);
 }

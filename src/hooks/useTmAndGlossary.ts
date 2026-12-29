@@ -25,7 +25,7 @@ import {
 } from '../utils/tbxUtils';
 import { downloadTmxFile, parseTmxXml } from '../utils/tmxUtils';
 import type { NotifyFn } from './useAppSettings';
-import { getLangIso } from './useProjects';
+import { getLangIso } from '../utils/projectModel';
 
 export interface UseTmAndGlossaryOptions {
   activeProject: Project;
@@ -37,6 +37,7 @@ export interface UseTmAndGlossaryOptions {
   targetLang: LanguageCode;
   qaEditorSettings: QaEditorSettings;
   onSegmentTargetChange: (segmentId: string, newTarget: string) => void;
+  onFocusSegment?: (segmentId: string) => void;
   showToast: NotifyFn;
 }
 
@@ -54,6 +55,7 @@ export function useTmAndGlossary({
   targetLang,
   qaEditorSettings,
   onSegmentTargetChange,
+  onFocusSegment,
   showToast,
 }: UseTmAndGlossaryOptions) {
   const [tmCount, setTmCount] = useState(0);
@@ -91,7 +93,7 @@ export function useTmAndGlossary({
     setIsSearchingFuzzy(true);
 
     const timer = setTimeout(() => {
-      void searchTmFuzzy(querySource, 50, 10, sourceLang)
+      void searchTmFuzzy(querySource, 50, 10, sourceLang, targetLang)
         .then((matches) => {
           if (!cancelled) {
             setFuzzyMatches(matches);
@@ -110,7 +112,13 @@ export function useTmAndGlossary({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [activeSegment?.id, activeSegment?.source, sourceLang, tmVersion]);
+  }, [
+    activeSegment?.id,
+    activeSegment?.source,
+    sourceLang,
+    targetLang,
+    tmVersion,
+  ]);
 
   // Concordance TM search
   useEffect(() => {
@@ -162,7 +170,15 @@ export function useTmAndGlossary({
         .then(() => {
           setTmVersion((v) => v + 1);
         })
-        .catch(() => {});
+        .catch((err) => {
+          const reason = err instanceof Error ? err.message : String(err ?? '');
+          showToast(
+            `Segment #${seg.index} onaylandı ama çeviri belleğine kaydedilemedi${
+              reason ? `: ${reason}` : '.'
+            }`,
+            'error'
+          );
+        });
     },
     [
       segments,
@@ -170,6 +186,7 @@ export function useTmAndGlossary({
       sourceLang,
       targetLang,
       qaEditorSettings.autoSaveToTmOnConfirm,
+      showToast,
     ]
   );
 
@@ -184,13 +201,14 @@ export function useTmAndGlossary({
         return;
       }
       onSegmentTargetChange(activeSegment.id, targetText);
+      onFocusSegment?.(activeSegment.id);
       showToast(
         label
           ? `${label} Segment #${activeSegment.index} içine uygulandı.`
           : `TM çevirisi Segment #${activeSegment.index} içine uygulandı.`
       );
     },
-    [activeSegment, onSegmentTargetChange, showToast]
+    [activeSegment, onSegmentTargetChange, onFocusSegment, showToast]
   );
 
   const handleDeleteTmEntry = useCallback(
@@ -255,7 +273,7 @@ export function useTmAndGlossary({
       );
       if (res.saved) {
         showToast(
-          `${allEntries.length} TM kaydı (${sourceLang}→${targetLang} .tmx) olarak dışa aktarıldı.`
+          `${allEntries.length} TM kaydı (.tmx) kendi dil etiketleriyle dışa aktarıldı.`
         );
       }
     } catch (err) {

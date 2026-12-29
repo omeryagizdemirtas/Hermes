@@ -10,7 +10,7 @@ import {
 import type {
   ExportFormatOptions,
   ImportedProjectPayload,
-} from '../fileFormats';
+} from './shared';
 import {
   getDocxBinaryBuffer,
   loadProjectBlob,

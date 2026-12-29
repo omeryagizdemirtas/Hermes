@@ -1,5 +1,11 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { TmEntry, TmMatch, TmUpsertInput } from '../types/qa';
+import {
+  matchesTmLangPair,
+  toTmLang,
+  type TmEntry,
+  type TmMatch,
+  type TmUpsertInput,
+} from '../types/qa';
 import {
   containsTurkishSpecificChars,
   normalizeForSearch,
@@ -35,6 +41,19 @@ function normalizeTmText(text: string, lang?: string, fallback = 'en'): string {
   return normalizeForSearch(text, resolveFallbackLang(text, lang, fallback));
 }
 
+/** One entry per sentence AND language pair. */
+function tmUniqueKey(
+  sourceNorm: string,
+  sourceLang?: string,
+  targetLang?: string
+): string {
+  return [sourceNorm, toTmLang(sourceLang), toTmLang(targetLang)].join('\u001f');
+}
+
+function entryKey(entry: StoredTmEntry): string {
+  return tmUniqueKey(entry.source_norm, entry.source_lang, entry.target_lang);
+}
+
 function loadLocalEntries(): StoredTmEntry[] {
   try {
     const raw = localStorage.getItem(TM_STORAGE_KEY);
@@ -50,7 +69,9 @@ function saveLocalEntries(entries: StoredTmEntry[]): void {
   try {
     localStorage.setItem(TM_STORAGE_KEY, JSON.stringify(entries));
   } catch {
-    // ignore storage quota errors
+    throw new Error(
+      'Tarayıcı depolama alanı dolu veya erişilemiyor (localStorage).'
+    );
   }
 }
 
@@ -160,6 +181,8 @@ function stripNorm(entry: StoredTmEntry): TmEntry {
     project_name: entry.project_name,
     created_at: entry.created_at,
     updated_at: entry.updated_at,
+    source_lang: entry.source_lang ?? '',
+    target_lang: entry.target_lang ?? '',
   };
 }
 
@@ -188,7 +211,9 @@ export async function upsertTmEntry(
   const norm = normalizeTmText(src, sourceLang, 'en');
   const tgtNorm = normalizeTmText(tgt, targetLang, 'tr');
   const now = Date.now();
-  const existingIdx = entries.findIndex((e) => e.source_norm === norm);
+  const existingIdx = entries.findIndex(
+    (e) => entryKey(e) === tmUniqueKey(norm, sourceLang, targetLang)
+  );
 
   if (existingIdx !== -1) {
     const updated: StoredTmEntry = {
@@ -216,6 +241,8 @@ export async function upsertTmEntry(
     project_name: projectName,
     created_at: now,
     updated_at: now,
+    source_lang: toTmLang(sourceLang),
+    target_lang: toTmLang(targetLang),
   };
   entries.push(created);
   saveLocalEntries(entries);
@@ -252,14 +279,15 @@ export async function bulkUpsertTmEntries(
   const entries = loadLocalEntries();
   let nextId =
     entries.length > 0 ? entries.reduce((mx, e) => Math.max(mx, e.id), 0) + 1 : 1;
-  const byNorm = new Map<string, number>();
-  entries.forEach((e, idx) => byNorm.set(e.source_norm, idx));
+  const byKey = new Map<string, number>();
+  entries.forEach((e, idx) => byKey.set(entryKey(e), idx));
   const now = Date.now();
 
   for (const item of valid) {
     const norm = normalizeTmText(item.source_text, item.source_lang, 'en');
     const tgtNorm = normalizeTmText(item.target_text, item.target_lang, 'tr');
-    const existingIdx = byNorm.get(norm);
+    const key = tmUniqueKey(norm, item.source_lang, item.target_lang);
+    const existingIdx = byKey.get(key);
     if (existingIdx !== undefined) {
       entries[existingIdx] = {
         ...entries[existingIdx],
@@ -271,7 +299,7 @@ export async function bulkUpsertTmEntries(
         updated_at: now,
       };
     } else {
-      byNorm.set(norm, entries.length);
+      byKey.set(key, entries.length);
       entries.push({
         id: nextId++,
         source_text: item.source_text,
@@ -281,6 +309,8 @@ export async function bulkUpsertTmEntries(
         project_name: item.project_name,
         created_at: now,
         updated_at: now,
+        source_lang: toTmLang(item.source_lang),
+        target_lang: toTmLang(item.target_lang),
       });
     }
   }
@@ -293,7 +323,8 @@ export async function searchTmFuzzy(
   query: string,
   minScore = 50,
   limit = 10,
-  sourceLang?: string
+  sourceLang?: string,
+  targetLang?: string
 ): Promise<TmMatch[]> {
   const effLang = resolveFallbackLang(query, sourceLang, 'en');
   const queryNorm = normalizeForSearch(query, effLang);
@@ -305,10 +336,13 @@ export async function searchTmFuzzy(
       minScore,
       limit,
       sourceLang: sourceLang ?? null,
+      targetLang: targetLang ?? null,
     });
   }
 
-  const entries = loadLocalEntries();
+  const entries = loadLocalEntries().filter((e) =>
+    matchesTmLangPair(e, sourceLang, targetLang)
+  );
   const qChars = Array.from(queryNorm);
   const qWords = tokenizeWords(queryNorm);
   const matches: TmMatch[] = [];
@@ -338,7 +372,8 @@ export async function searchTmFuzzy(
 export async function batchBestTmScores(
   queries: string[],
   minScore = 60,
-  sourceLang?: string
+  sourceLang?: string,
+  targetLang?: string
 ): Promise<number[]> {
   if (queries.length === 0) return [];
 
@@ -347,10 +382,13 @@ export async function batchBestTmScores(
       queries,
       minScore,
       sourceLang: sourceLang ?? null,
+      targetLang: targetLang ?? null,
     });
   }
 
-  const entries = loadLocalEntries();
+  const entries = loadLocalEntries().filter((e) =>
+    matchesTmLangPair(e, sourceLang, targetLang)
+  );
   if (entries.length === 0) {
     return queries.map(() => 0);
   }
@@ -412,7 +450,7 @@ export async function searchTmConcordance(
   if (!srcNeedle && !tgtNeedle) return [];
 
   const entries = loadLocalEntries()
-    .slice()
+    .filter((e) => matchesTmLangPair(e, sourceLang, targetLang))
     .sort((a, b) => b.updated_at - a.updated_at);
 
   const results: TmEntry[] = [];

@@ -3,7 +3,7 @@ import type {
   EmptySegmentPolicy,
   ExportFormatOptions,
   ImportedProjectPayload,
-} from '../fileFormats';
+} from './shared';
 import { saveExportedFile, type SaveFileResult } from '../downloadUtils';
 
 interface PoTargetSlot {

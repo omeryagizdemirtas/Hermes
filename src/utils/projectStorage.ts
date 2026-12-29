@@ -14,6 +14,8 @@ const DOCX_MIME_TYPE =
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const XLSX_MIME_TYPE =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const PPTX_MIME_TYPE =
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation';
 
 interface LoadedProjectsPayload {
   projects_json: string[];
@@ -57,7 +59,8 @@ export function deleteDocxBinaryBuffer(assetKey: string): void {
 function stripBinaryOfficePayloadForJson(project: Project): Project {
   if (
     (project.importedFile?.format === 'docx' ||
-      project.importedFile?.format === 'xlsx') &&
+      project.importedFile?.format === 'xlsx' ||
+      project.importedFile?.format === 'pptx') &&
     project.importedFile.originalPayload !== undefined
   ) {
     const { originalPayload: _omitted, ...restFile } = project.importedFile;
@@ -133,12 +136,19 @@ export async function saveProjectToStorage(
 
   const isBinaryOffice =
     project.importedFile?.format === 'docx' ||
-    project.importedFile?.format === 'xlsx';
+    project.importedFile?.format === 'xlsx' ||
+    project.importedFile?.format === 'pptx';
   if (isBinaryOffice && project.importedFile) {
     const assetKey =
-      project.importedFile.xlsxAssetKey ?? project.importedFile.docxAssetKey;
+      project.importedFile.pptxAssetKey ??
+      project.importedFile.xlsxAssetKey ??
+      project.importedFile.docxAssetKey;
     const officeMime =
-      project.importedFile.format === 'xlsx' ? XLSX_MIME_TYPE : DOCX_MIME_TYPE;
+      project.importedFile.format === 'xlsx'
+        ? XLSX_MIME_TYPE
+        : project.importedFile.format === 'pptx'
+          ? PPTX_MIME_TYPE
+          : DOCX_MIME_TYPE;
     if (
       assetKey &&
       !persistedBlobAssetKeys.has(assetKey) &&

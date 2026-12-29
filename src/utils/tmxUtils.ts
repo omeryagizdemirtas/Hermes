@@ -1,4 +1,9 @@
-import type { TmEntry, TmUpsertInput } from '../types/qa';
+import {
+  LANGUAGE_OPTIONS,
+  toTmLang,
+  type TmEntry,
+  type TmUpsertInput,
+} from '../types/qa';
 import { saveExportedFile, type SaveFileResult } from './downloadUtils';
 
 const XML_NS = 'http://www.w3.org/XML/1998/namespace';
@@ -40,12 +45,25 @@ function getXmlLang(el: Element): string {
   ).toLowerCase();
 }
 
+/** ISO code of a stored TM language; entries without one use the caller's language. */
+function toTmxLang(stored: string | undefined, fallbackIso: string): string {
+  const code = toTmLang(stored);
+  if (!code) return fallbackIso;
+  return LANGUAGE_OPTIONS.find((l) => l.code === code)?.iso ?? code.toLowerCase();
+}
+
 export function buildTmxXml(
   entries: TmEntry[],
   sourceLang = 'en-US',
   targetLang = 'tr-TR'
 ): string {
   const creationDate = formatTmxDate(Date.now());
+
+  const sourceLangs = new Set(
+    entries.map((e) => toTmxLang(e.source_lang, sourceLang))
+  );
+  const headerSrcLang =
+    sourceLangs.size > 1 ? '*all*' : (Array.from(sourceLangs)[0] ?? sourceLang);
 
   const tuBlocks = entries.map((entry) => {
     const changed = formatTmxDate(entry.updated_at);
@@ -55,10 +73,10 @@ export function buildTmxXml(
       : '';
 
     return `    <tu creationdate="${created}" changedate="${changed}">${projectProp}
-      <tuv xml:lang="${escapeXml(sourceLang)}">
+      <tuv xml:lang="${escapeXml(toTmxLang(entry.source_lang, sourceLang))}">
         <seg>${escapeXml(entry.source_text)}</seg>
       </tuv>
-      <tuv xml:lang="${escapeXml(targetLang)}">
+      <tuv xml:lang="${escapeXml(toTmxLang(entry.target_lang, targetLang))}">
         <seg>${escapeXml(entry.target_text)}</seg>
       </tuv>
     </tu>`;
@@ -72,7 +90,7 @@ export function buildTmxXml(
     datatype="PlainText"
     segtype="sentence"
     adminlang="en-US"
-    srclang="${escapeXml(sourceLang)}"
+    srclang="${escapeXml(headerSrcLang)}"
     o-tmf="Hermes"
     creationdate="${creationDate}"
   />
@@ -140,7 +158,6 @@ export function parseTmxXml(
     if (tuvs.length < 2) continue;
 
     let srcTuv = tuvs[0];
-    let tgtTuv = tuvs[1];
 
     if (srcLangAttr && srcLangAttr !== '*all*') {
       const matchedSrc = tuvs.find((tuv) => {
@@ -151,26 +168,33 @@ export function parseTmxXml(
       });
       if (matchedSrc) {
         srcTuv = matchedSrc;
-        tgtTuv = tuvs.find((t) => t !== matchedSrc) ?? tuvs[1];
       }
     }
 
     const srcSeg =
       getElementsByLocalName(srcTuv, 'seg')[0]?.textContent?.trim() ?? '';
-    const tgtSeg =
-      getElementsByLocalName(tgtTuv, 'seg')[0]?.textContent?.trim() ?? '';
-
-    if (!srcSeg || !tgtSeg) continue;
+    if (!srcSeg) continue;
+    const srcLang = toTmLang(getXmlLang(srcTuv));
 
     const projectProp = getElementsByLocalName(tu, 'prop')
       .find((p) => p.getAttribute('type') === 'x-project')
       ?.textContent?.trim();
 
-    results.push({
-      source_text: srcSeg,
-      target_text: tgtSeg,
-      project_name: projectProp || fallbackProjectName,
-    });
+    // A unit may hold several target languages: each one is its own TM entry
+    for (const tgtTuv of tuvs) {
+      if (tgtTuv === srcTuv) continue;
+      const tgtSeg =
+        getElementsByLocalName(tgtTuv, 'seg')[0]?.textContent?.trim() ?? '';
+      if (!tgtSeg) continue;
+      const tgtLang = toTmLang(getXmlLang(tgtTuv));
+      results.push({
+        source_text: srcSeg,
+        target_text: tgtSeg,
+        project_name: projectProp || fallbackProjectName,
+        ...(srcLang ? { source_lang: srcLang } : {}),
+        ...(tgtLang ? { target_lang: tgtLang } : {}),
+      });
+    }
   }
 
   return results;

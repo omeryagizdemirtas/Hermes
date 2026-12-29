@@ -182,7 +182,9 @@ export type ImportedFileFormat =
   | 'po'
   | 'yaml'
   | 'md'
-  | 'xlsx';
+  | 'xlsx'
+  | 'pptx'
+  | 'resx';
 
 export type TxtSegmentationMode = 'paragraph' | 'sentence';
 
@@ -191,15 +193,22 @@ export interface SegmentMeta {
   exportGroupId?: string;
   joinWithPrev?: ' ' | '\n';
   // DOCX metadata
+  docxPartPath?: string; // e.g. 'word/document.xml', 'word/header1.xml', 'word/footnotes.xml'
   paragraphIndex?: number;
   consumedParagraphIndices?: number[];
   docxTags?: Record<string, string>; // tagId ("1") -> serialized <w:rPr> XML
+  /** `paragraphIndex` is set when the link came from a paragraph merged into this one. */
+  docxHyperlinks?: Record<
+    string,
+    { order: number; rPrXml?: string; paragraphIndex?: number }
+  >;
+  docxNoteRefs?: Record<string, { kind: 'footnote' | 'endnote'; id: string }>;
   // SRT metadata
   srtIndex?: number;
   startTime?: string;
   endTime?: string;
   durationSec?: number;
-  // JSON metadata
+  // JSON / RESX metadata
   keyPath?: string;
   jsonPath?: Array<string | number>;
   // XLIFF / SDLXLIFF / MQXLIFF metadata
@@ -231,18 +240,27 @@ export interface SegmentMeta {
   xlsxSourceCol?: string;
   xlsxTargetCol?: string;
   xlsxTargetCellRef?: string;
+  // PPTX (PowerPoint) slide & speaker notes metadata
+  pptxPartPath?: string;
+  pptxSlideNumber?: number;
+  pptxIsNotes?: boolean;
+  pptxParagraphIndex?: number;
+  // RESX (.NET Resource XML) metadata
+  resxName?: string;
+  resxComment?: string;
 }
 
 export interface ImportedFileInfo {
   format: ImportedFileFormat;
   fileName: string;
   // Original file payload for lossless round-trip export:
-  // - docx / xlsx: base64 ZIP string (or in-memory asset key)
-  // - json / yaml / po / md / xliff / sdlxliff / mqxliff: original raw text/XML
+  // - docx / xlsx / pptx: base64 ZIP string (or in-memory asset key)
+  // - json / yaml / po / md / xliff / sdlxliff / mqxliff / resx: original raw text/XML
   // - srt: optional original raw text
   originalPayload?: string;
   docxAssetKey?: string;
   xlsxAssetKey?: string;
+  pptxAssetKey?: string;
   // XLSX import column mapping
   xlsxMode?: 'columns' | 'all-text';
   xlsxSourceCol?: string;
@@ -452,6 +470,28 @@ export interface TmEntry {
   project_name: string;
   created_at: number;
   updated_at: number;
+  /** Upper-case primary subtag ("EN"); empty / missing when unknown (legacy entries). */
+  source_lang?: string;
+  target_lang?: string;
+}
+
+/** Canonical TM language: "en-US" -> "EN". */
+export function toTmLang(lang: string | undefined | null): string {
+  return (lang ?? '').trim().split(/[-_]/)[0].toUpperCase();
+}
+
+/** True when a TM entry belongs to the pair; unknown languages match every pair. */
+export function matchesTmLangPair(
+  entry: Pick<TmEntry, 'source_lang' | 'target_lang'>,
+  sourceLang?: string,
+  targetLang?: string
+): boolean {
+  const accepts = (stored: string | undefined, wanted: string | undefined) =>
+    !toTmLang(stored) || !toTmLang(wanted) || toTmLang(stored) === toTmLang(wanted);
+  return (
+    accepts(entry.source_lang, sourceLang) &&
+    accepts(entry.target_lang, targetLang)
+  );
 }
 
 export type TmDiffOp = 'equal' | 'insert' | 'delete';

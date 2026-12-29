@@ -5,6 +5,7 @@ import {
   EditorState,
   Prec,
   RangeSetBuilder,
+  StateField,
   type Extension,
 } from '@codemirror/state';
 import {
@@ -176,28 +177,19 @@ function buildAtomicTagExtension(
     return builder.finish();
   };
 
-  const plugin = ViewPlugin.fromClass(
-    class {
-      decorations: DecorationSet;
-      constructor(view: EditorView) {
-        this.decorations = buildDecorations(view.state.doc.toString());
-      }
-      update(update: ViewUpdate) {
-        if (update.docChanged) {
-          this.decorations = buildDecorations(update.state.doc.toString());
-        }
-      }
-    },
-    {
-      decorations: (v) => v.decorations,
-      provide: (p) =>
-        EditorView.atomicRanges.of(
-          (view) => view.plugin(p)?.decorations ?? Decoration.none
-        ),
-    }
-  );
-
-  return plugin;
+  // Must be a StateField: CodeMirror throws when a ViewPlugin replaces a range that
+  // contains a line break (multi-line ICU headers, tags with wrapped attributes).
+  return StateField.define<DecorationSet>({
+    create: (state) => buildDecorations(state.doc.toString()),
+    update: (decorations, tr) =>
+      tr.docChanged ? buildDecorations(tr.state.doc.toString()) : decorations,
+    provide: (field) => [
+      EditorView.decorations.from(field),
+      EditorView.atomicRanges.of(
+        (view) => view.state.field(field, false) ?? Decoration.none
+      ),
+    ],
+  });
 }
 
 function buildInvisiblesExtension(
@@ -581,8 +573,18 @@ export function AtomicTargetEditor({
     if (currentDoc === value) return;
 
     const prevSel = view.state.selection.main;
-    const nextAnchor = Math.min(prevSel.anchor, value.length);
-    const nextHead = Math.min(prevSel.head, value.length);
+    const tokens = parseAtomicTags(value);
+    const snapOutOfAtomicTag = (rawPos: number): number => {
+      const clamped = Math.max(0, Math.min(rawPos, value.length));
+      for (const token of tokens) {
+        if (token.start < clamped && clamped < token.end) {
+          return token.end;
+        }
+      }
+      return clamped;
+    };
+    const nextAnchor = snapOutOfAtomicTag(prevSel.anchor);
+    const nextHead = snapOutOfAtomicTag(prevSel.head);
     view.dispatch({
       changes: { from: 0, to: currentDoc.length, insert: value },
       selection: { anchor: nextAnchor, head: nextHead },
@@ -652,7 +654,7 @@ export function AtomicTargetEditor({
     <div
       ref={hostRef}
       data-segment-target-id={segmentId}
-      className={`hermes-cm-root w-full rounded-control border px-3 py-1.5 transition focus-within:outline-none focus-within:ring-2 ${surfaceClassName}`}
+      className={`hermes-cm-root w-full rounded-control border px-2.5 py-1 transition focus-within:outline-none focus-within:ring-2 ${surfaceClassName}`}
     />
   );
 }
