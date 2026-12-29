@@ -117,7 +117,10 @@ export function useSegmentActions({
             : buildSegments(p.sourceText, p.targetText, p.segmentationMode);
 
           const targetSeg = currentSegments.find((s) => s.id === segmentId);
-          if (!targetSeg || targetSeg.locked) return p;
+          // Plain-text projects keep locks in a separate map
+          const isLocked =
+            targetSeg?.locked || p.lockedSegmentIds?.[segmentId];
+          if (!targetSeg || isLocked) return p;
 
           const updatedSegments = currentSegments.map((seg) =>
             seg.id === segmentId
