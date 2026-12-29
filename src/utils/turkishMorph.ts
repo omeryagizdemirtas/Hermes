@@ -311,6 +311,7 @@ export interface SuffixChainOptions {
   stemEndsWithVoiceless?: boolean;
   stemLastVowel?: string | null;
   forbidVowelStart?: boolean;
+  strictBacknessHarmony?: boolean;
 }
 
 interface StemVariant {
@@ -349,7 +350,8 @@ function countTurkishVowels(word: string): number {
 function respectsHarmonyStep(
   prevVowel: string | null | undefined,
   suffix: string,
-  isFirstSuffix: boolean
+  isFirstSuffix: boolean,
+  strictBacknessHarmony = false
 ): boolean {
   if (!prevVowel || !suffix) return true;
   if (suffix === 'ki' || suffix === 'ken' || suffix === 'yken') return true;
@@ -368,9 +370,11 @@ function respectsHarmonyStep(
   }
 
   // Suffix-to-suffix backness must also stay consistent (palatal loanword
-  // exceptions like `saati`/`kontrolü`/`kalbi` only occur at the stem boundary)
+  // exceptions like `saati`/`kontrolü`/`kalbi` only occur at consonant-final
+  // non-apostrophe stem boundaries; apostrophe proper nouns like `Ankara'de`
+  // enforce strict backness harmony).
   if (
-    !isFirstSuffix &&
+    (!isFirstSuffix || strictBacknessHarmony) &&
     BACK_VOWELS.has(prevVowel) &&
     FRONT_VOWELS.has(nextVowel)
   ) {
@@ -398,7 +402,8 @@ function matchCopulaTail(
   voiceless: boolean | undefined,
   prevVowel: string | null | undefined,
   isFirstSuffix: boolean,
-  allow3PlCopula: boolean
+  allow3PlCopula: boolean,
+  strictBacknessHarmony = false
 ): boolean {
   if (!tail) return true;
 
@@ -437,7 +442,10 @@ function matchCopulaTail(
   }
 
   for (const cop of candidates) {
-    if (tail === cop && respectsHarmonyStep(prevVowel, cop, isFirstSuffix)) {
+    if (
+      tail === cop &&
+      respectsHarmonyStep(prevVowel, cop, isFirstSuffix, strictBacknessHarmony)
+    ) {
       return true;
     }
   }
@@ -451,7 +459,8 @@ function matchNominalInflection(
   prevVowel: string | null | undefined,
   isFirstSuffix: boolean,
   allowKiCycle: boolean,
-  afterKi = false
+  afterKi = false,
+  strictBacknessHarmony = false
 ): boolean {
   if (!str) return true;
 
@@ -475,7 +484,15 @@ function matchNominalInflection(
       }
     }
 
-    return matchCopulaTail(rest, ev, vl, pv, first, hasCaseOrPoss);
+    return matchCopulaTail(
+      rest,
+      ev,
+      vl,
+      pv,
+      first,
+      hasCaseOrPoss,
+      strictBacknessHarmony
+    );
   };
 
   // Step helper: match optional Case slot (Slot 3)
@@ -526,7 +543,8 @@ function matchNominalInflection(
 
     for (const def of caseDefs) {
       if (!rest.startsWith(def.suffix)) continue;
-      if (!respectsHarmonyStep(pv, def.suffix, first)) continue;
+      if (!respectsHarmonyStep(pv, def.suffix, first, strictBacknessHarmony))
+        continue;
       const nextRest = rest.slice(def.suffix.length);
       const nextEnd = getSurfaceEnding(def.suffix, ev, vl);
       const nextVowel = findLastTurkishVowel(def.suffix) ?? pv;
@@ -583,7 +601,8 @@ function matchNominalInflection(
 
     for (const poss of non3Poss) {
       if (!rest.startsWith(poss)) continue;
-      if (!respectsHarmonyStep(pv, poss, first)) continue;
+      if (!respectsHarmonyStep(pv, poss, first, strictBacknessHarmony))
+        continue;
       const nextRest = rest.slice(poss.length);
       const nextEnd = getSurfaceEnding(poss, ev, vl);
       const nextVowel = findLastTurkishVowel(poss) ?? pv;
@@ -604,7 +623,8 @@ function matchNominalInflection(
 
     for (const poss of thirdPoss) {
       if (!rest.startsWith(poss)) continue;
-      if (!respectsHarmonyStep(pv, poss, first)) continue;
+      if (!respectsHarmonyStep(pv, poss, first, strictBacknessHarmony))
+        continue;
       const nextRest = rest.slice(poss.length);
       const nextEnd = getSurfaceEnding(poss, ev, vl);
       const nextVowel = findLastTurkishVowel(poss) ?? pv;
@@ -629,7 +649,8 @@ function matchNominalInflection(
   // Slot 1: Optional Plural (`-lar/-ler`)
   for (const pl of PLURAL_SUFFIXES) {
     if (!str.startsWith(pl)) continue;
-    if (!respectsHarmonyStep(prevVowel, pl, isFirstSuffix)) continue;
+    if (!respectsHarmonyStep(prevVowel, pl, isFirstSuffix, strictBacknessHarmony))
+      continue;
     const nextRest = str.slice(pl.length);
     const nextVowel = findLastTurkishVowel(pl) ?? prevVowel;
     if (matchPossSlot(nextRest, false, false, nextVowel, false, true)) {
@@ -673,7 +694,8 @@ export function isValidTurkishSuffixChain(
     options?.stemLastVowel,
     true,
     true,
-    false
+    false,
+    Boolean(options?.strictBacknessHarmony)
   );
 }
 
@@ -686,7 +708,10 @@ export function isValidTurkishSuffixChain(
  * - common vowel-drop stems (`kayıt->kayd`, `metin->metn`, etc.)
  * - possessive-stem base for compound nouns ending in `ğı/ği/ğu/ğü` (`belleği -> bellek/belleğ`)
  */
-export function buildTurkishStemVariants(normalizedWord: string): StemVariant[] {
+export function buildTurkishStemVariants(
+  normalizedWord: string,
+  allowCompoundPossessiveDrop = false
+): StemVariant[] {
   const clean = normalizedWord.trim();
   if (!clean) return [];
 
@@ -746,8 +771,10 @@ export function buildTurkishStemVariants(normalizedWord: string): StemVariant[] 
   }
 
   // Turkish compound possessive noun head (`çeviri belleği` -> base `bellek` / `belleğ`,
-  // `kullanıcı sözleşmesi` -> base `sözleşme`)
-  if (clean.length >= 5) {
+  // `kullanıcı sözleşmesi` -> base `sözleşme`). Restricted to the final word of multi-word
+  // compounds (`termWords.length >= 2`) so standalone nouns like `demokrasi` do not drop
+  // `-si` and false-match unrelated stems like `demokrata`.
+  if (allowCompoundPossessiveDrop && clean.length >= 5) {
     if (/(?:ğı|ği|ğu|ğü)$/.test(clean)) {
       const rootWithSoft = clean.slice(0, -1); // belleğ
       const rootHard = clean.slice(0, -2) + 'k'; // bellek
@@ -795,7 +822,8 @@ function tokenizeNormalizedWords(normalizedText: string): TokenSpan[] {
 export function matchesTurkishInflectedWord(
   candidateWord: string,
   termWord: string,
-  turkishMode = true
+  turkishMode = true,
+  allowCompoundPossessiveDrop = false
 ): boolean {
   if (!candidateWord || !termWord) return false;
   if (candidateWord === termWord) return true;
@@ -807,7 +835,16 @@ export function matchesTurkishInflectedWord(
     const suffixPart = candidateWord.slice(aposIdx + 1);
     if (basePart === termWord) {
       if (!turkishMode) return true;
-      return isValidTurkishSuffixChain(suffixPart, false);
+      const lastBaseChar = basePart[basePart.length - 1];
+      const stemEndsWithVowel = TURKISH_VOWELS.has(lastBaseChar);
+      const stemEndsWithVoiceless =
+        !stemEndsWithVowel && VOICELESS_CONSONANTS.has(lastBaseChar);
+      return isValidTurkishSuffixChain(suffixPart, false, {
+        stemEndsWithVowel,
+        stemEndsWithVoiceless,
+        stemLastVowel: findLastTurkishVowel(basePart),
+        strictBacknessHarmony: true,
+      });
     }
   }
 
@@ -827,7 +864,10 @@ export function matchesTurkishInflectedWord(
   const cleanCandidate = candidateWord.replace(/['’]/g, '');
   if (cleanCandidate === termWord) return true;
 
-  const variants = buildTurkishStemVariants(termWord);
+  const variants = buildTurkishStemVariants(
+    termWord,
+    allowCompoundPossessiveDrop
+  );
   for (const variant of variants) {
     if (!cleanCandidate.startsWith(variant.stem)) continue;
     const remainder = cleanCandidate.slice(variant.stem.length);
@@ -891,10 +931,17 @@ export function matchesGlossaryTermInText(
       const candidate = textWords[i + j].word;
       const expected = termWords[j];
       const isLastWord = j === lastTermIdx;
+      const allowCompoundPossessiveDrop = isLastWord && termWords.length >= 2;
       const matched = isLastWord
-        ? matchesTurkishInflectedWord(candidate, expected, useTurkish)
+        ? matchesTurkishInflectedWord(
+            candidate,
+            expected,
+            useTurkish,
+            allowCompoundPossessiveDrop
+          )
         : candidate === expected ||
-          (useTurkish && matchesTurkishInflectedWord(candidate, expected, true));
+          (useTurkish &&
+            matchesTurkishInflectedWord(candidate, expected, true, false));
       if (!matched) {
         allMatched = false;
         break;

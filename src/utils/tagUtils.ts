@@ -27,7 +27,7 @@ export interface SubtitleMetrics {
  * 6. Literal escape sequences: \n, \t
  */
 const COMBINED_TAG_PATTERN =
-  '(\\[\\/?\\d+\\])|(\\{\\{[^{}]+\\}\\})|(\\{[a-zA-Z0-9_.-]+\\})|(<\\/?[a-zA-Z][a-zA-Z0-9-]*(?:\\s+[^<>]*?)?\\s*\\/?>)|(%(?:\\d+\\$)?(?:\\.\\d+)?[sdifuxXoegc])|(\\\\[nt])';
+  '(\\[(?:\\/?(?:h)?\\d+|(?:fn|en)\\d+)\\])|(\\{\\{[^{}]+\\}\\})|(\\{[a-zA-Z0-9_.-]+\\})|(<\\/?[a-zA-Z][a-zA-Z0-9-]*(?:\\s+[^<>]*?)?\\s*\\/?>)|(%(?:\\d+\\$)?(?:\\.\\d+)?[sdifuxXoegc])|(\\\\[nt])';
 
 export function extractTags(text: string): TagMatch[] {
   if (!text) return [];

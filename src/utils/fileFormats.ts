@@ -30,6 +30,8 @@ import {
   importMarkdownFile,
 } from './formats/markdownFormat';
 import { exportPoProject, importPoFile } from './formats/poFormat';
+import { exportPptxProject, importPptxFile } from './formats/pptxFormat';
+import { exportResxProject, importResxFile } from './formats/resxFormat';
 import {
   exportXlsxProject,
   importXlsxFile,
@@ -62,6 +64,9 @@ const DOCX_INLINE_CONTAINERS = new Set([
   'fldSimple',
   'ins',
   'moveTo',
+  'sdt',
+  'sdtContent',
+  'txbxContent',
 ]);
 
 const DOCX_SKIPPED_CONTAINERS = new Set([
@@ -70,6 +75,7 @@ const DOCX_SKIPPED_CONTAINERS = new Set([
   'del',
   'moveFrom',
   'pPr',
+  'sdtPr',
 ]);
 
 /**
@@ -124,6 +130,8 @@ export function detectFileFormat(fileName: string): ImportedFileFormat | null {
   if (lower.endsWith('.mqxliff')) return 'mqxliff';
   if (lower.endsWith('.docx')) return 'docx';
   if (lower.endsWith('.xlsx')) return 'xlsx';
+  if (lower.endsWith('.pptx')) return 'pptx';
+  if (lower.endsWith('.resx')) return 'resx';
   if (lower.endsWith('.txt')) return 'txt';
   if (lower.endsWith('.srt')) return 'srt';
   if (lower.endsWith('.json')) return 'json';
@@ -394,8 +402,13 @@ function removeParagraphTextNodes(container: Element): void {
       continue;
     }
 
-    if (local === 'hyperlink' || local === 'fldSimple') {
-      // Never remove <w:hyperlink> or <w:fldSimple>; only strip plain text inside them
+    if (
+      local === 'hyperlink' ||
+      local === 'fldSimple' ||
+      local === 'sdt' ||
+      local === 'sdtContent'
+    ) {
+      // Never remove <w:hyperlink>, <w:fldSimple>, or <w:sdt>/<w:sdtContent>; only strip plain text inside them
       removeParagraphTextNodes(el);
       continue;
     }
@@ -451,6 +464,30 @@ function placeDocxInsertionAnchor(doc: Document, pEl: Element): Comment {
     return anchor;
   }
 
+  if (
+    directTextChildren.length === 1 &&
+    directTextChildren[0].localName === 'sdt'
+  ) {
+    const sdtContent = getFirstChildByLocalName(
+      directTextChildren[0],
+      'sdtContent'
+    );
+    if (sdtContent) {
+      const firstSdtRun = Array.from(sdtContent.childNodes).find(
+        (n) =>
+          n.nodeType === Node.ELEMENT_NODE &&
+          (n as Element).localName === 'r' &&
+          getRunVisibleText(n as Element).length > 0
+      );
+      if (firstSdtRun) {
+        sdtContent.insertBefore(anchor, firstSdtRun);
+      } else {
+        sdtContent.appendChild(anchor);
+      }
+      return anchor;
+    }
+  }
+
   if (directTextChildren.length > 0) {
     pEl.insertBefore(anchor, directTextChildren[0]);
     return anchor;
@@ -466,6 +503,281 @@ function placeDocxInsertionAnchor(doc: Document, pEl: Element): Comment {
     pEl.appendChild(anchor);
   }
   return anchor;
+}
+
+type DocxInlinePiece =
+  | {
+      kind: 'text';
+      text: string;
+      rPrEl?: Element;
+      rPrXml: string;
+      hyperlinkOrder?: number;
+    }
+  | {
+      kind: 'note_ref';
+      noteKind: 'footnote' | 'endnote';
+      noteId: string;
+      hyperlinkOrder?: number;
+    };
+
+function extractNaturalNumericSuffix(path: string): number {
+  const m = path.match(/(\d+)\.xml$/i);
+  return m ? Number.parseInt(m[1], 10) : 0;
+}
+
+function collectDocxXmlParts(zip: JSZip): string[] {
+  const parts: string[] = [];
+  if (zip.file('word/document.xml')) {
+    parts.push('word/document.xml');
+  }
+
+  const headers: string[] = [];
+  const footers: string[] = [];
+  for (const name of Object.keys(zip.files)) {
+    const entry = zip.files[name];
+    if (!entry || entry.dir) continue;
+    if (/^word\/header\d*\.xml$/i.test(name)) {
+      headers.push(name);
+    } else if (/^word\/footer\d*\.xml$/i.test(name)) {
+      footers.push(name);
+    }
+  }
+  headers.sort(
+    (a, b) =>
+      extractNaturalNumericSuffix(a) - extractNaturalNumericSuffix(b) ||
+      a.localeCompare(b)
+  );
+  footers.sort(
+    (a, b) =>
+      extractNaturalNumericSuffix(a) - extractNaturalNumericSuffix(b) ||
+      a.localeCompare(b)
+  );
+  parts.push(...headers, ...footers);
+
+  if (zip.file('word/footnotes.xml')) {
+    parts.push('word/footnotes.xml');
+  }
+  if (zip.file('word/endnotes.xml')) {
+    parts.push('word/endnotes.xml');
+  }
+  return parts;
+}
+
+function isDocxSeparatorNoteParagraph(pEl: Element, partPath: string): boolean {
+  if (
+    partPath !== 'word/footnotes.xml' &&
+    partPath !== 'word/endnotes.xml'
+  ) {
+    return false;
+  }
+  let cur: Element | null = pEl.parentElement;
+  while (cur) {
+    if (cur.localName === 'footnote' || cur.localName === 'endnote') {
+      const noteType =
+        cur.getAttributeNS(WORD_NS, 'type') ||
+        cur.getAttribute('w:type') ||
+        cur.getAttribute('type') ||
+        '';
+      if (
+        noteType === 'separator' ||
+        noteType === 'continuationSeparator' ||
+        noteType === 'continuationNotice'
+      ) {
+        return true;
+      }
+      const noteId =
+        cur.getAttributeNS(WORD_NS, 'id') ||
+        cur.getAttribute('w:id') ||
+        cur.getAttribute('id') ||
+        '';
+      if (noteId === '-1' || noteId === '0') {
+        return true;
+      }
+      return false;
+    }
+    cur = cur.parentElement;
+  }
+  return false;
+}
+
+function isInsideMcFallbackWithChoice(pEl: Element): boolean {
+  let cur: Element | null = pEl.parentElement;
+  while (cur) {
+    if (cur.localName === 'Fallback') {
+      const altContent = cur.parentElement;
+      if (altContent && altContent.localName === 'AlternateContent') {
+        const hasChoice = Array.from(altContent.childNodes).some(
+          (n) =>
+            n.nodeType === Node.ELEMENT_NODE &&
+            (n as Element).localName === 'Choice'
+        );
+        if (hasChoice) return true;
+      }
+    }
+    cur = cur.parentElement;
+  }
+  return false;
+}
+
+function collectParagraphHyperlinks(pEl: Element): Element[] {
+  const links: Element[] = [];
+  const visit = (container: Element) => {
+    for (const node of Array.from(container.childNodes)) {
+      if (node.nodeType !== Node.ELEMENT_NODE) continue;
+      const el = node as Element;
+      const local = el.localName;
+      if (DOCX_SKIPPED_CONTAINERS.has(local)) continue;
+      if (local === 'hyperlink') {
+        links.push(el);
+      } else if (DOCX_INLINE_CONTAINERS.has(local)) {
+        visit(el);
+      }
+    }
+  };
+  visit(pEl);
+  return links;
+}
+
+function collectParagraphInlinePieces(
+  pEl: Element,
+  serializer: XMLSerializer
+): { pieces: DocxInlinePiece[]; hyperlinkCount: number } {
+  const pieces: DocxInlinePiece[] = [];
+  let hyperlinkCount = 0;
+
+  const visit = (container: Element, activeHyperlinkOrder?: number) => {
+    for (const node of Array.from(container.childNodes)) {
+      if (node.nodeType !== Node.ELEMENT_NODE) continue;
+      const el = node as Element;
+      const local = el.localName;
+      if (DOCX_SKIPPED_CONTAINERS.has(local)) continue;
+
+      if (local === 'r') {
+        const rPrEl = el.getElementsByTagNameNS(WORD_NS, 'rPr')[0];
+        const rPrXml = getRunFormattingKey(el, serializer);
+        let textBuf = '';
+        const flushText = () => {
+          if (textBuf.length > 0) {
+            pieces.push({
+              kind: 'text',
+              text: textBuf,
+              rPrEl,
+              rPrXml,
+              hyperlinkOrder: activeHyperlinkOrder,
+            });
+            textBuf = '';
+          }
+        };
+
+        for (const rChild of Array.from(el.childNodes)) {
+          if (rChild.nodeType !== Node.ELEMENT_NODE) continue;
+          const rChildEl = rChild as Element;
+          const rLocal = rChildEl.localName;
+          if (rLocal === 't') {
+            textBuf += rChildEl.textContent ?? '';
+          } else if (rLocal === 'tab') {
+            textBuf += '\t';
+          } else if (rLocal === 'br' || rLocal === 'cr') {
+            textBuf += '\n';
+          } else if (
+            rLocal === 'footnoteReference' ||
+            rLocal === 'endnoteReference'
+          ) {
+            flushText();
+            const noteId =
+              rChildEl.getAttributeNS(WORD_NS, 'id') ||
+              rChildEl.getAttribute('w:id') ||
+              rChildEl.getAttribute('id') ||
+              '';
+            if (noteId) {
+              pieces.push({
+                kind: 'note_ref',
+                noteKind:
+                  rLocal === 'footnoteReference' ? 'footnote' : 'endnote',
+                noteId,
+                hyperlinkOrder: activeHyperlinkOrder,
+              });
+            }
+          }
+        }
+        flushText();
+      } else if (local === 'hyperlink') {
+        const order = hyperlinkCount++;
+        visit(el, order);
+      } else if (DOCX_INLINE_CONTAINERS.has(local)) {
+        visit(el, activeHyperlinkOrder);
+      }
+    }
+  };
+
+  visit(pEl);
+  return { pieces, hyperlinkCount };
+}
+
+function collectParagraphNoteRefs(pEl: Element): Map<string, Element> {
+  const map = new Map<string, Element>();
+  const visit = (container: Element) => {
+    for (const node of Array.from(container.childNodes)) {
+      if (node.nodeType !== Node.ELEMENT_NODE) continue;
+      const el = node as Element;
+      const local = el.localName;
+      if (DOCX_SKIPPED_CONTAINERS.has(local)) continue;
+      if (local === 'r') {
+        for (const rChild of Array.from(el.childNodes)) {
+          if (rChild.nodeType !== Node.ELEMENT_NODE) continue;
+          const rEl = rChild as Element;
+          if (
+            rEl.localName === 'footnoteReference' ||
+            rEl.localName === 'endnoteReference'
+          ) {
+            const noteId =
+              rEl.getAttributeNS(WORD_NS, 'id') ||
+              rEl.getAttribute('w:id') ||
+              rEl.getAttribute('id') ||
+              '';
+            if (noteId) {
+              const kind =
+                rEl.localName === 'footnoteReference' ? 'footnote' : 'endnote';
+              map.set(`${kind}:${noteId}`, rEl);
+            }
+          }
+        }
+      } else if (DOCX_INLINE_CONTAINERS.has(local)) {
+        visit(el);
+      }
+    }
+  };
+  visit(pEl);
+  return map;
+}
+
+function detachOrSplitNoteRefRun(doc: Document, refEl: Element): Element {
+  const parentRun = refEl.parentElement;
+  if (!parentRun || parentRun.localName !== 'r') {
+    const wrapper = doc.createElementNS(WORD_NS, 'w:r');
+    wrapper.appendChild(refEl);
+    return wrapper;
+  }
+
+  const otherProtected = Array.from(parentRun.childNodes).some(
+    (n) =>
+      n.nodeType === Node.ELEMENT_NODE &&
+      n !== refEl &&
+      (n as Element).localName !== 'rPr'
+  );
+  if (!otherProtected) {
+    return parentRun;
+  }
+
+  // The run holds other protected elements (e.g., <w:drawing/>) alongside the note reference.
+  // Split the note reference into its own run cloning <w:rPr> so neither node is displaced.
+  const clonedRun = doc.createElementNS(WORD_NS, 'w:r');
+  const origRPr = getFirstChildByLocalName(parentRun, 'rPr');
+  if (origRPr) {
+    clonedRun.appendChild(origRPr.cloneNode(true));
+  }
+  clonedRun.appendChild(refEl);
+  return clonedRun;
 }
 
 async function importDocxFile(
@@ -488,119 +800,232 @@ async function importDocxFile(
     );
   }
 
-  const docFile = zip.file('word/document.xml');
-  if (!docFile) {
+  if (!zip.file('word/document.xml')) {
     throw new Error(
       'Geçersiz .docx dosyası: arşiv içinde word/document.xml bulunamadı.'
     );
   }
 
-  let xmlText: string;
-  try {
-    xmlText = await docFile.async('string');
-  } catch {
-    throw new Error(
-      'Bozuk .docx dosyası: word/document.xml sıkıştırılmış içeriği okunamadı.'
-    );
-  }
-
+  const xmlParts = collectDocxXmlParts(zip);
   const parser = new DOMParser();
-  const doc = parser.parseFromString(xmlText, 'application/xml');
-  if (doc.querySelector('parsererror')) {
-    throw new Error(
-      'Bozuk .docx dosyası: Word belge XML içeriği ayrıştırılamadı.'
-    );
-  }
-
   const serializer = new XMLSerializer();
-  const paragraphs = Array.from(doc.getElementsByTagNameNS(WORD_NS, 'p'));
   const segments: Segment[] = [];
   let segIndex = 1;
 
-  paragraphs.forEach((pEl, pIdx) => {
-    const runs = collectParagraphTextRuns(pEl);
-    if (runs.length === 0) return;
+  for (const partPath of xmlParts) {
+    const partFile = zip.file(partPath);
+    if (!partFile) continue;
 
-    const runInfos = runs
-      .map((rEl) => {
-        const text = getRunVisibleText(rEl);
-        const rPrEl = rEl.getElementsByTagNameNS(WORD_NS, 'rPr')[0];
-        const rPrXml = getRunFormattingKey(rEl, serializer);
-        return { text, rPrEl, rPrXml };
-      })
-      .filter((info) => info.text.length > 0);
-
-    if (runInfos.length === 0) return;
-
-    // Determine whether paragraph has mixed inline styles (e.g. bold/italic spans)
-    const distinctKeys = new Set(runInfos.map((r) => r.rPrXml));
-    const hasMixedFormatting =
-      distinctKeys.size > 1 &&
-      runInfos.some((r) => hasInlineFormatting(r.rPrEl));
-
-    // Merge consecutive runs sharing the same formatting key
-    const merged: Array<{ text: string; rPrXml: string; isStyled: boolean }> =
-      [];
-    for (const info of runInfos) {
-      const prev = merged[merged.length - 1];
-      if (prev && prev.rPrXml === info.rPrXml) {
-        prev.text += info.text;
-      } else {
-        merged.push({
-          text: info.text,
-          rPrXml: info.rPrXml,
-          isStyled: hasInlineFormatting(info.rPrEl),
-        });
+    let xmlText: string;
+    try {
+      xmlText = await partFile.async('string');
+    } catch {
+      if (partPath === 'word/document.xml') {
+        throw new Error(
+          'Bozuk .docx dosyası: word/document.xml sıkıştırılmış içeriği okunamadı.'
+        );
       }
+      continue;
     }
 
-    let sourceStr = '';
-    const docxTags: Record<string, string> = {};
+    const doc = parser.parseFromString(xmlText, 'application/xml');
+    if (doc.querySelector('parsererror')) {
+      if (partPath === 'word/document.xml') {
+        throw new Error(
+          'Bozuk .docx dosyası: Word belge XML içeriği ayrıştırılamadı.'
+        );
+      }
+      continue;
+    }
 
-    if (!hasMixedFormatting) {
-      sourceStr = merged.map((m) => m.text).join('');
-    } else {
+    const paragraphs = Array.from(doc.getElementsByTagNameNS(WORD_NS, 'p'));
+
+    paragraphs.forEach((pEl, pIdx) => {
+      if (isDocxSeparatorNoteParagraph(pEl, partPath)) return;
+      if (isInsideMcFallbackWithChoice(pEl)) return;
+
+      const { pieces, hyperlinkCount } = collectParagraphInlinePieces(
+        pEl,
+        serializer
+      );
+      const textPieces = pieces.filter(
+        (p): p is Extract<DocxInlinePiece, { kind: 'text' }> =>
+          p.kind === 'text'
+      );
+      if (textPieces.length === 0) return;
+
+      const hasOutsideHyperlinkText = textPieces.some(
+        (p) => p.hyperlinkOrder === undefined
+      );
+      const useHyperlinkTags =
+        hyperlinkCount > 1 ||
+        (hyperlinkCount === 1 && hasOutsideHyperlinkText);
+
+      // Determine whether paragraph has mixed inline styles (e.g. bold/italic spans)
+      const distinctKeys = new Set(textPieces.map((r) => r.rPrXml));
+      const hasMixedFormatting =
+        distinctKeys.size > 1 &&
+        textPieces.some((r) => hasInlineFormatting(r.rPrEl));
       const baseKey =
-        merged.find((m) => !m.isStyled)?.rPrXml ?? merged[0].rPrXml;
-      let tagNum = 1;
-      for (const span of merged) {
-        if (span.rPrXml !== baseKey && span.text.trim().length > 0) {
-          const id = String(tagNum++);
-          docxTags[id] = span.rPrXml;
-          sourceStr += `[${id}]${span.text}[/${id}]`;
+        textPieces.find((m) => !hasInlineFormatting(m.rPrEl))?.rPrXml ??
+        textPieces[0].rPrXml;
+
+      // Merge consecutive text pieces sharing the same hyperlinkOrder and formatting key
+      type MergedToken =
+        | {
+            kind: 'text';
+            text: string;
+            rPrXml: string;
+            isStyled: boolean;
+            hyperlinkOrder?: number;
+          }
+        | {
+            kind: 'note_ref';
+            noteKind: 'footnote' | 'endnote';
+            noteId: string;
+            hyperlinkOrder?: number;
+          };
+
+      const merged: MergedToken[] = [];
+      for (const piece of pieces) {
+        if (piece.kind === 'note_ref') {
+          merged.push({
+            kind: 'note_ref',
+            noteKind: piece.noteKind,
+            noteId: piece.noteId,
+            hyperlinkOrder: piece.hyperlinkOrder,
+          });
+          continue;
+        }
+        const prev = merged[merged.length - 1];
+        if (
+          prev &&
+          prev.kind === 'text' &&
+          prev.rPrXml === piece.rPrXml &&
+          prev.hyperlinkOrder === piece.hyperlinkOrder
+        ) {
+          prev.text += piece.text;
         } else {
-          sourceStr += span.text;
+          merged.push({
+            kind: 'text',
+            text: piece.text,
+            rPrXml: piece.rPrXml,
+            isStyled: hasInlineFormatting(piece.rPrEl),
+            hyperlinkOrder: piece.hyperlinkOrder,
+          });
         }
       }
-    }
 
-    const trimmed = sourceStr.trim();
-    if (!trimmed) return;
+      let sourceStr = '';
+      const docxTags: Record<string, string> = {};
+      const docxHyperlinks: Record<string, { order: number; rPrXml?: string }> =
+        {};
+      const docxNoteRefs: Record<
+        string,
+        { kind: 'footnote' | 'endnote'; id: string }
+      > = {};
 
-    const hasInlineDocxTags = Object.keys(docxTags).length > 0;
-    const sentences = hasInlineDocxTags
-      ? [trimmed]
-      : splitLineIntoSentences(trimmed, sourceLang);
-    const parts = sentences.length > 0 ? sentences : [trimmed];
-    const groupId = parts.length > 1 ? `docx-p-${pIdx}` : undefined;
+      let styleTagNum = 1;
+      let hyperlinkTagNum = 1;
+      let fnCounter = 1;
+      let enCounter = 1;
 
-    parts.forEach((sentence, sIdx) => {
-      segments.push({
-        id: `seg-${segIndex}`,
-        index: segIndex,
-        lineGroup: segIndex - 1,
-        source: sentence,
-        target: '',
-        meta: {
-          paragraphIndex: pIdx,
-          ...(groupId ? { exportGroupId: groupId } : {}),
-          ...(sIdx > 0 ? { joinWithPrev: ' ' as const } : {}),
-          docxTags: hasInlineDocxTags ? docxTags : undefined,
-        },
+      const emitTextSpan = (span: Extract<MergedToken, { kind: 'text' }>) => {
+        if (
+          hasMixedFormatting &&
+          span.rPrXml !== baseKey &&
+          span.text.trim().length > 0
+        ) {
+          const id = String(styleTagNum++);
+          docxTags[id] = span.rPrXml;
+          return `[${id}]${span.text}[/${id}]`;
+        }
+        return span.text;
+      };
+
+      const emitNoteRef = (
+        token: Extract<MergedToken, { kind: 'note_ref' }>
+      ) => {
+        const tagId =
+          token.noteKind === 'footnote'
+            ? `fn${fnCounter++}`
+            : `en${enCounter++}`;
+        docxNoteRefs[tagId] = { kind: token.noteKind, id: token.noteId };
+        return `[${tagId}]`;
+      };
+
+      let i = 0;
+      while (i < merged.length) {
+        const tok = merged[i];
+        if (useHyperlinkTags && tok.hyperlinkOrder !== undefined) {
+          const order = tok.hyperlinkOrder;
+          let inner = '';
+          let linkBaseRPr: string | undefined;
+          while (i < merged.length && merged[i].hyperlinkOrder === order) {
+            const sub = merged[i];
+            if (sub.kind === 'text') {
+              if (linkBaseRPr === undefined && sub.rPrXml) {
+                linkBaseRPr = sub.rPrXml;
+              }
+              inner += emitTextSpan(sub);
+            } else {
+              inner += emitNoteRef(sub);
+            }
+            i++;
+          }
+          if (inner.length > 0) {
+            const hTagId = `h${hyperlinkTagNum++}`;
+            docxHyperlinks[hTagId] = { order, rPrXml: linkBaseRPr };
+            sourceStr += `[${hTagId}]${inner}[/${hTagId}]`;
+          }
+          continue;
+        }
+
+        if (tok.kind === 'text') {
+          sourceStr += emitTextSpan(tok);
+        } else {
+          sourceStr += emitNoteRef(tok);
+        }
+        i++;
+      }
+
+      const trimmed = sourceStr.trim();
+      if (!trimmed) return;
+
+      const hasInlineStyleTags = Object.keys(docxTags).length > 0;
+      const hasHyperlinkTags = Object.keys(docxHyperlinks).length > 0;
+      const hasNoteRefTags = Object.keys(docxNoteRefs).length > 0;
+      const hasInlineDocxTags =
+        hasInlineStyleTags || hasHyperlinkTags || hasNoteRefTags;
+
+      const sentences = hasInlineDocxTags
+        ? [trimmed]
+        : splitLineIntoSentences(trimmed, sourceLang);
+      const parts = sentences.length > 0 ? sentences : [trimmed];
+      const groupId =
+        parts.length > 1 ? `docx-${partPath}-p-${pIdx}` : undefined;
+
+      parts.forEach((sentence, sIdx) => {
+        segments.push({
+          id: `seg-${segIndex}`,
+          index: segIndex,
+          lineGroup: segIndex - 1,
+          source: sentence,
+          target: '',
+          meta: {
+            docxPartPath: partPath,
+            paragraphIndex: pIdx,
+            ...(groupId ? { exportGroupId: groupId } : {}),
+            ...(sIdx > 0 ? { joinWithPrev: ' ' as const } : {}),
+            docxTags: hasInlineStyleTags ? docxTags : undefined,
+            docxHyperlinks: hasHyperlinkTags ? docxHyperlinks : undefined,
+            docxNoteRefs: hasNoteRefTags ? docxNoteRefs : undefined,
+          },
+        });
+        segIndex++;
       });
-      segIndex++;
     });
-  });
+  }
 
   if (segments.length === 0) {
     throw new Error(
@@ -663,6 +1088,131 @@ function buildDocxRun(
   return rEl;
 }
 
+function appendStyledDocxRuns(
+  doc: Document,
+  targetParent: Node,
+  beforeNode: Node | null,
+  text: string,
+  fallbackRPrXml: string | null,
+  docxTags?: Record<string, string>
+): void {
+  if (!text) return;
+
+  const insert = (runEl: Element) => {
+    if (beforeNode && beforeNode.parentNode === targetParent) {
+      targetParent.insertBefore(runEl, beforeNode);
+    } else {
+      targetParent.appendChild(runEl);
+    }
+  };
+
+  if (!docxTags || Object.keys(docxTags).length === 0) {
+    const cleanText = text.replace(/\[(?:\/?(?:h)?\d+|(?:fn|en)\d+)\]/g, '');
+    if (cleanText.length > 0) {
+      insert(buildDocxRun(doc, cleanText, fallbackRPrXml));
+    }
+    return;
+  }
+
+  const tagRegex = /\[(\d+)\]([\s\S]*?)\[\/\1\]/g;
+  let lastIdx = 0;
+  for (const m of text.matchAll(tagRegex)) {
+    const start = m.index ?? 0;
+    if (start > lastIdx) {
+      const plain = text
+        .slice(lastIdx, start)
+        .replace(/\[(?:\/?(?:h)?\d+|(?:fn|en)\d+)\]/g, '');
+      if (plain.length > 0) {
+        insert(buildDocxRun(doc, plain, fallbackRPrXml));
+      }
+    }
+    const tagId = m[1];
+    const innerText = m[2].replace(/\[(?:\/?(?:h)?\d+|(?:fn|en)\d+)\]/g, '');
+    const rPrXml = docxTags[tagId] ?? fallbackRPrXml;
+    if (innerText.length > 0) {
+      insert(buildDocxRun(doc, innerText, rPrXml));
+    }
+    lastIdx = start + m[0].length;
+  }
+  if (lastIdx < text.length) {
+    const tail = text
+      .slice(lastIdx)
+      .replace(/\[(?:\/?(?:h)?\d+|(?:fn|en)\d+)\]/g, '');
+    if (tail.length > 0) {
+      insert(buildDocxRun(doc, tail, fallbackRPrXml));
+    }
+  }
+}
+
+function appendStructuredDocxFragment(
+  doc: Document,
+  targetParent: Node,
+  beforeNode: Node | null,
+  fragmentText: string,
+  fallbackRPrXml: string | null,
+  docxTags: Record<string, string> | undefined,
+  docxNoteRefs:
+    | Record<string, { kind: 'footnote' | 'endnote'; id: string }>
+    | undefined,
+  noteRefMap: Map<string, Element>,
+  placedNoteKeys: Set<string>
+): void {
+  if (!fragmentText) return;
+  if (!docxNoteRefs || Object.keys(docxNoteRefs).length === 0) {
+    appendStyledDocxRuns(
+      doc,
+      targetParent,
+      beforeNode,
+      fragmentText,
+      fallbackRPrXml,
+      docxTags
+    );
+    return;
+  }
+
+  const noteRegex = /\[((?:fn|en)\d+)\]/g;
+  let lastIdx = 0;
+  for (const m of fragmentText.matchAll(noteRegex)) {
+    const start = m.index ?? 0;
+    if (start > lastIdx) {
+      appendStyledDocxRuns(
+        doc,
+        targetParent,
+        beforeNode,
+        fragmentText.slice(lastIdx, start),
+        fallbackRPrXml,
+        docxTags
+      );
+    }
+    const tagId = m[1];
+    const refMeta = docxNoteRefs[tagId];
+    if (refMeta) {
+      const mapKey = `${refMeta.kind}:${refMeta.id}`;
+      const refEl = noteRefMap.get(mapKey);
+      if (refEl && !placedNoteKeys.has(mapKey)) {
+        placedNoteKeys.add(mapKey);
+        const refRun = detachOrSplitNoteRefRun(doc, refEl);
+        if (beforeNode && beforeNode.parentNode === targetParent) {
+          targetParent.insertBefore(refRun, beforeNode);
+        } else {
+          targetParent.appendChild(refRun);
+        }
+      }
+    }
+    lastIdx = start + m[0].length;
+  }
+  if (lastIdx < fragmentText.length) {
+    appendStyledDocxRuns(
+      doc,
+      targetParent,
+      beforeNode,
+      fragmentText.slice(lastIdx),
+      fallbackRPrXml,
+      docxTags
+    );
+  }
+}
+
 async function exportDocxProject(
   project: Project,
   segments: Segment[],
@@ -712,148 +1262,260 @@ async function exportDocxProject(
     throw new Error('Orijinal .docx arşivi okunamadı.');
   }
 
-  const docFile = zip.file('word/document.xml');
-  if (!docFile) {
+  if (!zip.file('word/document.xml')) {
     throw new Error('word/document.xml bulunamadı.');
   }
 
-  const xmlText = await docFile.async('string');
   const parser = new DOMParser();
-  const doc = parser.parseFromString(xmlText, 'application/xml');
-  if (doc.querySelector('parsererror')) {
-    throw new Error('Word XML şablonu ayrıştırılamadı.');
-  }
-
   const serializer = new XMLSerializer();
-  const paragraphs = Array.from(doc.getElementsByTagNameNS(WORD_NS, 'p'));
 
-  // Group split sub-segments belonging to the same original DOCX paragraph
-  // and collect paragraphs absorbed via cross-paragraph merges.
-  const groupedByParagraph = new Map<number, Segment[]>();
-  const consumedParagraphIndices = new Set<number>();
+  // Group segments and consumed paragraph indices by DOCX XML part path
+  // (defaulting legacy segments without docxPartPath to 'word/document.xml').
+  const partsToUpdate = new Map<
+    string,
+    {
+      groupedByParagraph: Map<number, Segment[]>;
+      consumedParagraphIndices: Set<number>;
+    }
+  >();
+
+  const ensurePartBucket = (partPath: string) => {
+    let bucket = partsToUpdate.get(partPath);
+    if (!bucket) {
+      bucket = {
+        groupedByParagraph: new Map<number, Segment[]>(),
+        consumedParagraphIndices: new Set<number>(),
+      };
+      partsToUpdate.set(partPath, bucket);
+    }
+    return bucket;
+  };
 
   for (const seg of segments) {
+    const partPath = seg.meta?.docxPartPath ?? 'word/document.xml';
     const pIdx = seg.meta?.paragraphIndex;
-    if (pIdx !== undefined && paragraphs[pIdx]) {
-      const list = groupedByParagraph.get(pIdx);
+    const bucket = ensurePartBucket(partPath);
+    if (pIdx !== undefined) {
+      const list = bucket.groupedByParagraph.get(pIdx);
       if (list) {
         list.push(seg);
       } else {
-        groupedByParagraph.set(pIdx, [seg]);
+        bucket.groupedByParagraph.set(pIdx, [seg]);
       }
     }
     if (Array.isArray(seg.meta?.consumedParagraphIndices)) {
       for (const cIdx of seg.meta.consumedParagraphIndices) {
-        consumedParagraphIndices.add(cIdx);
+        bucket.consumedParagraphIndices.add(cIdx);
       }
     }
   }
 
-  for (const [pIdx, group] of groupedByParagraph.entries()) {
-    const pEl = paragraphs[pIdx];
-    if (!pEl) continue;
-
-    const finalText = combineGroupSegmentTexts(group, ' ', emptySegmentPolicy);
-    let mergedDocxTags: Record<string, string> | undefined;
-    for (const seg of group) {
-      if (seg.meta?.docxTags) {
-        mergedDocxTags = { ...(mergedDocxTags ?? {}), ...seg.meta.docxTags };
+  for (const [partPath, bucket] of partsToUpdate.entries()) {
+    const partFile = zip.file(partPath);
+    if (!partFile) {
+      if (partPath === 'word/document.xml') {
+        throw new Error('word/document.xml bulunamadı.');
       }
+      continue;
     }
 
-    const existingRuns = collectParagraphTextRuns(pEl);
-    if (existingRuns.length === 0) continue;
+    const xmlText = await partFile.async('string');
+    const doc = parser.parseFromString(xmlText, 'application/xml');
+    if (doc.querySelector('parsererror')) {
+      if (partPath === 'word/document.xml') {
+        throw new Error('Word XML şablonu ayrıştırılamadı.');
+      }
+      continue;
+    }
 
-    // Preserve base rPr from the first non-styled text run (or first text run)
-    const baseRun =
-      existingRuns.find(
-        (r) =>
-          !hasInlineFormatting(r.getElementsByTagNameNS(WORD_NS, 'rPr')[0])
-      ) ?? existingRuns[0];
-    const baseRPrXml = getRunFormattingKey(baseRun, serializer) || null;
+    const paragraphs = Array.from(doc.getElementsByTagNameNS(WORD_NS, 'p'));
 
-    // Anchor insertion point before stripping plain text runs so footnotes,
-    // endnotes, bookmarks, comments, drawings, fields, and hyperlinks stay in order.
-    const anchor = placeDocxInsertionAnchor(doc, pEl);
-    removeParagraphTextNodes(pEl);
+    for (const [pIdx, group] of bucket.groupedByParagraph.entries()) {
+      const pEl = paragraphs[pIdx];
+      if (!pEl) continue;
 
-    const insertRun = (runEl: Element) => {
+      const finalText = combineGroupSegmentTexts(
+        group,
+        ' ',
+        emptySegmentPolicy
+      );
+      let mergedDocxTags: Record<string, string> | undefined;
+      let mergedDocxHyperlinks:
+        | Record<string, { order: number; rPrXml?: string }>
+        | undefined;
+      let mergedDocxNoteRefs:
+        | Record<string, { kind: 'footnote' | 'endnote'; id: string }>
+        | undefined;
+
+      for (const seg of group) {
+        if (seg.meta?.docxTags) {
+          mergedDocxTags = { ...(mergedDocxTags ?? {}), ...seg.meta.docxTags };
+        }
+        if (seg.meta?.docxHyperlinks) {
+          mergedDocxHyperlinks = {
+            ...(mergedDocxHyperlinks ?? {}),
+            ...seg.meta.docxHyperlinks,
+          };
+        }
+        if (seg.meta?.docxNoteRefs) {
+          mergedDocxNoteRefs = {
+            ...(mergedDocxNoteRefs ?? {}),
+            ...seg.meta.docxNoteRefs,
+          };
+        }
+      }
+
+      const existingRuns = collectParagraphTextRuns(pEl);
+      if (existingRuns.length === 0) continue;
+
+      // Capture existing hyperlinks and footnote/endnote reference elements before stripping text
+      const hyperlinkNodes = collectParagraphHyperlinks(pEl);
+      const noteRefMap = collectParagraphNoteRefs(pEl);
+      const placedNoteKeys = new Set<string>();
+
+      // Preserve base rPr from the first non-styled text run (or first text run)
+      const baseRun =
+        existingRuns.find(
+          (r) =>
+            !hasInlineFormatting(r.getElementsByTagNameNS(WORD_NS, 'rPr')[0])
+        ) ?? existingRuns[0];
+      const baseRPrXml = getRunFormattingKey(baseRun, serializer) || null;
+
+      // Anchor insertion point before stripping plain text runs so footnotes,
+      // endnotes, bookmarks, comments, drawings, fields, and hyperlinks stay in order.
+      const anchor = placeDocxInsertionAnchor(doc, pEl);
+      removeParagraphTextNodes(pEl);
+
+      const insertParent = anchor.parentNode ?? pEl;
+      const insertBefore = anchor.parentNode ? anchor : null;
+
+      if (finalText.length > 0) {
+        if (
+          mergedDocxHyperlinks &&
+          Object.keys(mergedDocxHyperlinks).length > 0
+        ) {
+          const linkRegex = /\[(h\d+)\]([\s\S]*?)\[\/\1\]/g;
+          let lastIdx = 0;
+          for (const m of finalText.matchAll(linkRegex)) {
+            const start = m.index ?? 0;
+            if (start > lastIdx) {
+              appendStructuredDocxFragment(
+                doc,
+                insertParent,
+                insertBefore,
+                finalText.slice(lastIdx, start),
+                baseRPrXml,
+                mergedDocxTags,
+                mergedDocxNoteRefs,
+                noteRefMap,
+                placedNoteKeys
+              );
+            }
+            const hTagId = m[1];
+            const innerText = m[2];
+            const linkMeta = mergedDocxHyperlinks[hTagId];
+            const linkEl =
+              linkMeta !== undefined ? hyperlinkNodes[linkMeta.order] : undefined;
+
+            if (linkEl) {
+              if (insertBefore && insertBefore.parentNode === insertParent) {
+                insertParent.insertBefore(linkEl, insertBefore);
+              } else {
+                insertParent.appendChild(linkEl);
+              }
+              appendStructuredDocxFragment(
+                doc,
+                linkEl,
+                null,
+                innerText,
+                linkMeta.rPrXml ?? baseRPrXml,
+                mergedDocxTags,
+                mergedDocxNoteRefs,
+                noteRefMap,
+                placedNoteKeys
+              );
+            } else {
+              appendStructuredDocxFragment(
+                doc,
+                insertParent,
+                insertBefore,
+                innerText,
+                baseRPrXml,
+                mergedDocxTags,
+                mergedDocxNoteRefs,
+                noteRefMap,
+                placedNoteKeys
+              );
+            }
+            lastIdx = start + m[0].length;
+          }
+          if (lastIdx < finalText.length) {
+            appendStructuredDocxFragment(
+              doc,
+              insertParent,
+              insertBefore,
+              finalText.slice(lastIdx),
+              baseRPrXml,
+              mergedDocxTags,
+              mergedDocxNoteRefs,
+              noteRefMap,
+              placedNoteKeys
+            );
+          }
+        } else {
+          appendStructuredDocxFragment(
+            doc,
+            insertParent,
+            insertBefore,
+            finalText,
+            baseRPrXml,
+            mergedDocxTags,
+            mergedDocxNoteRefs,
+            noteRefMap,
+            placedNoteKeys
+          );
+        }
+      }
+
       if (anchor.parentNode) {
-        anchor.parentNode.insertBefore(runEl, anchor);
-      } else {
-        pEl.appendChild(runEl);
-      }
-    };
-
-    if (finalText.length > 0) {
-      if (!mergedDocxTags || Object.keys(mergedDocxTags).length === 0) {
-        const cleanText = finalText.replace(/\[\/?\d+\]/g, '');
-        if (cleanText.length > 0) {
-          insertRun(buildDocxRun(doc, cleanText, baseRPrXml));
-        }
-      } else {
-        const tagRegex = /\[(\d+)\]([\s\S]*?)\[\/\1\]/g;
-        let lastIdx = 0;
-        for (const m of finalText.matchAll(tagRegex)) {
-          const start = m.index ?? 0;
-          if (start > lastIdx) {
-            const plain = finalText.slice(lastIdx, start);
-            insertRun(buildDocxRun(doc, plain, baseRPrXml));
-          }
-          const tagId = m[1];
-          const innerText = m[2];
-          const rPrXml = mergedDocxTags[tagId] ?? baseRPrXml;
-          insertRun(buildDocxRun(doc, innerText, rPrXml));
-          lastIdx = start + m[0].length;
-        }
-        if (lastIdx < finalText.length) {
-          const tail = finalText.slice(lastIdx).replace(/\[\/?\d+\]/g, '');
-          if (tail.length > 0) {
-            insertRun(buildDocxRun(doc, tail, baseRPrXml));
-          }
-        }
+        anchor.parentNode.removeChild(anchor);
       }
     }
 
-    if (anchor.parentNode) {
-      anchor.parentNode.removeChild(anchor);
+    // Cleanly remove or clear paragraphs consumed by consecutive DOCX paragraph merges.
+    for (const cIdx of bucket.consumedParagraphIndices) {
+      if (bucket.groupedByParagraph.has(cIdx)) continue;
+      const consumedPEl = paragraphs[cIdx];
+      if (!consumedPEl) continue;
+
+      const hasSectPr =
+        consumedPEl.getElementsByTagNameNS(WORD_NS, 'sectPr').length > 0;
+      const hasProtected = paragraphHasProtectedNodes(consumedPEl);
+      const parentEl = consumedPEl.parentElement;
+      const isSoleParagraphInTableCell =
+        parentEl?.localName === 'tc' &&
+        Array.from(parentEl.childNodes).filter(
+          (n) =>
+            n.nodeType === Node.ELEMENT_NODE &&
+            (n as Element).localName === 'p'
+        ).length <= 1;
+
+      if (
+        !hasSectPr &&
+        !hasProtected &&
+        !isSoleParagraphInTableCell &&
+        consumedPEl.parentNode
+      ) {
+        consumedPEl.parentNode.removeChild(consumedPEl);
+      } else {
+        removeParagraphTextNodes(consumedPEl);
+      }
     }
+
+    const updatedXml = serializer.serializeToString(doc);
+    zip.file(partPath, updatedXml);
   }
 
-  // Cleanly remove or clear paragraphs consumed by consecutive DOCX paragraph merges.
-  // Preserves OOXML validity (never removes a paragraph holding <w:sectPr>, footnotes,
-  // endnotes, drawings, bookmarks, comments, hyperlinks, fields, or the sole <w:p> inside <w:tc>).
-  for (const cIdx of consumedParagraphIndices) {
-    if (groupedByParagraph.has(cIdx)) continue;
-    const consumedPEl = paragraphs[cIdx];
-    if (!consumedPEl) continue;
-
-    const hasSectPr =
-      consumedPEl.getElementsByTagNameNS(WORD_NS, 'sectPr').length > 0;
-    const hasProtected = paragraphHasProtectedNodes(consumedPEl);
-    const parentEl = consumedPEl.parentElement;
-    const isSoleParagraphInTableCell =
-      parentEl?.localName === 'tc' &&
-      Array.from(parentEl.childNodes).filter(
-        (n) =>
-          n.nodeType === Node.ELEMENT_NODE &&
-          (n as Element).localName === 'p'
-      ).length <= 1;
-
-    if (
-      !hasSectPr &&
-      !hasProtected &&
-      !isSoleParagraphInTableCell &&
-      consumedPEl.parentNode
-    ) {
-      consumedPEl.parentNode.removeChild(consumedPEl);
-    } else {
-      removeParagraphTextNodes(consumedPEl);
-    }
-  }
-
-  const updatedXml = serializer.serializeToString(doc);
-  zip.file('word/document.xml', updatedXml);
   const outBytes = await zip.generateAsync({
     type: 'uint8array',
     mimeType:
@@ -1916,7 +2578,7 @@ export async function importTranslationFile(
   const format = detectFileFormat(file.name);
   if (!format) {
     throw new Error(
-      `Desteklenmeyen dosya biçimi: "${file.name}". Desteklenen formatlar: .docx, .xlsx, .txt, .md, .srt, .json, .yaml/.yml, .po/.pot, .xliff/.xlf, .sdlxliff, .mqxliff`
+      `Desteklenmeyen dosya biçimi: "${file.name}". Desteklenen formatlar: .docx, .xlsx, .pptx, .resx, .txt, .md, .srt, .json, .yaml/.yml, .po/.pot, .xliff/.xlf, .sdlxliff, .mqxliff`
     );
   }
 
@@ -1951,6 +2613,10 @@ export async function importTranslationFile(
       return importMarkdownFile(file, srcLang);
     case 'xlsx':
       return importXlsxFile(file, options?.xlsxOptions);
+    case 'pptx':
+      return importPptxFile(file, srcLang);
+    case 'resx':
+      return importResxFile(file);
   }
 }
 
@@ -1987,5 +2653,9 @@ export async function exportOriginalFormat(
       return exportMarkdownProject(project, segments, options);
     case 'xlsx':
       return exportXlsxProject(project, segments, options);
+    case 'pptx':
+      return exportPptxProject(project, segments, options);
+    case 'resx':
+      return exportResxProject(project, segments, options);
   }
 }

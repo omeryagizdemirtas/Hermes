@@ -64,6 +64,8 @@ interface HeaderProps {
 const FORMAT_EXT_LABEL: Record<ImportedFileFormat, string> = {
   docx: '.docx',
   xlsx: '.xlsx',
+  pptx: '.pptx',
+  resx: '.resx',
   txt: '.txt',
   md: '.md',
   srt: '.srt',

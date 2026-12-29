@@ -1,3 +1,5 @@
+import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   SAMPLE_GLOSSARY,
@@ -192,81 +194,140 @@ export function useProjects({
   const latestProjectsRef = useRef({ projects, activeProjectId });
   latestProjectsRef.current = { projects, activeProjectId };
 
-  const flushPendingProjectSaves = useCallback(
-    async (projs: Project[], activeId: string) => {
-      if (!isProjectsHydratedRef.current) return;
+  // Single in-flight save mutex + lightweight follow-up queue so rapid edits during
+  // a large .docx/.xlsx/.pptx save never trigger concurrent duplicate binary writes
+  const inFlightSavePromiseRef = useRef<Promise<void> | null>(null);
+  const resaveRequestedRef = useRef<boolean>(false);
 
-      if (isTauriRuntime()) {
-        const dirtyIds = Array.from(dirtyProjectIdsRef.current);
-        const shouldSaveOrder = orderDirtyRef.current;
-        if (dirtyIds.length === 0 && !shouldSaveOrder) return;
+  const flushPendingProjectSaves = useCallback(async () => {
+    if (!isProjectsHydratedRef.current) return;
 
-        dirtyProjectIdsRef.current.clear();
-        orderDirtyRef.current = false;
+    if (inFlightSavePromiseRef.current) {
+      resaveRequestedRef.current = true;
+      await inFlightSavePromiseRef.current;
+      return;
+    }
 
-        try {
-          for (const id of dirtyIds) {
-            const idx = projs.findIndex((p) => p.id === id);
-            if (idx !== -1) {
-              await saveProjectToStorage(projs[idx], idx);
+    const runSaveLoop = async () => {
+      do {
+        resaveRequestedRef.current = false;
+
+        if (isTauriRuntime()) {
+          const dirtyIds = Array.from(dirtyProjectIdsRef.current);
+          const shouldSaveOrder = orderDirtyRef.current;
+          if (dirtyIds.length === 0 && !shouldSaveOrder) {
+            continue;
+          }
+
+          dirtyProjectIdsRef.current.clear();
+          orderDirtyRef.current = false;
+
+          try {
+            for (const id of dirtyIds) {
+              const currentProjects = latestProjectsRef.current.projects;
+              const idx = currentProjects.findIndex((p) => p.id === id);
+              if (idx !== -1) {
+                await saveProjectToStorage(currentProjects[idx], idx);
+              }
             }
-          }
-          if (shouldSaveOrder) {
-            await saveProjectsOrderToStorage(
-              projs.map((p) => p.id),
-              activeId
+            if (shouldSaveOrder) {
+              const snap = latestProjectsRef.current;
+              await saveProjectsOrderToStorage(
+                snap.projects.map((p) => p.id),
+                snap.activeProjectId
+              );
+            }
+          } catch (err) {
+            for (const id of dirtyIds) {
+              dirtyProjectIdsRef.current.add(id);
+            }
+            if (shouldSaveOrder) orderDirtyRef.current = true;
+            showToast(
+              err instanceof Error
+                ? `Proje kaydedilemedi: ${err.message}`
+                : 'Proje veritabanına kaydedilemedi.',
+              'error'
             );
+            break;
           }
-        } catch (err) {
-          for (const id of dirtyIds) {
-            dirtyProjectIdsRef.current.add(id);
+        } else {
+          if (dirtyProjectIdsRef.current.size === 0 && !orderDirtyRef.current) {
+            continue;
           }
-          if (shouldSaveOrder) orderDirtyRef.current = true;
-          showToast(
-            err instanceof Error
-              ? `Proje kaydedilemedi: ${err.message}`
-              : 'Proje veritabanına kaydedilemedi.',
-            'error'
-          );
+          dirtyProjectIdsRef.current.clear();
+          orderDirtyRef.current = false;
+          try {
+            const snap = latestProjectsRef.current;
+            saveProjectsToLocalStorage(snap.projects, snap.activeProjectId);
+          } catch (err) {
+            showToast(
+              err instanceof Error
+                ? err.message
+                : 'Proje yerel depolamaya kaydedilemedi.',
+              'error'
+            );
+            break;
+          }
         }
-        return;
-      }
+      } while (
+        resaveRequestedRef.current ||
+        dirtyProjectIdsRef.current.size > 0 ||
+        orderDirtyRef.current
+      );
+    };
 
-      if (dirtyProjectIdsRef.current.size === 0 && !orderDirtyRef.current) {
-        return;
-      }
-      dirtyProjectIdsRef.current.clear();
-      orderDirtyRef.current = false;
-      try {
-        saveProjectsToLocalStorage(projs, activeId);
-      } catch (err) {
-        showToast(
-          err instanceof Error
-            ? err.message
-            : 'Proje yerel depolamaya kaydedilemedi.',
-          'error'
-        );
-      }
-    },
-    [showToast]
-  );
+    const promise = runSaveLoop().finally(() => {
+      inFlightSavePromiseRef.current = null;
+    });
+    inFlightSavePromiseRef.current = promise;
+    await promise;
+  }, [showToast]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      void flushPendingProjectSaves(projects, activeProjectId);
+      void flushPendingProjectSaves();
     }, 400);
     return () => clearTimeout(timer);
   }, [projects, activeProjectId, flushPendingProjectSaves]);
 
   useEffect(() => {
     const handleBeforeUnload = () => {
-      void flushPendingProjectSaves(
-        latestProjectsRef.current.projects,
-        latestProjectsRef.current.activeProjectId
-      );
+      void flushPendingProjectSaves();
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [flushPendingProjectSaves]);
+
+  // Tauri native CloseRequested flush guard: guarantees last-400ms edits hit SQLite before window closes
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    let unlisten: (() => void) | undefined;
+    let disposed = false;
+
+    void listen('hermes://flush-before-close', async () => {
+      try {
+        await flushPendingProjectSaves();
+      } finally {
+        try {
+          await invoke('confirm_window_close');
+        } catch {
+          // Rust 1.5s fallback timer will still close the window safely
+        }
+      }
+    })
+      .then((fn) => {
+        if (disposed) {
+          fn();
+        } else {
+          unlisten = fn;
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
   }, [flushPendingProjectSaves]);
 
   const updateActiveProject = useCallback(
@@ -450,6 +511,12 @@ export function useProjects({
       );
       if (targetProj?.importedFile?.docxAssetKey) {
         deleteDocxBinaryBuffer(targetProj.importedFile.docxAssetKey);
+      }
+      if (targetProj?.importedFile?.xlsxAssetKey) {
+        deleteDocxBinaryBuffer(targetProj.importedFile.xlsxAssetKey);
+      }
+      if (targetProj?.importedFile?.pptxAssetKey) {
+        deleteDocxBinaryBuffer(targetProj.importedFile.pptxAssetKey);
       }
 
       dirtyProjectIdsRef.current.delete(projectId);

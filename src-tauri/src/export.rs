@@ -30,6 +30,8 @@ fn filter_for_extension(ext: &str) -> (&'static str, Vec<&'static str>) {
     match ext {
         "docx" => ("Word Belgesi (*.docx)", vec!["docx"]),
         "xlsx" => ("Excel Çalışma Kitabı (*.xlsx)", vec!["xlsx"]),
+        "pptx" => ("PowerPoint Sunumu (*.pptx)", vec!["pptx"]),
+        "resx" => (".NET Kaynak Dosyası (*.resx)", vec!["resx"]),
         "srt" => ("SubRip Altyazı Dosyası (*.srt)", vec!["srt"]),
         "json" => ("JSON Yerelleştirme Dosyası (*.json)", vec!["json"]),
         "yaml" => ("YAML Yerelleştirme Dosyası (*.yaml)", vec!["yaml", "yml"]),
@@ -110,7 +112,7 @@ mod tests {
     #[test]
     fn provides_specific_save_dialog_filters_for_all_supported_formats() {
         for ext in [
-            "xlsx", "sdlxliff", "mqxliff", "po", "pot", "yaml", "yml", "xml",
+            "xlsx", "pptx", "resx", "sdlxliff", "mqxliff", "po", "pot", "yaml", "yml", "xml",
         ] {
             let (label, exts) = filter_for_extension(ext);
             assert_ne!(

@@ -37,6 +37,7 @@ export interface UseTmAndGlossaryOptions {
   targetLang: LanguageCode;
   qaEditorSettings: QaEditorSettings;
   onSegmentTargetChange: (segmentId: string, newTarget: string) => void;
+  onFocusSegment?: (segmentId: string) => void;
   showToast: NotifyFn;
 }
 
@@ -54,6 +55,7 @@ export function useTmAndGlossary({
   targetLang,
   qaEditorSettings,
   onSegmentTargetChange,
+  onFocusSegment,
   showToast,
 }: UseTmAndGlossaryOptions) {
   const [tmCount, setTmCount] = useState(0);
@@ -184,13 +186,14 @@ export function useTmAndGlossary({
         return;
       }
       onSegmentTargetChange(activeSegment.id, targetText);
+      onFocusSegment?.(activeSegment.id);
       showToast(
         label
           ? `${label} Segment #${activeSegment.index} içine uygulandı.`
           : `TM çevirisi Segment #${activeSegment.index} içine uygulandı.`
       );
     },
-    [activeSegment, onSegmentTargetChange, showToast]
+    [activeSegment, onSegmentTargetChange, onFocusSegment, showToast]
   );
 
   const handleDeleteTmEntry = useCallback(

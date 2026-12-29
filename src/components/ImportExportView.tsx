@@ -116,8 +116,8 @@ export function ImportExportView({
               <p className="mt-1 text-[13px] text-fg-muted">
                 Desteklenen formatlar:{' '}
                 <span className="font-medium text-fg">
-                  .docx, .xlsx, .txt, .md, .srt, .json, .yaml / .yml, .po / .pot,
-                  .xliff / .sdlxliff / .mqxliff
+                  .docx, .xlsx, .pptx, .resx, .txt, .md, .srt, .json,
+                  .yaml / .yml, .po / .pot, .xliff / .sdlxliff / .mqxliff
                 </span>
                 . Dosya yüklendiğinde otomatik olarak Editör sekmesine geçilir.
               </p>

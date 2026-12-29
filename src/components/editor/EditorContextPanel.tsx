@@ -468,7 +468,8 @@ export function EditorContextPanel({
               ) : activeSegmentIssues.length === 0 &&
                 activeSegmentSpans.length === 0 &&
                 !effectiveSegment.comment?.trim() &&
-                !effectiveSegment.meta?.poDeveloperComment ? (
+                !effectiveSegment.meta?.poDeveloperComment &&
+                !effectiveSegment.meta?.resxComment ? (
                 <div className="flex items-center justify-between gap-2 text-micro text-fg-muted">
                   <span className="inline-flex items-center gap-1.5">
                     <CheckCircle2
@@ -520,6 +521,13 @@ export function EditorContextPanel({
                     <div className="rounded-control border border-info-border bg-info-soft/50 px-2 py-1.5 text-micro text-info-fg">
                       <strong className="font-semibold">Geliştirici notu:</strong>{' '}
                       {effectiveSegment.meta.poDeveloperComment}
+                    </div>
+                  )}
+
+                  {effectiveSegment.meta?.resxComment && (
+                    <div className="rounded-control border border-info-border bg-info-soft/50 px-2 py-1.5 text-micro text-info-fg">
+                      <strong className="font-semibold">RESX bağlam notu:</strong>{' '}
+                      {effectiveSegment.meta.resxComment}
                     </div>
                   )}
 

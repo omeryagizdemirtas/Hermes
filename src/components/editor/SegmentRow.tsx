@@ -624,6 +624,15 @@ export const SegmentRow = memo(function SegmentRow({
               {segment.meta.poDeveloperComment}
             </div>
           )}
+          {segment.meta?.resxComment && (
+            <div
+              title="Kaynak bağlam notu (.resx — salt-okunur)"
+              className="mb-1.5 rounded-xs border border-info-border bg-info-soft/70 px-2 py-1 text-xs leading-snug text-info-fg"
+            >
+              <span className="font-semibold">RESX bağlam notu:</span>{' '}
+              {segment.meta.resxComment}
+            </div>
+          )}
           <div>
             {segment.source ? (
               <HighlightedSourceText
@@ -1075,7 +1084,7 @@ export const SegmentRow = memo(function SegmentRow({
       {/* Floating Compact Row Action Strip (zero impact on row height) */}
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`absolute right-3 top-1 z-10 inline-flex items-center gap-0.5 rounded-control border border-line bg-elevated/95 px-0.5 py-0.5 shadow-xs transition-opacity duration-150 ${
+        className={`absolute right-2 top-0.5 z-20 inline-flex items-center gap-0.5 rounded-control border border-line bg-[var(--lg-surface)] px-1 py-0.5 shadow-sm transition-opacity duration-150 ${
           showRowActions
             ? 'opacity-100'
             : 'pointer-events-none opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 group-focus-within/row:pointer-events-auto group-focus-within/row:opacity-100'

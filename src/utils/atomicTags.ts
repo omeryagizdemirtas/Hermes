@@ -36,7 +36,7 @@ const ICU_SIMPLE_TYPES = new Set([
 ]);
 
 // Matches inline tags & placeholders inside plain/editable text segments:
-// 1. DOCX paired tags: [1], [/1]
+// 1. DOCX paired/reference tags: [1], [/1], [h1], [/h1], [fn1], [en1]
 // 2. Template literals: ${var}, ${user.name}
 // 3. Double-brace placeholders: {{count}}, {{ user.name }}
 // 4. Single-brace placeholders: {username}, {0}, {user.name}
@@ -44,7 +44,7 @@ const ICU_SIMPLE_TYPES = new Set([
 // 6. Printf specifiers: %s, %1$s, %d, %.2f (avoids Turkish percentages like %20)
 // 7. Literal escape sequences: \n, \t
 const INLINE_NON_ICU_REGEX =
-  /(\[\/?\d+\])|(\$\{[a-zA-Z0-9_.-]+\})|(\{\{[^{}]+\}\})|(\{[a-zA-Z0-9_.-]+\})|(<\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s+[^<>]*?)?\s*\/?>)|(%(?:\d+\$)?(?:\.\d+)?[sdifuxXoegc])|(\\[nt])/g;
+  /(\[(?:\/?(?:h)?\d+|(?:fn|en)\d+)\])|(\$\{[a-zA-Z0-9_.-]+\})|(\{\{[^{}]+\}\})|(\{[a-zA-Z0-9_.-]+\})|(<\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s+[^<>]*?)?\s*\/?>)|(%(?:\d+\$)?(?:\.\d+)?[sdifuxXoegc])|(\\[nt])/g;
 
 interface RawSpan {
   raw: string;
@@ -300,16 +300,29 @@ function scanNonIcuSegment(
     const end = start + raw.length;
 
     if (m[1]) {
-      const isClose = raw.startsWith('[/');
-      const num = Number.parseInt(raw.replace(/[^\d]/g, ''), 10);
-      out.push({
-        raw,
-        start,
-        end,
-        kind: isClose ? 'docx_close' : 'docx_open',
-        tagName: 'docx',
-        explicitNum: Number.isFinite(num) ? num : undefined,
-      });
+      const isNoteRef = /^\[(?:fn|en)\d+\]$/.test(raw);
+      if (isNoteRef) {
+        out.push({
+          raw,
+          start,
+          end,
+          kind: 'placeholder',
+          compactHint: raw,
+        });
+      } else {
+        const isClose = raw.startsWith('[/');
+        const isHyperlink = /^\[\/?h\d+\]$/.test(raw);
+        const num = Number.parseInt(raw.replace(/[^\d]/g, ''), 10);
+        out.push({
+          raw,
+          start,
+          end,
+          kind: isClose ? 'docx_close' : 'docx_open',
+          tagName: isHyperlink ? 'docx-link' : 'docx',
+          explicitNum: Number.isFinite(num) ? num : undefined,
+          compactHint: isHyperlink ? raw : undefined,
+        });
+      }
     } else if (m[2] || m[3] || m[4]) {
       out.push({
         raw,

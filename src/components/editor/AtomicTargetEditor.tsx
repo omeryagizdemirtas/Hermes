@@ -581,8 +581,18 @@ export function AtomicTargetEditor({
     if (currentDoc === value) return;
 
     const prevSel = view.state.selection.main;
-    const nextAnchor = Math.min(prevSel.anchor, value.length);
-    const nextHead = Math.min(prevSel.head, value.length);
+    const tokens = parseAtomicTags(value);
+    const snapOutOfAtomicTag = (rawPos: number): number => {
+      const clamped = Math.max(0, Math.min(rawPos, value.length));
+      for (const token of tokens) {
+        if (token.start < clamped && clamped < token.end) {
+          return token.end;
+        }
+      }
+      return clamped;
+    };
+    const nextAnchor = snapOutOfAtomicTag(prevSel.anchor);
+    const nextHead = snapOutOfAtomicTag(prevSel.head);
     view.dispatch({
       changes: { from: 0, to: currentDoc.length, insert: value },
       selection: { anchor: nextAnchor, head: nextHead },

@@ -176,20 +176,28 @@ describe('Faz 1C — Round-trip data safety & ugly-file regression tests', () =>
     );
 
     const imported = await importTranslationFile(docxFile);
-    expect(imported.segments).toHaveLength(3);
-    expect(imported.segments[0].source).toBe('See the annual financial report.');
+    expect(imported.segments).toHaveLength(5);
+    expect(imported.segments[0].source).toBe(
+      'See the annual financial report.[fn1]'
+    );
     expect(imported.segments[1].source).toBe(
-      'Clause with mixed endnote and drawing.'
+      'Clause with mixed endnote and drawing.[en1]'
     );
     expect(imported.segments[2].source).toBe('Visit Hermes Docs');
+    expect(imported.segments[3].source).toBe('Original footnote body text.');
+    expect(imported.segments[3].meta?.docxPartPath).toBe('word/footnotes.xml');
+    expect(imported.segments[4].source).toBe('Original endnote body text.');
+    expect(imported.segments[4].meta?.docxPartPath).toBe('word/endnotes.xml');
 
     const translated: Segment[] = [
-      { ...imported.segments[0], target: 'Yıllık mali raporu inceleyin.' },
+      { ...imported.segments[0], target: 'Yıllık mali raporu inceleyin.[fn1]' },
       {
         ...imported.segments[1],
-        target: 'Sonnot ve çizim içeren madde.',
+        target: 'Sonnot ve çizim içeren madde.[en1]',
       },
       { ...imported.segments[2], target: 'Hermes Belgelerini Ziyaret Edin' },
+      { ...imported.segments[3], target: 'Çevrilmiş dipnot gövde metni.' },
+      { ...imported.segments[4], target: 'Çevrilmiş sonnot gövde metni.' },
     ];
 
     const res = await exportOriginalFormat(
@@ -202,13 +210,15 @@ describe('Faz 1C — Round-trip data safety & ugly-file regression tests', () =>
     const outZip = await JSZip.loadAsync(
       capturedExports[0].content as Uint8Array
     );
-    // word/footnotes.xml and word/endnotes.xml remain completely untouched
-    expect(await outZip.file('word/footnotes.xml')?.async('string')).toBe(
-      footnotesXml
-    );
-    expect(await outZip.file('word/endnotes.xml')?.async('string')).toBe(
-      endnotesXml
-    );
+    // word/footnotes.xml and word/endnotes.xml are updated with translated bodies while preserving structure
+    const outFootnotesXml = await outZip
+      .file('word/footnotes.xml')
+      ?.async('string');
+    const outEndnotesXml = await outZip
+      .file('word/endnotes.xml')
+      ?.async('string');
+    expect(outFootnotesXml).toContain('Çevrilmiş dipnot gövde metni.');
+    expect(outEndnotesXml).toContain('Çevrilmiş sonnot gövde metni.');
 
     const outDocXml = await outZip.file('word/document.xml')?.async('string');
     expect(outDocXml).toBeDefined();

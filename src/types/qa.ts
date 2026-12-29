@@ -182,7 +182,9 @@ export type ImportedFileFormat =
   | 'po'
   | 'yaml'
   | 'md'
-  | 'xlsx';
+  | 'xlsx'
+  | 'pptx'
+  | 'resx';
 
 export type TxtSegmentationMode = 'paragraph' | 'sentence';
 
@@ -191,15 +193,18 @@ export interface SegmentMeta {
   exportGroupId?: string;
   joinWithPrev?: ' ' | '\n';
   // DOCX metadata
+  docxPartPath?: string; // e.g. 'word/document.xml', 'word/header1.xml', 'word/footnotes.xml'
   paragraphIndex?: number;
   consumedParagraphIndices?: number[];
   docxTags?: Record<string, string>; // tagId ("1") -> serialized <w:rPr> XML
+  docxHyperlinks?: Record<string, { order: number; rPrXml?: string }>;
+  docxNoteRefs?: Record<string, { kind: 'footnote' | 'endnote'; id: string }>;
   // SRT metadata
   srtIndex?: number;
   startTime?: string;
   endTime?: string;
   durationSec?: number;
-  // JSON metadata
+  // JSON / RESX metadata
   keyPath?: string;
   jsonPath?: Array<string | number>;
   // XLIFF / SDLXLIFF / MQXLIFF metadata
@@ -231,18 +236,27 @@ export interface SegmentMeta {
   xlsxSourceCol?: string;
   xlsxTargetCol?: string;
   xlsxTargetCellRef?: string;
+  // PPTX (PowerPoint) slide & speaker notes metadata
+  pptxPartPath?: string;
+  pptxSlideNumber?: number;
+  pptxIsNotes?: boolean;
+  pptxParagraphIndex?: number;
+  // RESX (.NET Resource XML) metadata
+  resxName?: string;
+  resxComment?: string;
 }
 
 export interface ImportedFileInfo {
   format: ImportedFileFormat;
   fileName: string;
   // Original file payload for lossless round-trip export:
-  // - docx / xlsx: base64 ZIP string (or in-memory asset key)
-  // - json / yaml / po / md / xliff / sdlxliff / mqxliff: original raw text/XML
+  // - docx / xlsx / pptx: base64 ZIP string (or in-memory asset key)
+  // - json / yaml / po / md / xliff / sdlxliff / mqxliff / resx: original raw text/XML
   // - srt: optional original raw text
   originalPayload?: string;
   docxAssetKey?: string;
   xlsxAssetKey?: string;
+  pptxAssetKey?: string;
   // XLSX import column mapping
   xlsxMode?: 'columns' | 'all-text';
   xlsxSourceCol?: string;

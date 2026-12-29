@@ -99,7 +99,13 @@ function clampSafeSplitOffset(text: string, rawPos: number): number {
 function deriveExportGroupId(seg: Segment): string {
   const m = seg.meta;
   if (m?.exportGroupId) return m.exportGroupId;
-  if (m?.paragraphIndex !== undefined) return `docx-p-${m.paragraphIndex}`;
+  if (m?.paragraphIndex !== undefined) {
+    return `docx-${m.docxPartPath ?? 'word/document.xml'}-p-${m.paragraphIndex}`;
+  }
+  if (m?.pptxPartPath !== undefined && m?.pptxParagraphIndex !== undefined) {
+    return `pptx-${m.pptxPartPath}-p-${m.pptxParagraphIndex}`;
+  }
+  if (m?.resxName !== undefined) return `resx-${m.resxName}`;
   if (m?.txtParagraphIndex !== undefined) return `txt-p-${m.txtParagraphIndex}`;
   if (m?.startTime !== undefined || m?.srtIndex !== undefined) {
     return `srt-cue-${m.srtIndex ?? seg.id}`;
@@ -154,6 +160,17 @@ function inferFormatFromSegments(
   if (explicitFormat) return explicitFormat;
   const ma = segA.meta;
   const mb = segB.meta;
+  if (
+    ma?.pptxPartPath !== undefined ||
+    mb?.pptxPartPath !== undefined ||
+    ma?.pptxParagraphIndex !== undefined ||
+    mb?.pptxParagraphIndex !== undefined
+  ) {
+    return 'pptx';
+  }
+  if (ma?.resxName !== undefined || mb?.resxName !== undefined) {
+    return 'resx';
+  }
   if (
     ma?.xlsxSheetPath !== undefined ||
     mb?.xlsxSheetPath !== undefined ||
@@ -227,8 +244,21 @@ export function areSameStructuralOrigin(
   }
   if (
     ma.paragraphIndex !== undefined &&
-    ma.paragraphIndex === mb.paragraphIndex
+    ma.paragraphIndex === mb.paragraphIndex &&
+    (ma.docxPartPath ?? 'word/document.xml') ===
+      (mb.docxPartPath ?? 'word/document.xml')
   ) {
+    return true;
+  }
+  if (
+    ma.pptxPartPath &&
+    ma.pptxPartPath === mb.pptxPartPath &&
+    ma.pptxParagraphIndex !== undefined &&
+    ma.pptxParagraphIndex === mb.pptxParagraphIndex
+  ) {
+    return true;
+  }
+  if (ma.resxName && ma.resxName === mb.resxName) {
     return true;
   }
   if (
@@ -604,6 +634,46 @@ export function canMergeWithNext(
       canMerge: false,
       reason: `Farklı XLIFF çeviri birimlerine ("${unitA}" ve "${unitB}") ait segmentler XML birim bütünlüğünü korumak için birleştirilemez.`,
     };
+  }
+
+  if (effectiveFormat === 'pptx') {
+    const slideA =
+      segA.meta?.keyPath ??
+      (segA.meta?.pptxSlideNumber
+        ? `Slayt ${segA.meta.pptxSlideNumber}`
+        : '?');
+    const slideB =
+      segB.meta?.keyPath ??
+      (segB.meta?.pptxSlideNumber
+        ? `Slayt ${segB.meta.pptxSlideNumber}`
+        : '?');
+    return {
+      allowed: false,
+      canMerge: false,
+      reason: `Farklı PowerPoint metin bloklarına ("${slideA}" ve "${slideB}") ait segmentler slayt düzenini korumak için birleştirilemez.`,
+    };
+  }
+
+  if (effectiveFormat === 'resx') {
+    const keyA = segA.meta?.resxName ?? segA.meta?.keyPath ?? '?';
+    const keyB = segB.meta?.resxName ?? segB.meta?.keyPath ?? '?';
+    return {
+      allowed: false,
+      canMerge: false,
+      reason: `Farklı RESX kaynak anahtarlarına ("${keyA}" ve "${keyB}") ait segmentler .NET XML yapısını korumak için birleştirilemez.`,
+    };
+  }
+
+  if (effectiveFormat === 'docx') {
+    const partA = segA.meta?.docxPartPath ?? 'word/document.xml';
+    const partB = segB.meta?.docxPartPath ?? 'word/document.xml';
+    if (partA !== partB) {
+      return {
+        allowed: false,
+        canMerge: false,
+        reason: `Farklı Word belge parçalarına ("${partA}" ve "${partB}") ait segmentler belge bütünlüğünü korumak için birleştirilemez.`,
+      };
+    }
   }
 
   if (effectiveFormat === 'po') {

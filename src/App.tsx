@@ -97,6 +97,7 @@ export default function App() {
     targetLang: proj.targetLang,
     qaEditorSettings: settings.qaEditorSettings,
     onSegmentTargetChange: proj.handleSegmentTargetChange,
+    onFocusSegment: proj.handleFocusSegment,
     showToast,
   });
 
@@ -247,7 +248,7 @@ export default function App() {
       <input
         ref={fileImport.fileImportInputRef}
         type="file"
-        accept=".docx,.xlsx,.txt,.md,.markdown,.srt,.json,.yaml,.yml,.po,.pot,.xliff,.xlf,.sdlxliff,.mqxliff"
+        accept=".docx,.xlsx,.pptx,.resx,.txt,.md,.markdown,.srt,.json,.yaml,.yml,.po,.pot,.xliff,.xlf,.sdlxliff,.mqxliff"
         onChange={fileImport.handleFileInputChange}
         className="hidden"
         aria-label="Çeviri dosyası içe aktar"

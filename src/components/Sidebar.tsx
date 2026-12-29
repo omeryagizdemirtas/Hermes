@@ -65,7 +65,7 @@ export function Sidebar({
     },
     {
       id: 'tm',
-      label: 'Çeviri Belleği (TM)',
+      label: 'Çeviri Belleği',
       icon: Database,
       badge: tmCount > 0 ? tmCount : undefined,
     },
@@ -122,7 +122,7 @@ export function Sidebar({
               <span className="truncate">{item.label}</span>
               {item.badge !== undefined && (
                 <span
-                  className={`shrink-0 text-meta font-medium tabular-nums ${
+                  className={`ml-auto shrink-0 text-meta font-medium tabular-nums ${
                     isActive ? 'text-accent-fg' : 'text-fg-subtle'
                   }`}
                 >
