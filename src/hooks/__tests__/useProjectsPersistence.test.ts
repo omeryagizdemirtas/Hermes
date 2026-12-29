@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   calls: [] as Array<{ cmd: string; args: Record<string, unknown> }>,
   beforeClose: null as null | (() => Promise<void>),
   holdSave: null as null | Promise<void>,
+  failSave: false,
 }));
 
 vi.mock('../../services/tmService', () => ({ isTauriRuntime: () => true }));
@@ -20,6 +21,7 @@ vi.mock('@tauri-apps/api/core', () => ({
   invoke: async (cmd: string, args: Record<string, unknown>) => {
     mocks.calls.push({ cmd, args });
     if (cmd === 'save_project' && mocks.holdSave) await mocks.holdSave;
+    if (cmd === 'save_project' && mocks.failSave) throw new Error('disk full');
     mocks.calls.push({ cmd: `${cmd}:done`, args });
     if (cmd !== 'load_all_projects') return null;
     const make = (id: string) =>
@@ -65,6 +67,7 @@ describe('useProjects persistence & split undo', () => {
     (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
     mocks.calls.length = 0;
     mocks.holdSave = null;
+    mocks.failSave = false;
     showToast.mockClear();
     root = createRoot(document.createElement('div'));
     await act(async () => root.render(createElement(Harness)));
@@ -90,6 +93,59 @@ describe('useProjects persistence & split undo', () => {
     await act(async () => mocks.beforeClose?.());
     expect(savedJson().at(-1)).toContain('LAST');
     expect(mocks.calls.at(-1)?.cmd).toBe('confirm_window_close:done');
+  });
+
+  const commands = () => mocks.calls.map((c) => c.cmd);
+  const lastToast = () => showToast.mock.calls.at(-1) ?? [];
+
+  it('stays open while a slow save runs, offering a way out', async () => {
+    let release = () => {};
+    mocks.holdSave = new Promise((r) => (release = r));
+    act(() => api.handleSegmentTargetChange(api.segments[0].id, 'SLOW'));
+    await act(async () => {
+      void mocks.beforeClose?.();
+    });
+    expect(commands()).toContain('ack_window_close');
+    await idle(25_000);
+    expect(commands()).not.toContain('confirm_window_close');
+    expect(lastToast()[2]?.label).toBe('Kaydetmeden kapat');
+    release();
+    await idle();
+    expect(commands()).toContain('confirm_window_close');
+  });
+
+  it('does not close when saving fails, unless the user insists', async () => {
+    mocks.failSave = true;
+    act(() => api.handleSegmentTargetChange(api.segments[0].id, 'X'));
+    await act(async () => mocks.beforeClose?.());
+    expect(commands()).not.toContain('confirm_window_close');
+    act(() => lastToast()[2].onClick());
+    expect(commands()).toContain('confirm_window_close');
+  });
+
+  it('closes on the next attempt once saving works again', async () => {
+    mocks.failSave = true;
+    act(() => api.handleSegmentTargetChange(api.segments[0].id, 'RETRY'));
+    await act(async () => mocks.beforeClose?.());
+    mocks.failSave = false;
+    await act(async () => mocks.beforeClose?.());
+    expect(savedJson().at(-1)).toContain('RETRY');
+    expect(commands()).toContain('confirm_window_close');
+  });
+
+  it('says what actually happened when ignoring a finding', () => {
+    // A pending update makes React defer the updater, as in the real app
+    act(() => {
+      api.handleSegmentTargetChange(api.segments[0].id, 'Y');
+      api.handleToggleIgnoreQaFingerprint('f');
+    });
+    expect(lastToast()[0]).toContain('yoksayıldı');
+    act(() => {
+      api.handleSegmentTargetChange(api.segments[0].id, 'Z');
+      api.handleToggleIgnoreQaFingerprint('f');
+    });
+    expect(lastToast()[0]).toContain('kaldırıldı');
+    expect(api.activeProject.ignoredQaFingerprints).toEqual({});
   });
 
   it('deletes a project only after its in-flight save has finished', async () => {

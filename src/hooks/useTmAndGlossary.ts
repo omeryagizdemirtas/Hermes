@@ -170,7 +170,15 @@ export function useTmAndGlossary({
         .then(() => {
           setTmVersion((v) => v + 1);
         })
-        .catch(() => {});
+        .catch((err) => {
+          const reason = err instanceof Error ? err.message : String(err ?? '');
+          showToast(
+            `Segment #${seg.index} onaylandı ama çeviri belleğine kaydedilemedi${
+              reason ? `: ${reason}` : '.'
+            }`,
+            'error'
+          );
+        });
     },
     [
       segments,
@@ -178,6 +186,7 @@ export function useTmAndGlossary({
       sourceLang,
       targetLang,
       qaEditorSettings.autoSaveToTmOnConfirm,
+      showToast,
     ]
   );
 

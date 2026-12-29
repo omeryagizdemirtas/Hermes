@@ -16,7 +16,7 @@ use projects::{
     save_projects_order,
 };
 use secrets::{delete_api_key, get_api_key_status, has_api_key, save_api_key};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 use tauri::{Emitter, Manager, WebviewWindow, WindowEvent};
 use tm::{
@@ -25,9 +25,36 @@ use tm::{
     tm_upsert,
 };
 
+/// How long the page may take to answer a close request before it counts as frozen.
+const CLOSE_ACK_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Closing waits for the page to save. Only a page that never answers is closed by force;
+/// once it has answered, it alone decides when to close (`confirm_window_close`).
+#[derive(Default)]
 struct CloseGuardState {
     allow_close: AtomicBool,
-    closing_in_progress: AtomicBool,
+    requested: AtomicU64,
+    acknowledged: AtomicU64,
+}
+
+impl CloseGuardState {
+    fn begin_request(&self) -> u64 {
+        self.requested.fetch_add(1, Ordering::SeqCst) + 1
+    }
+
+    fn acknowledge(&self) {
+        self.acknowledged
+            .store(self.requested.load(Ordering::SeqCst), Ordering::SeqCst);
+    }
+
+    fn is_unanswered(&self, request: u64) -> bool {
+        self.acknowledged.load(Ordering::SeqCst) < request
+    }
+}
+
+#[tauri::command]
+fn ack_window_close(window: WebviewWindow) {
+    window.state::<CloseGuardState>().acknowledge();
 }
 
 #[tauri::command]
@@ -63,10 +90,7 @@ pub fn run() {
 
             app.manage(pool);
             app.manage(LlmHttpClient::new()?);
-            app.manage(CloseGuardState {
-                allow_close: AtomicBool::new(false),
-                closing_in_progress: AtomicBool::new(false),
-            });
+            app.manage(CloseGuardState::default());
 
             Ok(())
         })
@@ -78,28 +102,23 @@ pub fn run() {
                 }
 
                 api.prevent_close();
-                if state
-                    .closing_in_progress
-                    .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-                    .is_err()
-                {
-                    return;
-                }
-
+                let request = state.begin_request();
                 let _ = window.emit("hermes://flush-before-close", ());
 
-                // Safety timeout (~1.5s) guarantees the window can never hang or lock permanently
                 let win_clone = window.clone();
                 tauri::async_runtime::spawn(async move {
-                    tokio::time::sleep(Duration::from_millis(1500)).await;
+                    tokio::time::sleep(CLOSE_ACK_TIMEOUT).await;
                     let guard = win_clone.state::<CloseGuardState>();
-                    if !guard.allow_close.swap(true, Ordering::SeqCst) {
+                    if guard.is_unanswered(request)
+                        && !guard.allow_close.swap(true, Ordering::SeqCst)
+                    {
                         let _ = win_clone.close();
                     }
                 });
             }
         })
         .invoke_handler(tauri::generate_handler![
+            ack_window_close,
             confirm_window_close,
             tm_upsert,
             tm_bulk_upsert,
@@ -128,4 +147,22 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while building tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::CloseGuardState;
+
+    #[test]
+    fn only_an_unanswered_close_request_is_forced() {
+        let guard = CloseGuardState::default();
+        let first = guard.begin_request();
+        assert!(guard.is_unanswered(first));
+        guard.acknowledge();
+        assert!(!guard.is_unanswered(first));
+
+        // Page froze after the first answer: a new click on X must still work
+        let second = guard.begin_request();
+        assert!(guard.is_unanswered(second));
+    }
 }

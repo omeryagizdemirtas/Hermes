@@ -300,21 +300,54 @@ export function useProjects({
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [flushPendingProjectSaves]);
 
-  // Tauri native CloseRequested flush guard: guarantees last-400ms edits hit SQLite before window closes
+  // Tauri native CloseRequested flush guard: the window closes only once every edit is
+  // in SQLite. If saving fails or stalls, the user decides whether to close anyway.
+  const isClosingRef = useRef(false);
   useEffect(() => {
     if (!isTauriRuntime()) return;
     let unlisten: (() => void) | undefined;
     let disposed = false;
 
+    const closeWindow = () => {
+      void invoke('confirm_window_close').catch(() => {});
+    };
+    const closeAnyway = { label: 'Kaydetmeden kapat', onClick: closeWindow };
+
     void listen('hermes://flush-before-close', async () => {
+      // Tells Rust the page is alive, so it must not force-close during the save
+      void invoke('ack_window_close').catch(() => {});
+      if (isClosingRef.current) return;
+      isClosingRef.current = true;
+
+      const progressTimer = setTimeout(
+        () => showToast('Değişiklikler kaydediliyor, ardından kapanacak…', 'info'),
+        1000
+      );
+      const stalledTimer = setTimeout(
+        () =>
+          showToast('Kaydetme beklenenden uzun sürüyor.', 'error', closeAnyway),
+        20_000
+      );
+      let saved = false;
       try {
         await flushPendingProjectSaves();
+        saved = dirtyProjectIdsRef.current.size === 0 && !orderDirtyRef.current;
+      } catch {
+        saved = false;
       } finally {
-        try {
-          await invoke('confirm_window_close');
-        } catch {
-          // Rust 1.5s fallback timer will still close the window safely
-        }
+        clearTimeout(progressTimer);
+        clearTimeout(stalledTimer);
+        isClosingRef.current = false;
+      }
+
+      if (saved || !isProjectsHydratedRef.current) {
+        closeWindow();
+      } else {
+        showToast(
+          'Değişiklikler kaydedilemediği için pencere kapatılmadı.',
+          'error',
+          closeAnyway
+        );
       }
     })
       .then((fn) => {
@@ -330,7 +363,7 @@ export function useProjects({
       disposed = true;
       unlisten?.();
     };
-  }, [flushPendingProjectSaves]);
+  }, [flushPendingProjectSaves, showToast]);
 
   const updateActiveProject = useCallback(
     (updater: (proj: Project) => Project) => {
@@ -586,16 +619,12 @@ export function useProjects({
   const handleToggleIgnoreQaFingerprint = useEventCallback(
     (fingerprint: string) => {
       if (!fingerprint) return;
-      let nextIgnored = false;
+      // Decided up front: React may run the updater only after the toast is shown
+      const nextIgnored = !activeProject.ignoredQaFingerprints?.[fingerprint];
       updateActiveProject((p) => {
         const nextMap = { ...(p.ignoredQaFingerprints ?? {}) };
-        if (nextMap[fingerprint]) {
-          delete nextMap[fingerprint];
-          nextIgnored = false;
-        } else {
-          nextMap[fingerprint] = true;
-          nextIgnored = true;
-        }
+        if (nextIgnored) nextMap[fingerprint] = true;
+        else delete nextMap[fingerprint];
         return { ...p, ignoredQaFingerprints: nextMap };
       });
       showToast(

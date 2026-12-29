@@ -1900,34 +1900,62 @@ function parseLegacyJsonPath(path: string): JsonPathPart[] {
   return parts;
 }
 
-function setAtJsonPathParts(
-  root: unknown,
-  parts: JsonPathPart[],
-  value: string
-): void {
-  if (parts.length === 0 || root === null || typeof root !== 'object') return;
-  let current: Record<string | number, unknown> = root as Record<
-    string | number,
-    unknown
-  >;
-  for (let i = 0; i < parts.length - 1; i++) {
-    const key = parts[i];
-    const next = current[key];
-    if (next === undefined || next === null || typeof next !== 'object') return;
-    current = next as Record<string | number, unknown>;
-  }
-  current[parts[parts.length - 1]] = value;
+/** Map key of a JSON path (array indexes and object keys compare as text). */
+function jsonPathKey(parts: JsonPathPart[]): string {
+  return JSON.stringify(parts.map(String));
 }
 
-function setAtLegacyKeyPath(root: unknown, path: string, value: string): void {
-  if (!path || root === null || typeof root !== 'object') return;
-  const rootObj = root as Record<string, unknown>;
-  // Backwards compatibility for flat JSON keys containing dots (e.g. {"auth.login.title": "..."})
-  if (Object.prototype.hasOwnProperty.call(rootObj, path)) {
-    rootObj[path] = value;
-    return;
-  }
-  setAtJsonPathParts(root, parseLegacyJsonPath(path), value);
+/**
+ * Locates every string VALUE in already validated JSON text, so an export can
+ * replace just those literals and leave numbers, key order and layout untouched.
+ */
+function collectJsonStringSpans(
+  raw: string
+): Map<string, { start: number; end: number }> {
+  const spans = new Map<string, { start: number; end: number }>();
+  let pos = 0;
+
+  const skipWhitespace = () => {
+    while (/\s/.test(raw.charAt(pos))) pos++;
+  };
+  const readString = () => {
+    const start = pos++;
+    while (raw[pos] !== '"') pos += raw[pos] === '\\' ? 2 : 1;
+    return { start, end: ++pos };
+  };
+  const readValue = (path: JsonPathPart[]) => {
+    skipWhitespace();
+    const open = raw[pos];
+    if (open === '"') {
+      // Duplicate keys: the last one wins, as in JSON.parse
+      spans.set(jsonPathKey(path), readString());
+    } else if (open === '{' || open === '[') {
+      const close = open === '{' ? '}' : ']';
+      pos++;
+      skipWhitespace();
+      for (let i = 0; raw[pos] !== close; i++) {
+        let part: JsonPathPart = i;
+        if (open === '{') {
+          const key = readString();
+          part = JSON.parse(raw.slice(key.start, key.end)) as string;
+          skipWhitespace();
+          pos++; // ':'
+        }
+        readValue([...path, part]);
+        skipWhitespace();
+        if (raw[pos] === ',') {
+          pos++;
+          skipWhitespace();
+        }
+      }
+      pos++;
+    } else {
+      while (pos < raw.length && !/[\s,\]}]/.test(raw[pos])) pos++;
+    }
+  };
+
+  readValue([]);
+  return spans;
 }
 
 async function importJsonFile(file: File): Promise<ImportedProjectPayload> {
@@ -2012,12 +2040,13 @@ async function exportJsonProject(
     throw new Error('Orijinal JSON yapısı bulunamadı.');
   }
 
-  let clone: unknown;
+  const template = info.originalPayload.replace(/^\uFEFF/, '');
   try {
-    clone = JSON.parse(info.originalPayload) as unknown;
+    JSON.parse(template);
   } catch {
     throw new Error('Orijinal JSON şablonu ayrıştırılamadı.');
   }
+  const spans = collectJsonStringSpans(template);
 
   // Group split sub-segments targeting the same JSON key/path so they recombine cleanly
   const jsonGroups = new Map<string, Segment[]>();
@@ -2038,17 +2067,32 @@ async function exportJsonProject(
     }
   }
 
+  const edits: Array<{ start: number; end: number; literal: string }> = [];
   for (const group of jsonGroups.values()) {
-    const first = group[0];
+    const { jsonPath, keyPath } = group[0].meta ?? {};
+    const span =
+      Array.isArray(jsonPath) && jsonPath.length > 0
+        ? spans.get(jsonPathKey(jsonPath))
+        : keyPath
+          ? // Flat keys containing dots (e.g. {"auth.login.title": "..."}) come first
+            (spans.get(jsonPathKey([keyPath])) ??
+            spans.get(jsonPathKey(parseLegacyJsonPath(keyPath))))
+          : undefined;
+    if (!span) continue;
     const finalText = combineGroupSegmentTexts(group, ' ', emptySegmentPolicy);
-    if (Array.isArray(first.meta?.jsonPath) && first.meta.jsonPath.length > 0) {
-      setAtJsonPathParts(clone, first.meta.jsonPath, finalText);
-    } else if (first.meta?.keyPath) {
-      setAtLegacyKeyPath(clone, first.meta.keyPath, finalText);
-    }
+    if (JSON.parse(template.slice(span.start, span.end)) === finalText) continue;
+    edits.push({ ...span, literal: JSON.stringify(finalText) });
   }
 
-  const outJson = JSON.stringify(clone, null, 2) + '\n';
+  edits.sort((a, b) => a.start - b.start);
+  let outJson = '';
+  let copied = 0;
+  for (const edit of edits) {
+    outJson += template.slice(copied, edit.start) + edit.literal;
+    copied = edit.end;
+  }
+  outJson += template.slice(copied);
+
   return saveExportedFile(
     buildTranslatedFileName(info.fileName, 'json'),
     outJson,

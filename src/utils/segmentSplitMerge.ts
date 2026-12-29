@@ -704,6 +704,30 @@ function generateUniqueSplitId(segments: Segment[], baseId: string): string {
  * returning a new re-indexed `Segment[]` array while preserving object references
  * for all preceding untouched segments.
  */
+/**
+ * Shares a character limit between two halves by source length. The halves plus
+ * their joining character never exceed the original limit (for limits of 3+).
+ */
+function splitMaxChars(
+  limit: number | undefined,
+  sourceA: string,
+  sourceB: string
+): [number | undefined, number | undefined] {
+  if (!limit) return [undefined, undefined];
+  const total = Math.max(2, limit - 1);
+  const share = sourceA.length / Math.max(1, sourceA.length + sourceB.length);
+  const first = Math.min(total - 1, Math.max(1, Math.round(total * share)));
+  return [first, total - first];
+}
+
+/** Inverse of `splitMaxChars`; a limit set on only one side is kept as is. */
+function mergeMaxChars(
+  a: number | undefined,
+  b: number | undefined
+): number | undefined {
+  return a && b ? a + b + 1 : a || b || undefined;
+}
+
 export function splitSegmentAt(
   segments: Segment[],
   index: number,
@@ -772,6 +796,8 @@ export function splitSegmentAt(
     part2Meta = { joinWithPrev: '\n' };
   }
 
+  const [maxChars1, maxChars2] = splitMaxChars(seg.maxChars, source1, source2);
+
   const part1: Segment = {
     id: seg.id,
     index: index + 1,
@@ -780,6 +806,7 @@ export function splitSegmentAt(
     target: target1,
     ...(part1Meta ? { meta: part1Meta } : {}),
     ...(seg.comment ? { comment: seg.comment } : {}),
+    ...(maxChars1 ? { maxChars: maxChars1 } : {}),
   };
 
   const part2: Segment = {
@@ -789,6 +816,7 @@ export function splitSegmentAt(
     source: source2,
     target: target2,
     ...(part2Meta ? { meta: part2Meta } : {}),
+    ...(maxChars2 ? { maxChars: maxChars2 } : {}),
   };
 
   const next: Segment[] = new Array(segments.length + 1);
@@ -1199,6 +1227,8 @@ export function mergeSegments(
       ? segB.lineGroup - segA.lineGroup
       : 0;
 
+  const mergedMaxChars = mergeMaxChars(segA.maxChars, segB.maxChars);
+
   const mergedSegment: Segment = {
     id: segA.id,
     index: index + 1,
@@ -1207,6 +1237,7 @@ export function mergeSegments(
     target: mergedTarget,
     ...(mergedMeta ? { meta: mergedMeta } : {}),
     ...(mergedComment ? { comment: mergedComment } : {}),
+    ...(mergedMaxChars ? { maxChars: mergedMaxChars } : {}),
   };
 
   const next: Segment[] = new Array(segments.length - 1);
@@ -1336,9 +1367,11 @@ export function commitSplitOrMergeToProject(
   // and untouched segment IDs persist losslessly across reloads & SQLite saves.
   const nextLocks: Record<string, boolean> = {};
   const nextComments: Record<string, string> = {};
+  const nextMaxChars: Record<string, number> = {};
   for (const seg of nextSegments) {
     if (seg.locked) nextLocks[seg.id] = true;
     if (seg.comment && seg.comment.trim()) nextComments[seg.id] = seg.comment;
+    if (seg.maxChars) nextMaxChars[seg.id] = seg.maxChars;
   }
 
   return {
@@ -1350,6 +1383,7 @@ export function commitSplitOrMergeToProject(
     aiTranslatedSegmentIds: nextAiMap,
     lockedSegmentIds: nextLocks,
     segmentComments: nextComments,
+    maxCharsBySegmentId: nextMaxChars,
   };
 }
 
@@ -1404,6 +1438,16 @@ export function undoSplitOrMergeOnProject(
     .filter(Boolean)
     .join('\n');
   const locked = editedRows.some((s) => s.locked);
+  const maxCharsEdited = editedRows.some(
+    (s, i) => s.maxChars !== after[index + i].maxChars
+  );
+  const editedMaxChars = wasSplit
+    ? [mergeMaxChars(editedRows[0].maxChars, editedRows[1].maxChars)]
+    : splitMaxChars(
+        editedRows[0].maxChars,
+        originalRows[0].source,
+        originalRows[1].source
+      );
 
   const nextConfirmed = { ...project.confirmedSegmentIds };
   const nextAiMap = { ...(project.aiTranslatedSegmentIds ?? {}) };
@@ -1422,9 +1466,7 @@ export function undoSplitOrMergeOnProject(
       row.comment = i === 0 && editedComment ? editedComment : undefined;
     }
     if (locked) row.locked = true;
-    if (i === 0 && editedRows[0].maxChars !== undefined) {
-      row.maxChars = editedRows[0].maxChars;
-    }
+    if (maxCharsEdited) row.maxChars = editedMaxChars[i];
     if (row.status === 'confirmed') nextConfirmed[row.id] = true;
     if (row.status === 'machine_draft') nextAiMap[row.id] = true;
     return row;

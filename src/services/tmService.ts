@@ -69,7 +69,9 @@ function saveLocalEntries(entries: StoredTmEntry[]): void {
   try {
     localStorage.setItem(TM_STORAGE_KEY, JSON.stringify(entries));
   } catch {
-    // ignore storage quota errors
+    throw new Error(
+      'Tarayıcı depolama alanı dolu veya erişilemiyor (localStorage).'
+    );
   }
 }
 
