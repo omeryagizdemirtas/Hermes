@@ -16,7 +16,7 @@ import {
   type XlsxWorkbookPreview,
 } from '../utils/formats/xlsxFormat';
 import type { NotifyFn } from './useAppSettings';
-import { createProject } from './useProjects';
+import { createProject } from '../utils/projectModel';
 
 export interface PendingTxtImport {
   file: File;

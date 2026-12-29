@@ -25,7 +25,7 @@ import {
 } from '../utils/tbxUtils';
 import { downloadTmxFile, parseTmxXml } from '../utils/tmxUtils';
 import type { NotifyFn } from './useAppSettings';
-import { getLangIso } from './useProjects';
+import { getLangIso } from '../utils/projectModel';
 
 export interface UseTmAndGlossaryOptions {
   activeProject: Project;

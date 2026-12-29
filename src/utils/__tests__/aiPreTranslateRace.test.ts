@@ -63,7 +63,8 @@ vi.mock('../../engine/geminiPreTranslate', async (importOriginal) => {
   };
 });
 
-import { createProject, useProjects } from '../../hooks/useProjects';
+import { useProjects } from '../../hooks/useProjects';
+import { createProject } from '../projectModel';
 import { useQaAndAi } from '../../hooks/useQaAndAi';
 
 // Suppress React act() environment notice in jsdom

@@ -5,7 +5,7 @@ import type {
   Segment,
   SegmentMeta,
 } from '../types/qa';
-import { computeSrtDurationSec } from './fileFormats';
+import { computeSrtDurationSec } from './formats/srtFormat';
 import { reconstructSourceText, reconstructTargetText } from './segmenter';
 
 export type StructuralFormat = ImportedFileFormat | 'po' | 'txt';

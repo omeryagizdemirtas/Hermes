@@ -3,7 +3,7 @@ import type {
   EmptySegmentPolicy,
   ExportFormatOptions,
   ImportedProjectPayload,
-} from '../fileFormats';
+} from './shared';
 import { saveExportedFile, type SaveFileResult } from '../downloadUtils';
 
 const XML_LIKE_TAG_RE = /<\/?[a-zA-Z_][\w:.-]*(?:\s[^<>]*)?\/?>/;

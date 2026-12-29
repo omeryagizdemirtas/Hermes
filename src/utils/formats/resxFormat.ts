@@ -4,7 +4,7 @@ import type {
   EmptySegmentPolicy,
   ExportFormatOptions,
   ImportedProjectPayload,
-} from '../fileFormats';
+} from './shared';
 
 function buildTranslatedFileName(originalName: string): string {
   const dotIdx = originalName.lastIndexOf('.');
