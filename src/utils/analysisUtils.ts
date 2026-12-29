@@ -1,6 +1,12 @@
 import { buildHermesMarkSvg } from '../components/HermesLogo';
 import { batchBestTmScores, listAllTmEntries } from '../services/tmService';
-import type { CurrencyCode, LanguageCode, Segment, TmEntry } from '../types/qa';
+import {
+  matchesTmLangPair,
+  type CurrencyCode,
+  type LanguageCode,
+  type Segment,
+  type TmEntry,
+} from '../types/qa';
 import {
   saveExportedFile,
   slugifyFileName,
@@ -169,6 +175,8 @@ export interface ProjectAnalysisOptions {
   ) => Promise<number[]> | number[];
   /** Skip reading persisted TM entries to derive sequential context (for pure tests). */
   skipStoredTmContext?: boolean;
+    /** Only TM entries of this target language count as matches. */
+    targetLang?: LanguageCode;
 }
 
 export interface WeightedBucketRow {
@@ -336,7 +344,9 @@ export async function analyzeProjectSegments(
   ];
   if (!options?.skipStoredTmContext && !options?.scoreLookup) {
     try {
-      const storedEntries = await listAllTmEntries();
+      const storedEntries = (await listAllTmEntries()).filter((e) =>
+        matchesTmLangPair(e, sourceLang, options?.targetLang)
+      );
       if (storedEntries.length > 0) {
         allContextRecords.push(
           ...buildContextRecordsFromTmEntries(storedEntries)
@@ -459,7 +469,12 @@ export async function analyzeProjectSegments(
     const queries = remainingUniqueEntries.map((u) => u.rawSrc);
     const topScores = options?.scoreLookup
       ? await options.scoreLookup(queries, 50)
-      : await batchBestTmScores(queries, 50, sourceLang);
+      : await batchBestTmScores(
+          queries,
+          50,
+          sourceLang,
+          options?.targetLang
+        );
 
     for (let i = 0; i < remainingUniqueEntries.length; i++) {
       const topScore = topScores[i] ?? 0;

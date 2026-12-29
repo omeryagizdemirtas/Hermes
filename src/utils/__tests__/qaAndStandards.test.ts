@@ -261,11 +261,15 @@ describe('TMX, TBX, and MQM standards & __APP_VERSION__', () => {
         source_text: 'Save & close <dialog>',
         target_text: 'Kaydet & kapat <pencere>',
         project_name: 'LingoGuard UI',
+        source_lang: 'EN',
+        target_lang: 'TR',
       },
       {
         source_text: 'Settings updated.',
         target_text: 'Ayarlar güncellendi.',
         project_name: 'Türkçe Modül',
+        source_lang: 'EN',
+        target_lang: 'TR',
       },
     ]);
   });

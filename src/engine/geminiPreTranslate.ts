@@ -266,7 +266,13 @@ export async function preTranslateSegmentWithContext({
   // Retrieve top 5 fuzzy matches from SQLite FTS5 TM (AGT few-shot retrieval)
   let tmMatches: TmMatch[] = [];
   try {
-    tmMatches = await searchTmFuzzy(current.source, 50, 5, sourceLang);
+    tmMatches = await searchTmFuzzy(
+      current.source,
+      50,
+      5,
+      sourceLang,
+      targetLang
+    );
   } catch {
     tmMatches = [];
   }

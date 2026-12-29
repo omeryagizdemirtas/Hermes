@@ -184,7 +184,7 @@ describe('Paket 2A — DOCX deepening, PPTX/RESX round-trip, and Turkish morphol
 
     // Merging across different DOCX parts is blocked
     expect(
-      canMergeWithNext(imported.segments[3], imported.segments[4], 'docx')
+      canMergeWithNext(imported.segments, 3, 'docx')
     ).toMatchObject({ canMerge: false });
 
     // Translate (intentionally reordering hyperlinks [h2] before [h1] and moving [fn1]!)
@@ -351,7 +351,7 @@ describe('Paket 2A — DOCX deepening, PPTX/RESX round-trip, and Turkish morphol
 
     // Cross-slide/block merging is blocked
     expect(
-      canMergeWithNext(imported.segments[0], imported.segments[1], 'pptx')
+      canMergeWithNext(imported.segments, 0, 'pptx')
     ).toMatchObject({ canMerge: false });
 
     const targets = [
@@ -442,7 +442,7 @@ describe('Paket 2A — DOCX deepening, PPTX/RESX round-trip, and Turkish morphol
 
     // Cross-key merging is blocked
     expect(
-      canMergeWithNext(imported.segments[0], imported.segments[1], 'resx')
+      canMergeWithNext(imported.segments, 0, 'resx')
     ).toMatchObject({ canMerge: false });
 
     const translated: Segment[] = [

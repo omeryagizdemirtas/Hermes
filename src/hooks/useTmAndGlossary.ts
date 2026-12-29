@@ -93,7 +93,7 @@ export function useTmAndGlossary({
     setIsSearchingFuzzy(true);
 
     const timer = setTimeout(() => {
-      void searchTmFuzzy(querySource, 50, 10, sourceLang)
+      void searchTmFuzzy(querySource, 50, 10, sourceLang, targetLang)
         .then((matches) => {
           if (!cancelled) {
             setFuzzyMatches(matches);
@@ -112,7 +112,13 @@ export function useTmAndGlossary({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [activeSegment?.id, activeSegment?.source, sourceLang, tmVersion]);
+  }, [
+    activeSegment?.id,
+    activeSegment?.source,
+    sourceLang,
+    targetLang,
+    tmVersion,
+  ]);
 
   // Concordance TM search
   useEffect(() => {
@@ -258,7 +264,7 @@ export function useTmAndGlossary({
       );
       if (res.saved) {
         showToast(
-          `${allEntries.length} TM kaydı (${sourceLang}→${targetLang} .tmx) olarak dışa aktarıldı.`
+          `${allEntries.length} TM kaydı (.tmx) kendi dil etiketleriyle dışa aktarıldı.`
         );
       }
     } catch (err) {

@@ -44,6 +44,8 @@ import {
   commitSplitOrMergeToProject,
   mergeSegments,
   splitSegmentAt,
+  undoSplitOrMergeOnProject,
+  type SplitMergeUndoRecord,
 } from '../utils/segmentSplitMerge';
 import type { NotifyFn } from './useAppSettings';
 import { useEventCallback } from './useEventCallback';
@@ -144,7 +146,7 @@ export function useProjects({
 
   // Per-project Undo history for Split & Merge structural operations
   const undoSnapshotsRef = useRef<
-    Record<string, Array<{ project: Project; qaSnapshot: unknown }>>
+    Record<string, Array<{ record: SplitMergeUndoRecord; qaSnapshot: unknown }>>
   >({});
 
   const activeProject = useMemo(
@@ -522,14 +524,18 @@ export function useProjects({
       dirtyProjectIdsRef.current.delete(projectId);
       orderDirtyRef.current = true;
 
-      void deleteProjectFromStorage(projectId).catch((err) => {
-        showToast(
-          err instanceof Error
-            ? `Proje veritabanından silinemedi: ${err.message}`
-            : 'Proje veritabanından silinemedi.',
-          'error'
-        );
-      });
+      // Wait for any in-flight save so it cannot re-insert the deleted project.
+      void Promise.resolve(inFlightSavePromiseRef.current)
+        .catch(() => {})
+        .then(() => deleteProjectFromStorage(projectId))
+        .catch((err) => {
+          showToast(
+            err instanceof Error
+              ? `Proje veritabanından silinemedi: ${err.message}`
+              : 'Proje veritabanından silinemedi.',
+            'error'
+          );
+        });
 
       setProjects((prev) => {
         if (prev.length === 1) {
@@ -648,18 +654,19 @@ export function useProjects({
     (segmentId: string, newTarget: string) => {
       const current = segments.find((s) => s.id === segmentId);
       if (!current || current.locked) return;
+      // The editor echoes programmatic updates (with LF line ends): not a user edit
+      if (newTarget === current.target.replace(/\r\n?/g, '\n')) return;
 
       const isNowEmpty = newTarget.trim().length === 0;
       const updatedSegments = segments.map((seg) => {
         if (seg.id !== segmentId) return seg;
-        // Preserve `machine_draft` until confirmed unless user clears the target completely
+        // Preserve `machine_draft` until confirmed unless user clears the target completely.
+        // Editing a confirmed segment reopens it as a draft.
         const nextStatus: SegmentStatus = isNowEmpty
           ? 'empty'
           : seg.status === 'machine_draft'
             ? 'machine_draft'
-            : seg.status === 'confirmed'
-              ? 'confirmed'
-              : 'draft';
+            : 'draft';
         return { ...seg, target: newTarget, status: nextStatus };
       });
       updateActiveProject((p) => {
@@ -667,8 +674,11 @@ export function useProjects({
         if (isNowEmpty) {
           delete nextAiMap[segmentId];
         }
+        const nextConfirmed = { ...p.confirmedSegmentIds };
+        delete nextConfirmed[segmentId];
         return {
           ...applySegmentsToProject(p, updatedSegments),
+          confirmedSegmentIds: nextConfirmed,
           aiTranslatedSegmentIds: nextAiMap,
         };
       });
@@ -677,12 +687,35 @@ export function useProjects({
 
   const handleBulkUpdateTargets = useEventCallback(
     (updates: Record<string, string>) => {
-      const updatedSegments = segments.map((seg) =>
-        updates[seg.id] !== undefined && !seg.locked
-          ? { ...seg, target: updates[seg.id] }
-          : seg
-      );
-      updateActiveProject((p) => applySegmentsToProject(p, updatedSegments));
+      const changedIds = new Set<string>();
+      const updatedSegments = segments.map((seg): Segment => {
+        const target = updates[seg.id];
+        if (target === undefined || seg.locked || target === seg.target) {
+          return seg;
+        }
+        changedIds.add(seg.id);
+        const status: SegmentStatus =
+          target.trim().length === 0
+            ? 'empty'
+            : seg.status === 'machine_draft'
+              ? 'machine_draft'
+              : 'draft';
+        return { ...seg, target, status };
+      });
+      if (changedIds.size === 0) return;
+      updateActiveProject((p) => {
+        const nextConfirmed = { ...p.confirmedSegmentIds };
+        const nextAiMap = { ...(p.aiTranslatedSegmentIds ?? {}) };
+        for (const id of changedIds) {
+          delete nextConfirmed[id];
+          if (updates[id].trim().length === 0) delete nextAiMap[id];
+        }
+        return {
+          ...applySegmentsToProject(p, updatedSegments),
+          confirmedSegmentIds: nextConfirmed,
+          aiTranslatedSegmentIds: nextAiMap,
+        };
+      });
     }
   );
 
@@ -1031,11 +1064,11 @@ export function useProjects({
   );
 
   const pushSplitMergeUndoSnapshot = useCallback(
-    (projectSnapshot: Project, qaSnapshot: unknown) => {
-      const stack = undoSnapshotsRef.current[projectSnapshot.id] ?? [];
-      undoSnapshotsRef.current[projectSnapshot.id] = [
+    (projectId: string, record: SplitMergeUndoRecord, qaSnapshot: unknown) => {
+      const stack = undoSnapshotsRef.current[projectId] ?? [];
+      undoSnapshotsRef.current[projectId] = [
         ...stack.slice(-19),
-        { project: projectSnapshot, qaSnapshot },
+        { record, qaSnapshot },
       ];
     },
     []
@@ -1051,13 +1084,25 @@ export function useProjects({
       const snapshot = stack[stack.length - 1];
       undoSnapshotsRef.current[projectId] = stack.slice(0, -1);
 
+      const current = latestProjectsRef.current.projects.find(
+        (p) => p.id === projectId
+      );
+      if (!current) return;
+      if (!undoSplitOrMergeOnProject(current, snapshot.record)) {
+        showToast(
+          'Segment yapısı sonradan değiştiği için bölme / birleştirme geri alınamadı.',
+          'error'
+        );
+        return;
+      }
+
       dirtyProjectIdsRef.current.add(projectId);
       setProjects((prev) =>
-        prev.map((p) =>
-          p.id === projectId
-            ? { ...snapshot.project, updatedAt: Date.now() }
-            : p
-        )
+        prev.map((p) => {
+          if (p.id !== projectId) return p;
+          const restored = undoSplitOrMergeOnProject(p, snapshot.record);
+          return restored ? { ...restored, updatedAt: Date.now() } : p;
+        })
       );
       restoreQa(projectId, snapshot.qaSnapshot as TQa);
       showToast('Bölme / birleştirme işlemi geri alındı.', 'info');
@@ -1088,7 +1133,11 @@ export function useProjects({
         const part2 = nextSegments[idx + 1];
         const projId = activeProject.id;
 
-        pushSplitMergeUndoSnapshot(activeProject, currentQaSnapshot);
+        pushSplitMergeUndoSnapshot(
+          projId,
+          { before: segments, after: nextSegments, index: idx },
+          currentQaSnapshot
+        );
         updateActiveProject((p) =>
           commitSplitOrMergeToProject(p, nextSegments, [part1.id, part2.id])
         );
@@ -1133,7 +1182,11 @@ export function useProjects({
         const merged = nextSegments[idx];
         const projId = activeProject.id;
 
-        pushSplitMergeUndoSnapshot(activeProject, currentQaSnapshot);
+        pushSplitMergeUndoSnapshot(
+          projId,
+          { before: segments, after: nextSegments, index: idx },
+          currentQaSnapshot
+        );
         updateActiveProject((p) =>
           commitSplitOrMergeToProject(p, nextSegments, [merged.id], [segB.id])
         );

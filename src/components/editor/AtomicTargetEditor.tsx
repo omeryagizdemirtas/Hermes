@@ -5,6 +5,7 @@ import {
   EditorState,
   Prec,
   RangeSetBuilder,
+  StateField,
   type Extension,
 } from '@codemirror/state';
 import {
@@ -176,28 +177,19 @@ function buildAtomicTagExtension(
     return builder.finish();
   };
 
-  const plugin = ViewPlugin.fromClass(
-    class {
-      decorations: DecorationSet;
-      constructor(view: EditorView) {
-        this.decorations = buildDecorations(view.state.doc.toString());
-      }
-      update(update: ViewUpdate) {
-        if (update.docChanged) {
-          this.decorations = buildDecorations(update.state.doc.toString());
-        }
-      }
-    },
-    {
-      decorations: (v) => v.decorations,
-      provide: (p) =>
-        EditorView.atomicRanges.of(
-          (view) => view.plugin(p)?.decorations ?? Decoration.none
-        ),
-    }
-  );
-
-  return plugin;
+  // Must be a StateField: CodeMirror throws when a ViewPlugin replaces a range that
+  // contains a line break (multi-line ICU headers, tags with wrapped attributes).
+  return StateField.define<DecorationSet>({
+    create: (state) => buildDecorations(state.doc.toString()),
+    update: (decorations, tr) =>
+      tr.docChanged ? buildDecorations(tr.state.doc.toString()) : decorations,
+    provide: (field) => [
+      EditorView.decorations.from(field),
+      EditorView.atomicRanges.of(
+        (view) => view.state.field(field, false) ?? Decoration.none
+      ),
+    ],
+  });
 }
 
 function buildInvisiblesExtension(

@@ -5,6 +5,7 @@ import type {
   ImportedFileInfo,
   Project,
   Segment,
+  SegmentMeta,
   TxtSegmentationMode,
 } from '../types/qa';
 import {
@@ -24,6 +25,7 @@ import {
   exportSdlXliffProject,
   importMqXliffFile,
   importSdlXliffFile,
+  isXliffTranslatable,
 } from './formats/agencyXliff';
 import {
   exportMarkdownProject,
@@ -118,6 +120,50 @@ const DOCX_PROTECTED_PARAGRAPH_NODES = new Set([
 
 const DOCX_TEXT_RUN_CHILDREN = new Set(['t', 'tab', 'br', 'cr']);
 
+/** Page / column breaks are layout, not text: they must survive translation. */
+function isDocxHardBreak(el: Element): boolean {
+  if (el.localName !== 'br') return false;
+  const type = el.getAttributeNS(WORD_NS, 'type') || el.getAttribute('w:type');
+  return type === 'page' || type === 'column';
+}
+
+function isDocxTextRunChild(el: Element): boolean {
+  return DOCX_TEXT_RUN_CHILDREN.has(el.localName) && !isDocxHardBreak(el);
+}
+
+/**
+ * Moves each page / column break into its own run, so text can be replaced
+ * without ending up on the other side of the break.
+ */
+function isolateDocxHardBreaks(pEl: Element): void {
+  for (const br of Array.from(pEl.getElementsByTagNameNS(WORD_NS, 'br'))) {
+    const run = br.parentElement;
+    if (!isDocxHardBreak(br) || !run?.parentNode || run.localName !== 'r') {
+      continue;
+    }
+    const rPr = getFirstChildByLocalName(run, 'rPr');
+    const newRun = () => {
+      const el = run.cloneNode(false) as Element;
+      if (rPr) el.appendChild(rPr.cloneNode(true));
+      return el;
+    };
+    const children = Array.from(run.childNodes).filter((n) => n !== rPr);
+    const brIdx = children.indexOf(br);
+    const before = children.slice(0, brIdx);
+    const after = children.slice(brIdx + 1);
+    if (before.length > 0) {
+      const el = newRun();
+      before.forEach((n) => el.appendChild(n));
+      run.parentNode.insertBefore(el, run);
+    }
+    if (after.length > 0) {
+      const el = newRun();
+      after.forEach((n) => el.appendChild(n));
+      run.parentNode.insertBefore(el, run.nextSibling);
+    }
+  }
+}
+
 function buildTranslatedFileName(originalName: string, ext: string): string {
   const dotIdx = originalName.lastIndexOf('.');
   const base = dotIdx > 0 ? originalName.slice(0, dotIdx) : originalName;
@@ -171,7 +217,29 @@ function getFirstChildByLocalName(
       return child as Element;
     }
   }
-  return getElementsByLocalName(parent, localName)[0];
+  // Direct children only: a nested match (e.g. <alt-trans><target>) is a different thing
+  return undefined;
+}
+
+/** Reads a legacy text file: BOM, then strict UTF-8, then the regional ANSI code page. */
+async function readTextWithEncodingFallback(
+  file: File,
+  sourceLang: string
+): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) {
+    return new TextDecoder('utf-16le').decode(bytes);
+  }
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) {
+    return new TextDecoder('utf-16be').decode(bytes);
+  }
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    // windows-1254 (Turkish) also covers EN / DE / FR / ES text saved as windows-1252
+    const legacy = /^ja/i.test(sourceLang) ? 'shift_jis' : 'windows-1254';
+    return new TextDecoder(legacy).decode(bytes);
+  }
 }
 
 function getEffectiveSegmentText(
@@ -262,7 +330,7 @@ function runHasProtectedElement(rEl: Element): boolean {
     for (const child of Array.from(current.childNodes)) {
       if (child.nodeType !== Node.ELEMENT_NODE) continue;
       const el = child as Element;
-      if (DOCX_PROTECTED_RUN_ELEMENTS.has(el.localName)) {
+      if (DOCX_PROTECTED_RUN_ELEMENTS.has(el.localName) || isDocxHardBreak(el)) {
         return true;
       }
       if (el.localName !== 'rPr') {
@@ -302,7 +370,7 @@ function getRunVisibleText(rEl: Element): string {
       out += el.textContent ?? '';
     } else if (local === 'tab') {
       out += '\t';
-    } else if (local === 'br') {
+    } else if (local === 'br' && !isDocxHardBreak(el)) {
       out += '\n';
     }
   }
@@ -383,7 +451,7 @@ function removeParagraphTextNodes(container: Element): void {
       for (const rChild of Array.from(el.childNodes)) {
         if (rChild.nodeType !== Node.ELEMENT_NODE) continue;
         const rChildEl = rChild as Element;
-        if (DOCX_TEXT_RUN_CHILDREN.has(rChildEl.localName)) {
+        if (isDocxTextRunChild(rChildEl)) {
           el.removeChild(rChildEl);
         }
       }
@@ -677,6 +745,9 @@ function collectParagraphInlinePieces(
             textBuf += rChildEl.textContent ?? '';
           } else if (rLocal === 'tab') {
             textBuf += '\t';
+          } else if (isDocxHardBreak(rChildEl)) {
+            // The break itself stays in the document; keep the words around it apart
+            if (textBuf && !/\s$/.test(textBuf)) textBuf += ' ';
           } else if (rLocal === 'br' || rLocal === 'cr') {
             textBuf += '\n';
           } else if (
@@ -778,6 +849,42 @@ function detachOrSplitNoteRefRun(doc: Document, refEl: Element): Element {
   }
   clonedRun.appendChild(refEl);
   return clonedRun;
+}
+
+/**
+ * Returns sequential style-tag IDs, skipping numbers that already appear as
+ * literal text in the paragraph (e.g. academic citations like `[1]`).
+ */
+function createDocxStyleTagIds(pieces: DocxInlinePiece[]): () => string {
+  const text = pieces.map((p) => (p.kind === 'text' ? p.text : ' ')).join('');
+  const literalIds = new Set(
+    Array.from(text.matchAll(/\[\/?(\d+)\]/g), (m) => m[1])
+  );
+  let next = 1;
+  return () => {
+    while (literalIds.has(String(next))) next++;
+    return String(next++);
+  };
+}
+
+/**
+ * Strips only the markers this paragraph really owns. Any other bracketed number
+ * (e.g. the citation "[1]") is document text and must survive the export.
+ */
+function createDocxMarkerStripper(
+  docxTags: Record<string, unknown> | undefined,
+  docxHyperlinks: Record<string, unknown> | undefined,
+  docxNoteRefs: Record<string, unknown> | undefined
+): (text: string) => string {
+  const markers = [
+    ...Object.keys({ ...docxTags, ...docxHyperlinks }).map(
+      (id) => `\\[\\/?${id}\\]`
+    ),
+    ...Object.keys(docxNoteRefs ?? {}).map((id) => `\\[${id}\\]`),
+  ];
+  if (markers.length === 0) return (text) => text;
+  const regex = new RegExp(markers.join('|'), 'g');
+  return (text) => text.replace(regex, '');
 }
 
 async function importDocxFile(
@@ -925,7 +1032,7 @@ async function importDocxFile(
         { kind: 'footnote' | 'endnote'; id: string }
       > = {};
 
-      let styleTagNum = 1;
+      const nextStyleTagId = createDocxStyleTagIds(pieces);
       let hyperlinkTagNum = 1;
       let fnCounter = 1;
       let enCounter = 1;
@@ -936,7 +1043,7 @@ async function importDocxFile(
           span.rPrXml !== baseKey &&
           span.text.trim().length > 0
         ) {
-          const id = String(styleTagNum++);
+          const id = nextStyleTagId();
           docxTags[id] = span.rPrXml;
           return `[${id}]${span.text}[/${id}]`;
         }
@@ -1094,7 +1201,8 @@ function appendStyledDocxRuns(
   beforeNode: Node | null,
   text: string,
   fallbackRPrXml: string | null,
-  docxTags?: Record<string, string>
+  docxTags: Record<string, string> | undefined,
+  stripMarkers: (text: string) => string
 ): void {
   if (!text) return;
 
@@ -1107,27 +1215,28 @@ function appendStyledDocxRuns(
   };
 
   if (!docxTags || Object.keys(docxTags).length === 0) {
-    const cleanText = text.replace(/\[(?:\/?(?:h)?\d+|(?:fn|en)\d+)\]/g, '');
+    const cleanText = stripMarkers(text);
     if (cleanText.length > 0) {
       insert(buildDocxRun(doc, cleanText, fallbackRPrXml));
     }
     return;
   }
 
-  const tagRegex = /\[(\d+)\]([\s\S]*?)\[\/\1\]/g;
+  const tagRegex = new RegExp(
+    `\\[(${Object.keys(docxTags).join('|')})\\]([\\s\\S]*?)\\[\\/\\1\\]`,
+    'g'
+  );
   let lastIdx = 0;
   for (const m of text.matchAll(tagRegex)) {
     const start = m.index ?? 0;
     if (start > lastIdx) {
-      const plain = text
-        .slice(lastIdx, start)
-        .replace(/\[(?:\/?(?:h)?\d+|(?:fn|en)\d+)\]/g, '');
+      const plain = stripMarkers(text.slice(lastIdx, start));
       if (plain.length > 0) {
         insert(buildDocxRun(doc, plain, fallbackRPrXml));
       }
     }
     const tagId = m[1];
-    const innerText = m[2].replace(/\[(?:\/?(?:h)?\d+|(?:fn|en)\d+)\]/g, '');
+    const innerText = stripMarkers(m[2]);
     const rPrXml = docxTags[tagId] ?? fallbackRPrXml;
     if (innerText.length > 0) {
       insert(buildDocxRun(doc, innerText, rPrXml));
@@ -1135,9 +1244,7 @@ function appendStyledDocxRuns(
     lastIdx = start + m[0].length;
   }
   if (lastIdx < text.length) {
-    const tail = text
-      .slice(lastIdx)
-      .replace(/\[(?:\/?(?:h)?\d+|(?:fn|en)\d+)\]/g, '');
+    const tail = stripMarkers(text.slice(lastIdx));
     if (tail.length > 0) {
       insert(buildDocxRun(doc, tail, fallbackRPrXml));
     }
@@ -1155,7 +1262,8 @@ function appendStructuredDocxFragment(
     | Record<string, { kind: 'footnote' | 'endnote'; id: string }>
     | undefined,
   noteRefMap: Map<string, Element>,
-  placedNoteKeys: Set<string>
+  placedNoteKeys: Set<string>,
+  stripMarkers: (text: string) => string
 ): void {
   if (!fragmentText) return;
   if (!docxNoteRefs || Object.keys(docxNoteRefs).length === 0) {
@@ -1165,7 +1273,8 @@ function appendStructuredDocxFragment(
       beforeNode,
       fragmentText,
       fallbackRPrXml,
-      docxTags
+      docxTags,
+      stripMarkers
     );
     return;
   }
@@ -1181,7 +1290,8 @@ function appendStructuredDocxFragment(
         beforeNode,
         fragmentText.slice(lastIdx, start),
         fallbackRPrXml,
-        docxTags
+        docxTags,
+        stripMarkers
       );
     }
     const tagId = m[1];
@@ -1208,7 +1318,8 @@ function appendStructuredDocxFragment(
       beforeNode,
       fragmentText.slice(lastIdx),
       fallbackRPrXml,
-      docxTags
+      docxTags,
+      stripMarkers
     );
   }
 }
@@ -1341,7 +1452,7 @@ async function exportDocxProject(
       );
       let mergedDocxTags: Record<string, string> | undefined;
       let mergedDocxHyperlinks:
-        | Record<string, { order: number; rPrXml?: string }>
+        | SegmentMeta['docxHyperlinks']
         | undefined;
       let mergedDocxNoteRefs:
         | Record<string, { kind: 'footnote' | 'endnote'; id: string }>
@@ -1365,6 +1476,7 @@ async function exportDocxProject(
         }
       }
 
+      isolateDocxHardBreaks(pEl);
       const existingRuns = collectParagraphTextRuns(pEl);
       if (existingRuns.length === 0) continue;
 
@@ -1372,6 +1484,25 @@ async function exportDocxProject(
       const hyperlinkNodes = collectParagraphHyperlinks(pEl);
       const noteRefMap = collectParagraphNoteRefs(pEl);
       const placedNoteKeys = new Set<string>();
+      const stripMarkers = createDocxMarkerStripper(
+        mergedDocxTags,
+        mergedDocxHyperlinks,
+        mergedDocxNoteRefs
+      );
+
+      // Paragraphs merged into this one contribute their links and notes too
+      const mergedInLinks = new Map<number, Element[]>();
+      for (const cIdx of new Set(
+        group.flatMap((s) => s.meta?.consumedParagraphIndices ?? [])
+      )) {
+        const consumedPEl = paragraphs[cIdx];
+        if (!consumedPEl || bucket.groupedByParagraph.has(cIdx)) continue;
+        mergedInLinks.set(cIdx, collectParagraphHyperlinks(consumedPEl));
+        for (const [key, refEl] of collectParagraphNoteRefs(consumedPEl)) {
+          if (!noteRefMap.has(key)) noteRefMap.set(key, refEl);
+        }
+        removeParagraphTextNodes(consumedPEl);
+      }
 
       // Preserve base rPr from the first non-styled text run (or first text run)
       const baseRun =
@@ -1408,14 +1539,19 @@ async function exportDocxProject(
                 mergedDocxTags,
                 mergedDocxNoteRefs,
                 noteRefMap,
-                placedNoteKeys
+                placedNoteKeys,
+                stripMarkers
               );
             }
             const hTagId = m[1];
             const innerText = m[2];
             const linkMeta = mergedDocxHyperlinks[hTagId];
-            const linkEl =
-              linkMeta !== undefined ? hyperlinkNodes[linkMeta.order] : undefined;
+            const linkSource =
+              linkMeta?.paragraphIndex !== undefined &&
+              linkMeta.paragraphIndex !== pIdx
+                ? mergedInLinks.get(linkMeta.paragraphIndex)
+                : hyperlinkNodes;
+            const linkEl = linkMeta ? linkSource?.[linkMeta.order] : undefined;
 
             if (linkEl) {
               if (insertBefore && insertBefore.parentNode === insertParent) {
@@ -1432,7 +1568,8 @@ async function exportDocxProject(
                 mergedDocxTags,
                 mergedDocxNoteRefs,
                 noteRefMap,
-                placedNoteKeys
+                placedNoteKeys,
+                stripMarkers
               );
             } else {
               appendStructuredDocxFragment(
@@ -1444,7 +1581,8 @@ async function exportDocxProject(
                 mergedDocxTags,
                 mergedDocxNoteRefs,
                 noteRefMap,
-                placedNoteKeys
+                placedNoteKeys,
+                stripMarkers
               );
             }
             lastIdx = start + m[0].length;
@@ -1459,7 +1597,8 @@ async function exportDocxProject(
               mergedDocxTags,
               mergedDocxNoteRefs,
               noteRefMap,
-              placedNoteKeys
+              placedNoteKeys,
+              stripMarkers
             );
           }
         } else {
@@ -1472,7 +1611,8 @@ async function exportDocxProject(
             mergedDocxTags,
             mergedDocxNoteRefs,
             noteRefMap,
-            placedNoteKeys
+            placedNoteKeys,
+            stripMarkers
           );
         }
       }
@@ -1609,8 +1749,14 @@ function splitSrtIntoCueBlocks(raw: string): string[] {
   return blocks;
 }
 
-async function importSrtFile(file: File): Promise<ImportedProjectPayload> {
-  const raw = (await file.text()).replace(/^\uFEFF/, '');
+async function importSrtFile(
+  file: File,
+  sourceLang = 'auto'
+): Promise<ImportedProjectPayload> {
+  const raw = (await readTextWithEncodingFallback(file, sourceLang)).replace(
+    /^\uFEFF/,
+    ''
+  );
   assertNonBinaryText(raw, '.srt');
 
   if (!raw.trim()) {
@@ -2138,6 +2284,7 @@ async function importXliffFile(file: File): Promise<ImportedProjectPayload> {
   const transUnits = getElementsByLocalName(doc, 'trans-unit');
   if (transUnits.length > 0) {
     transUnits.forEach((tu, idx) => {
+      if (!isXliffTranslatable(tu)) return;
       const srcEl = getFirstChildByLocalName(tu, 'source');
       const tgtEl = getFirstChildByLocalName(tu, 'target');
       const src = extractXliffElementContent(srcEl, rootNs);
@@ -2166,6 +2313,7 @@ async function importXliffFile(file: File): Promise<ImportedProjectPayload> {
     // Fallback to XLIFF 2.0 <unit> / <segment>
     const xliffSegments = getElementsByLocalName(doc, 'segment');
     xliffSegments.forEach((segEl, idx) => {
+      if (!isXliffTranslatable(segEl)) return;
       const srcEl = getFirstChildByLocalName(segEl, 'source');
       const tgtEl = getFirstChildByLocalName(segEl, 'target');
       const src = extractXliffElementContent(srcEl, rootNs);
@@ -2520,7 +2668,7 @@ async function importTxtFile(
   mode: TxtSegmentationMode = 'paragraph',
   sourceLang = 'auto'
 ): Promise<ImportedProjectPayload> {
-  const raw = await file.text();
+  const raw = await readTextWithEncodingFallback(file, sourceLang);
   const parsed = parseTxtContent(raw, mode, sourceLang);
 
   return {
@@ -2596,7 +2744,7 @@ export async function importTranslationFile(
     case 'txt':
       return importTxtFile(file, options?.txtMode ?? 'paragraph', srcLang);
     case 'srt':
-      return importSrtFile(file);
+      return importSrtFile(file, srcLang);
     case 'json':
       return importJsonFile(file);
     case 'xliff':

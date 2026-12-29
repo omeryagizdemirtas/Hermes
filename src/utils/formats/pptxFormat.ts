@@ -138,35 +138,111 @@ function isSlideNumField(el: Element): boolean {
   return fldType.includes('slidenum');
 }
 
-function extractParagraphVisibleText(pEl: Element): string {
-  let out = '';
-  for (const node of Array.from(pEl.childNodes)) {
-    if (node.nodeType !== Node.ELEMENT_NODE) continue;
-    const el = node as Element;
-    const local = el.localName;
-    if (local === 'r') {
-      for (const rChild of Array.from(el.childNodes)) {
-        if (
-          rChild.nodeType === Node.ELEMENT_NODE &&
-          (rChild as Element).localName === 't'
-        ) {
-          out += rChild.textContent ?? '';
-        }
-      }
-    } else if (local === 'br') {
-      out += '\n';
-    } else if (local === 'fld' && !isSlideNumField(el)) {
-      for (const fChild of Array.from(el.childNodes)) {
-        if (
-          fChild.nodeType === Node.ELEMENT_NODE &&
-          (fChild as Element).localName === 't'
-        ) {
-          out += fChild.textContent ?? '';
-        }
-      }
+/** Run attributes that carry no visible formatting (proofing state, language, ...). */
+const NON_VISUAL_RUN_ATTRS = [
+  'lang',
+  'altLang',
+  'dirty',
+  'err',
+  'smtClean',
+  'smtId',
+  'noProof',
+  'bmk',
+];
+
+function getFormattingKey(rPr: Element | null): string {
+  if (!rPr) return '';
+  const clone = rPr.cloneNode(true) as Element;
+  for (const attr of NON_VISUAL_RUN_ATTRS) clone.removeAttribute(attr);
+  const hasFormatting =
+    clone.childNodes.length > 0 ||
+    Array.from(clone.attributes).some((a) => !a.name.startsWith('xmlns'));
+  return hasFormatting ? new XMLSerializer().serializeToString(clone) : '';
+}
+
+interface DrawingParagraphContent {
+  /** Paragraph text; runs that differ from the dominant format are wrapped in [n]...[/n]. */
+  text: string;
+  tags: Map<string, Element | null>;
+  baseRPr: Element | null;
+}
+
+/**
+ * Reads direct <a:r> / <a:br> / <a:fld> content (slide number fields are skipped).
+ * Deterministic for a given paragraph, so export recomputes the same tag numbers.
+ */
+function analyzeDrawingParagraph(pEl: Element): DrawingParagraphContent {
+  const spans: Array<{ text: string; key: string | null; rPr: Element | null }> =
+    [];
+  for (const child of Array.from(pEl.childNodes)) {
+    if (child.nodeType !== Node.ELEMENT_NODE) continue;
+    const el = child as Element;
+    if (el.localName === 'br') {
+      spans.push({ text: '\n', key: null, rPr: null });
+      continue;
+    }
+    if (
+      el.localName !== 'r' &&
+      (el.localName !== 'fld' || isSlideNumField(el))
+    ) {
+      continue;
+    }
+    const text = Array.from(el.childNodes)
+      .filter(
+        (n) =>
+          n.nodeType === Node.ELEMENT_NODE && (n as Element).localName === 't'
+      )
+      .map((n) => n.textContent ?? '')
+      .join('');
+    if (!text) continue;
+    const rPr = getFirstDirectChildByLocalName(el, 'rPr') ?? null;
+    const key = getFormattingKey(rPr);
+    const prev = spans[spans.length - 1];
+    if (prev && prev.key === key) prev.text += text;
+    else spans.push({ text, key, rPr });
+  }
+
+  // The format covering the most text stays untagged
+  const lengths = new Map<string, number>();
+  for (const { key, text } of spans) {
+    if (key !== null) {
+      lengths.set(key, (lengths.get(key) ?? 0) + text.trim().length);
     }
   }
-  return out;
+  let baseKey: string | null = null;
+  for (const [key, length] of lengths) {
+    if (baseKey === null || length > lengths.get(baseKey)!) baseKey = key;
+  }
+
+  // Never reuse a number that is literal text in the paragraph, e.g. "[1]"
+  const literalIds = new Set(
+    Array.from(
+      spans
+        .map((s) => s.text)
+        .join('')
+        .matchAll(/\[\/?(\d+)\]/g),
+      (m) => m[1]
+    )
+  );
+  const tags = new Map<string, Element | null>();
+  let nextId = 1;
+  let text = '';
+  for (const span of spans) {
+    if (span.key === null || span.key === baseKey || !span.text.trim()) {
+      text += span.text;
+      continue;
+    }
+    while (literalIds.has(String(nextId))) nextId++;
+    const id = String(nextId++);
+    tags.set(id, span.rPr);
+    text += `[${id}]${span.text}[/${id}]`;
+  }
+
+  return {
+    text,
+    tags,
+    baseRPr: spans.find((s) => s.key !== null && s.key === baseKey)?.rPr ?? null,
+  };
 }
 
 function paragraphHasEditableTextRuns(pEl: Element): boolean {
@@ -204,8 +280,8 @@ function updateDrawingParagraph(
   pEl: Element,
   finalText: string
 ): void {
+  const { tags, baseRPr } = analyzeDrawingParagraph(pEl);
   const editableChildren: Element[] = [];
-  let firstTemplateRPr: Element | null = null;
   let insertionPoint: Node | null = null;
 
   for (const node of Array.from(pEl.childNodes)) {
@@ -216,16 +292,10 @@ function updateDrawingParagraph(
       if (!insertionPoint) {
         insertionPoint = el;
       }
-      if (local === 'r' && !firstTemplateRPr) {
-        firstTemplateRPr = getFirstDirectChildByLocalName(el, 'rPr') ?? null;
-      }
       editableChildren.push(el);
     } else if (local === 'fld' && !isSlideNumField(el)) {
       if (!insertionPoint) {
         insertionPoint = el;
-      }
-      if (!firstTemplateRPr) {
-        firstTemplateRPr = getFirstDirectChildByLocalName(el, 'rPr') ?? null;
       }
       editableChildren.push(el);
     }
@@ -242,13 +312,31 @@ function updateDrawingParagraph(
     }
   }
 
-  const lines = finalText.split('\n');
-  lines.forEach((line, idx) => {
-    if (idx > 0) {
-      pEl.insertBefore(doc.createElementNS(DRAWINGML_NS, 'a:br'), anchor);
+  const ids = Array.from(tags.keys()).join('|');
+  const markerRegex = ids ? new RegExp(`\\[\\/?(?:${ids})\\]`, 'g') : null;
+  const emitText = (value: string, rPr: Element | null) => {
+    const clean = markerRegex ? value.replace(markerRegex, '') : value;
+    clean.split('\n').forEach((line, idx) => {
+      if (idx > 0) {
+        pEl.insertBefore(doc.createElementNS(DRAWINGML_NS, 'a:br'), anchor);
+      }
+      if (line) pEl.insertBefore(buildDrawingRun(doc, line, rPr), anchor);
+    });
+  };
+
+  let cursor = 0;
+  if (ids) {
+    const pairRegex = new RegExp(
+      `\\[(${ids})\\]([\\s\\S]*?)\\[\\/\\1\\]`,
+      'g'
+    );
+    for (const m of finalText.matchAll(pairRegex)) {
+      emitText(finalText.slice(cursor, m.index), baseRPr);
+      emitText(m[2], tags.get(m[1]) ?? null);
+      cursor = m.index + m[0].length;
     }
-    pEl.insertBefore(buildDrawingRun(doc, line, firstTemplateRPr), anchor);
-  });
+  }
+  emitText(finalText.slice(cursor), baseRPr);
 
   if (anchor.parentNode === pEl) {
     pEl.removeChild(anchor);
@@ -305,11 +393,13 @@ export async function importPptxFile(
     const paragraphs = Array.from(doc.getElementsByTagNameNS(DRAWINGML_NS, 'p'));
     paragraphs.forEach((pEl, pIdx) => {
       if (!paragraphHasEditableTextRuns(pEl)) return;
-      const rawText = extractParagraphVisibleText(pEl);
+      const { text: rawText, tags } = analyzeDrawingParagraph(pEl);
       const trimmed = rawText.trim();
       if (!trimmed) return;
 
-      const sentences = splitLineIntoSentences(trimmed, sourceLang);
+      // Formatting tags may span sentences, so tagged paragraphs stay in one piece
+      const sentences =
+        tags.size > 0 ? [trimmed] : splitLineIntoSentences(trimmed, sourceLang);
       const sentenceParts = sentences.length > 0 ? sentences : [trimmed];
       const groupId =
         sentenceParts.length > 1

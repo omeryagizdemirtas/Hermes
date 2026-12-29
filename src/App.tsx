@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { AnalysisView } from './components/AnalysisView';
 import { AppOverlays } from './components/AppOverlays';
+import { ConfirmDialog } from './components/ConfirmDialog';
 import { EmptySegmentsExportModal } from './components/EmptySegmentsExportModal';
 import { GlossaryPanel } from './components/GlossaryPanel';
 import { GuideView } from './components/GuideView';
@@ -28,6 +29,7 @@ import {
   buildContextRecordsFromSegments,
   type TmContextRecord,
 } from './utils/analysisUtils';
+import { applyRawTextEdit } from './utils/rawTextEdit';
 import { buildSegments } from './utils/segmenter';
 
 export default function App() {
@@ -37,6 +39,9 @@ export default function App() {
   const [isRightPanelCollapsed, setIsRightPanelCollapsed] = useState(false);
   const [rightTab, setRightTab] = useState<RightPanelTab>('context');
   const [annotationMode, setAnnotationMode] = useState(false);
+  const [pendingReset, setPendingReset] = useState<'sample' | 'clear' | null>(
+    null
+  );
 
   const { toastState, showToast, dismissToast } = useToast();
   const settings = useAppSettings({ showToast });
@@ -167,9 +172,27 @@ export default function App() {
     proj.clearUnlockedTargets(qa.resetActiveQa);
   });
 
-  const handleLoadSample = useCallback(() => {
+  const hasContent =
+    proj.segments.length > 0 ||
+    proj.activeProject.sourceText.trim().length > 0 ||
+    proj.activeProject.targetText.trim().length > 0;
+
+  const loadSampleNow = () =>
     proj.loadSampleProject(qa.resetActiveQa, () => setActiveSection('editor'));
-  }, [proj.loadSampleProject, qa.resetActiveQa]);
+
+  // Overwrites the active project's texts and termbase, so ask first
+  const handleLoadSample = useEventCallback(() => {
+    if (hasContent || proj.glossaryTerms.length > 0) setPendingReset('sample');
+    else loadSampleNow();
+  });
+
+  // The editor toolbar has its own confirmation; the import / export page does not
+  const handleRequestClearAll = useEventCallback(() => {
+    if (hasContent) setPendingReset('clear');
+    else handleClearAll();
+  });
+
+  const closePendingReset = useCallback(() => setPendingReset(null), []);
 
   const handleClearAll = useCallback(() => {
     proj.resetActiveProject(qa.resetActiveQa);
@@ -193,6 +216,7 @@ export default function App() {
     bindings: settings.shortcutBindings,
     isEditorActive: activeSection === 'editor',
     isModalBlocking:
+      pendingReset !== null ||
       Boolean(fileImport.pendingTxtImport) ||
       Boolean(fileImport.pendingXlsxImport) ||
       Boolean(exportFlow.pendingEmptyExport),
@@ -215,10 +239,6 @@ export default function App() {
     onNotify: showToast,
   });
 
-  const hasContent =
-    proj.segments.length > 0 ||
-    proj.activeProject.sourceText.trim().length > 0 ||
-    proj.activeProject.targetText.trim().length > 0;
   const hasTargetText =
     proj.activeProject.targetText.trim().length > 0 ||
     proj.segments.some((s) => s.target.trim().length > 0);
@@ -229,13 +249,23 @@ export default function App() {
     const records: TmContextRecord[] = [];
     for (const p of proj.projects) {
       if (p.id === proj.activeProject.id) continue;
+      const samePair =
+        (p.sourceLang ?? 'EN') === proj.sourceLang &&
+        (p.targetLang ?? 'TR') === proj.targetLang;
+      if (!samePair) continue;
       const segs = Array.isArray(p.structuredSegments)
         ? p.structuredSegments
         : buildSegments(p.sourceText, p.targetText, p.segmentationMode);
       records.push(...buildContextRecordsFromSegments(segs));
     }
     return records;
-  }, [activeSection, proj.projects, proj.activeProject.id]);
+  }, [
+    activeSection,
+    proj.projects,
+    proj.activeProject.id,
+    proj.sourceLang,
+    proj.targetLang,
+  ]);
 
   return (
     <div
@@ -481,32 +511,14 @@ export default function App() {
                 sourceText={proj.activeProject.sourceText}
                 targetText={proj.activeProject.targetText}
                 onSourceChange={(val) =>
-                  proj.updateActiveProject((p) => ({
-                    ...p,
-                    sourceText: val,
-                    ...(!p.importedFile
-                      ? { structuredSegments: undefined }
-                      : {}),
-                  }))
+                  proj.updateActiveProject((p) => applyRawTextEdit(p, { sourceText: val }))
                 }
                 onTargetChange={(val) =>
-                  proj.updateActiveProject((p) => ({
-                    ...p,
-                    targetText: val,
-                    ...(!p.importedFile
-                      ? { structuredSegments: undefined }
-                      : {}),
-                  }))
+                  proj.updateActiveProject((p) => applyRawTextEdit(p, { targetText: val }))
                 }
                 segmentationMode={proj.activeProject.segmentationMode}
                 onSegmentationModeChange={(mode: SegmentationMode) =>
-                  proj.updateActiveProject((p) => ({
-                    ...p,
-                    segmentationMode: mode,
-                    ...(!p.importedFile
-                      ? { structuredSegments: undefined }
-                      : {}),
-                  }))
+                  proj.updateActiveProject((p) => applyRawTextEdit(p, { segmentationMode: mode }))
                 }
                 txtImportMode={fileImport.txtImportMode}
                 onTxtImportModeChange={fileImport.setTxtImportMode}
@@ -516,7 +528,7 @@ export default function App() {
                 hasQaReport={qa.activeQa.hasRunQa}
                 onTriggerFileImport={fileImport.triggerFileImport}
                 onLoadSample={handleLoadSample}
-                onClearAll={handleClearAll}
+                onClearAll={handleRequestClearAll}
                 onGoToEditor={() => setActiveSection('editor')}
                 onCopyTarget={exportFlow.handleCopyTarget}
                 onDownloadOriginalFormat={() =>
@@ -652,6 +664,32 @@ export default function App() {
         isXliff={exportFlow.pendingEmptyExport?.isXliff ?? false}
         onChoose={exportFlow.handleConfirmEmptyExport}
         onCancel={exportFlow.cancelEmptyExport}
+      />
+
+      <ConfirmDialog
+        isOpen={pendingReset !== null}
+        title={
+          pendingReset === 'sample'
+            ? 'Örnek proje yüklensin mi?'
+            : 'Aktif proje temizlensin mi?'
+        }
+        description={
+          <>
+            <strong className="text-fg">{proj.activeProject.name}</strong>{' '}
+            {pendingReset === 'sample'
+              ? 'projesindeki metinler, çeviriler ve terimce örnek verilerle değiştirilecek.'
+              : 'projesindeki tüm kaynak metinler, çeviriler, onaylar ve notlar silinecek.'}{' '}
+            Bu işlem geri alınamaz.
+          </>
+        }
+        confirmLabel={pendingReset === 'sample' ? 'Örneği Yükle' : 'Temizle'}
+        onCancel={closePendingReset}
+        onConfirm={() => {
+          const action = pendingReset;
+          setPendingReset(null);
+          if (action === 'sample') loadSampleNow();
+          else if (action === 'clear') handleClearAll();
+        }}
       />
 
       <AppOverlays
