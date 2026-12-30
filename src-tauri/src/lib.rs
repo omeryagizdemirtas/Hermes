@@ -1,5 +1,6 @@
 mod db;
 mod export;
+mod livedocs;
 mod llm;
 mod projects;
 mod secrets;
@@ -8,6 +9,10 @@ mod tm;
 
 use db::DbPool;
 use export::save_export_file;
+use livedocs::{
+    LiveDocsPool, init_livedocs_schema, livedocs_add_document, livedocs_concordance,
+    livedocs_delete_document, livedocs_document_pairs, livedocs_list_documents, livedocs_search,
+};
 use llm::{
     llm_list_local_models, llm_semantic_qa, llm_test_connection, llm_translate, LlmHttpClient,
 };
@@ -88,7 +93,13 @@ pub fn run() {
                 Ok(())
             })?;
 
+            let livedocs = DbPool::open_with_init(
+                &app_data_dir.join("hermes_livedocs.db"),
+                init_livedocs_schema,
+            )?;
+
             app.manage(pool);
+            app.manage(LiveDocsPool(livedocs));
             app.manage(LlmHttpClient::new()?);
             app.manage(CloseGuardState::default());
 
@@ -130,6 +141,12 @@ pub fn run() {
             tm_list_all,
             tm_count,
             tm_delete,
+            livedocs_add_document,
+            livedocs_list_documents,
+            livedocs_document_pairs,
+            livedocs_delete_document,
+            livedocs_search,
+            livedocs_concordance,
             save_export_file,
             load_all_projects,
             save_project,

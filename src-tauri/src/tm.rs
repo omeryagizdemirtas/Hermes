@@ -79,7 +79,7 @@ struct CandidateRow {
 const TM_KEY_SEPARATOR: char = '\u{1f}';
 
 /// Canonical stored language: upper-case primary subtag ("en-US" -> "EN"), or "" when unknown.
-fn canonical_lang(lang: Option<&str>) -> String {
+pub(crate) fn canonical_lang(lang: Option<&str>) -> String {
     lang.unwrap_or("")
         .trim()
         .split(['-', '_'])
@@ -171,14 +171,14 @@ fn migrate_language_aware_keys(conn: &mut Connection) -> Result<(), String> {
     tx.commit().map_err(err)
 }
 
-fn now_millis() -> i64 {
+pub(crate) fn now_millis() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
 }
 
-fn resolve_effective_langs<'a>(
+pub(crate) fn resolve_effective_langs<'a>(
     source_text: &str,
     target_text: &str,
     source_lang: Option<&'a str>,
@@ -448,13 +448,13 @@ pub fn init_tm_schema_and_migrate(conn: &mut Connection) -> Result<(), String> {
 }
 
 /// Escapes a phrase for safe inclusion inside an FTS5 double-quoted literal.
-fn escape_fts5_phrase(input: &str) -> String {
+pub(crate) fn escape_fts5_phrase(input: &str) -> String {
     let cleaned = input.replace('\0', "").replace('"', "\"\"");
     format!("\"{cleaned}\"")
 }
 
 /// Escapes `%`, `_`, and `\` for SQLite `LIKE ... ESCAPE '\'`.
-fn escape_like_pattern(input: &str) -> String {
+pub(crate) fn escape_like_pattern(input: &str) -> String {
     let mut out = String::with_capacity(input.len() + 4);
     for ch in input.chars() {
         match ch {
@@ -471,7 +471,7 @@ fn escape_like_pattern(input: &str) -> String {
 /// Builds a high-recall, low-latency FTS5 trigram OR expression for Stage 1
 /// fuzzy candidate retrieval on `source_normalized`.
 /// Returns `None` for queries shorter than 3 characters (handled via `LIKE` fallback).
-fn build_fuzzy_fts5_query(query_norm: &str) -> Option<String> {
+pub(crate) fn build_fuzzy_fts5_query(query_norm: &str) -> Option<String> {
     let total_chars = query_norm.chars().count();
     if total_chars < 3 {
         return None;
@@ -673,7 +673,7 @@ fn levenshtein_bounded(
 }
 
 /// Pre-computed query context for zero-allocation-per-row Stage 2 fuzzy scoring.
-struct PreparedFuzzyQuery {
+pub(crate) struct PreparedFuzzyQuery {
     query_norm: String,
     q_chars: Vec<char>,
     q_word_total: usize,
@@ -685,7 +685,7 @@ struct PreparedFuzzyQuery {
 }
 
 impl PreparedFuzzyQuery {
-    fn new(query_norm: String) -> Self {
+    pub(crate) fn new(query_norm: String) -> Self {
         let q_chars: Vec<char> = query_norm.chars().collect();
         let mut q_word_counts: HashMap<String, usize> = HashMap::new();
         let mut q_word_total = 0usize;
@@ -747,7 +747,7 @@ impl PreparedFuzzyQuery {
         (2.0 * intersection as f64) / ((self.q_word_total + c_word_total) as f64)
     }
 
-    fn score_against(&mut self, candidate_norm: &str, threshold: u8) -> u8 {
+    pub(crate) fn score_against(&mut self, candidate_norm: &str, threshold: u8) -> u8 {
         if self.query_norm.is_empty() || candidate_norm.is_empty() {
             return 0;
         }
