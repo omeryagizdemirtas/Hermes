@@ -315,6 +315,17 @@ export interface GlossaryTerm {
   note?: string;
   forbidden?: boolean;
   lineNumber?: number;
+  /** Name of the shared termbase it comes from; only set on terms merged for use. */
+  termbase?: string;
+}
+
+/** v2.1.0 — terms several projects share. It only applies to its own language pair. */
+export interface Termbase {
+  id: string;
+  name: string;
+  sourceLang: LanguageCode;
+  targetLang: LanguageCode;
+  terms: GlossaryTerm[];
 }
 
 export interface GlossaryInvalidLine {
@@ -472,6 +483,8 @@ export interface Project {
   /** v2.1.0 — memory the project saves to, and the ones it only reads (`utils/tmMemories.ts`). */
   tmMemoryId?: number;
   tmReferenceIds?: number[];
+  /** v2.1.0 — linked shared termbases, the most important first (`utils/termbases.ts`). */
+  termbaseIds?: string[];
   segmentationMode: SegmentationMode;
   confirmedSegmentIds: Record<string, boolean>;
   aiTranslatedSegmentIds?: Record<string, boolean>;

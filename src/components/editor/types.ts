@@ -1,3 +1,4 @@
+import type { TermList } from '../../hooks/useGlossary';
 import type {
   AiToneProfile,
   ErrorSpanAnnotation,
@@ -120,7 +121,8 @@ export interface SideBySideEditorProps {
   onToggleConfirmSegment: (segmentId: string) => void;
   onConfirmSegment: (segmentId: string, onConfirmed?: () => void) => void;
   onConfirmSegmentWithoutTm: (segmentId: string) => void;
-  onAddGlossaryTerm: (term: Omit<GlossaryTerm, 'id'>) => void;
+  termLists: TermList[];
+  onAddGlossaryTerm: (term: Omit<GlossaryTerm, 'id'>, listId: string) => void;
   onSegmentTargetChange: (segmentId: string, newTarget: string) => void;
   onBulkUpdateTargets: (updates: Record<string, string>) => void;
   onToggleLockSegment: (segmentId: string) => void;

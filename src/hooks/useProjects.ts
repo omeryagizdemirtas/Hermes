@@ -12,6 +12,7 @@ import type {
   LanguageCode,
   Project,
   ProjectMqmConfig,
+  Termbase,
   QaChecklistRule,
   QaEditorSettings,
 } from '../types/qa';
@@ -19,6 +20,7 @@ import {
   resolveProjectGlossary,
   serializeGlossaryToText,
 } from '../utils/glossary';
+import { linkedTermbases, mergeTerms } from '../utils/termbases';
 import { createProject } from '../utils/projectModel';
 import { pruneImages } from '../services/imageService';
 import {
@@ -35,8 +37,12 @@ import { useSplitMerge } from './useSplitMerge';
 
 export interface UseProjectsOptions {
   qaEditorSettings: QaEditorSettings;
+  /** Shared termbases the project may be linked to. */
+  termbases?: Termbase[];
   showToast: NotifyFn;
 }
+
+const NO_TERMBASES: Termbase[] = [];
 
 /**
  * The project workspace: tabs, language pair, project settings and glossary.
@@ -44,6 +50,7 @@ export interface UseProjectsOptions {
  */
 export function useProjects({
   qaEditorSettings,
+  termbases = NO_TERMBASES,
   showToast,
 }: UseProjectsOptions) {
   const {
@@ -94,18 +101,34 @@ export function useProjects({
 
   const segments = useDerivedSegments(activeProject);
 
-  const glossaryTerms = useMemo(
+  const projectTerms = useMemo(
     () => resolveProjectGlossary(activeProject),
-    [activeProject]
+    // Editing a segment replaces the project, but must not recompile every term
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [activeProject.glossaryEntries, activeProject.glossaryText]
+  );
+  /** The terms in force: the project's own and those of its linked termbases. */
+  const glossaryTerms = useMemo(
+    () =>
+      mergeTerms(
+        projectTerms,
+        linkedTermbases(activeProject.termbaseIds, termbases, sourceLang, targetLang),
+        sourceLang,
+        targetLang
+      ),
+    [projectTerms, activeProject.termbaseIds, termbases, sourceLang, targetLang]
   );
 
-  const setProjectGlossaryTerms = useCallback(
-    (nextTerms: GlossaryTerm[]) => {
-      updateActiveProject((p) => ({
-        ...p,
-        glossaryEntries: nextTerms,
-        glossaryText: serializeGlossaryToText(nextTerms),
-      }));
+  const updateProjectTerms = useCallback(
+    (updater: (terms: GlossaryTerm[]) => GlossaryTerm[]) => {
+      updateActiveProject((p) => {
+        const nextTerms = updater(resolveProjectGlossary(p));
+        return {
+          ...p,
+          glossaryEntries: nextTerms,
+          glossaryText: serializeGlossaryToText(nextTerms),
+        };
+      });
     },
     [updateActiveProject]
   );
@@ -443,6 +466,7 @@ export function useProjects({
     targetLang,
     activeLocalOnly,
     segments,
+    projectTerms,
     glossaryTerms,
     activeSegment,
     highlightedSegmentId,
@@ -451,7 +475,7 @@ export function useProjects({
     handleFocusSegment,
     updateActiveProject,
     appendAndSelectProject,
-    setProjectGlossaryTerms,
+    updateProjectTerms,
     handleSourceLangChange,
     handleTargetLangChange,
     handleSwapLanguages,

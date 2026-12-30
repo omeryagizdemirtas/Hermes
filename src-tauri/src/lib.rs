@@ -6,6 +6,7 @@ mod llm;
 mod preview;
 mod projects;
 mod secrets;
+mod termbases;
 mod text_norm;
 mod tm;
 mod weblookup;
@@ -28,6 +29,7 @@ use projects::{
 use secrets::{delete_api_key, get_api_key_status, has_api_key, save_api_key};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
+use termbases::{delete_termbase, init_termbase_tables, list_termbases, save_termbase};
 use tauri::{Emitter, Manager, WebviewWindow, WindowEvent};
 use weblookup::open_web_lookup;
 use tm::{
@@ -109,6 +111,7 @@ pub fn run() {
                 init_tm_schema_and_migrate(conn)?;
                 init_project_tables(conn)?;
                 init_image_tables(conn)?;
+                init_termbase_tables(conn)?;
                 Ok(())
             })?;
 
@@ -167,6 +170,9 @@ pub fn run() {
             tm_search_concordance,
             tm_subsegment_search,
             tm_list_all,
+            list_termbases,
+            save_termbase,
+            delete_termbase,
             tm_list_memories,
             tm_create_memory,
             tm_rename_memory,

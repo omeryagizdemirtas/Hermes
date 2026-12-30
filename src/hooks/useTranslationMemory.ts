@@ -9,7 +9,6 @@ import {
   upsertTmEntry,
 } from '../services/tmService';
 import type {
-  GlossaryTerm,
   LanguageCode,
   Project,
   QaEditorSettings,
@@ -17,12 +16,6 @@ import type {
   TmEntry,
   TmMatch,
 } from '../types/qa';
-import {
-  exportGlossaryAsCsv,
-  exportGlossaryAsTbx,
-  parseGlossaryCsv,
-  parseGlossaryTbx,
-} from '../utils/tbxUtils';
 import { extractTmPhrases, type TmPhrase } from '../utils/predictiveTyping';
 import { downloadTmxFile, parseTmxXml } from '../utils/tmxUtils';
 import type { NotifyFn } from './useAppSettings';
@@ -30,14 +23,12 @@ import { getLangIso } from '../utils/projectModel';
 import { mainMemoryId } from '../utils/tmMemories';
 import { useTmMemories } from './useTmMemories';
 
-export interface UseTmAndGlossaryOptions {
+export interface UseTranslationMemoryOptions {
   projects: Project[];
   activeProject: Project;
   updateActiveProject: (updater: (project: Project) => Project) => void;
   segments: Segment[];
   activeSegment: Segment | null;
-  glossaryTerms: GlossaryTerm[];
-  setProjectGlossaryTerms: (terms: GlossaryTerm[]) => void;
   sourceLang: LanguageCode;
   targetLang: LanguageCode;
   qaEditorSettings: QaEditorSettings;
@@ -58,23 +49,21 @@ const NO_ENTRIES: TmEntry[] = [];
 
 /**
  * Manages Translation Memory (SQLite WAL + FTS5 fuzzy/concordance search,
- * TMX import/export, confirm auto-save) and Termbase (CRUD, CSV/TBX I/O).
+ * TMX import/export, confirm auto-save).
  */
-export function useTmAndGlossary({
+export function useTranslationMemory({
   projects,
   activeProject,
   updateActiveProject,
   segments,
   activeSegment,
-  glossaryTerms,
-  setProjectGlossaryTerms,
   sourceLang,
   targetLang,
   qaEditorSettings,
   onSegmentTargetChange,
   onFocusSegment,
   showToast,
-}: UseTmAndGlossaryOptions) {
+}: UseTranslationMemoryOptions) {
   const [tmVersion, setTmVersion] = useState(0);
   const [fuzzyFound, setFuzzyMatches] = useState<Found<TmMatch>>(NOTHING_FOUND);
   const [isSearchingFuzzy, setIsSearchingFuzzy] = useState(false);
@@ -355,146 +344,6 @@ export function useTmAndGlossary({
     }
   }, [mainMemory, memories, sourceLang, targetLang, showToast]);
 
-  // Termbase (MultiTerm) CRUD & CSV / TBX Import-Export
-  const handleAddTerm = useCallback(
-    (newTerm: Omit<GlossaryTerm, 'id'>) => {
-      const entry: GlossaryTerm = {
-        ...newTerm,
-        id: `term-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      };
-      setProjectGlossaryTerms([entry, ...glossaryTerms]);
-      showToast(
-        entry.forbidden
-          ? `Yasaklı terim eklendi: "${entry.target}"`
-          : `Terim eklendi: "${entry.source}" → "${entry.target}"`
-      );
-    },
-    [glossaryTerms, setProjectGlossaryTerms, showToast]
-  );
-
-  const handleDeleteTerm = useCallback(
-    (id: string) => {
-      setProjectGlossaryTerms(glossaryTerms.filter((t) => t.id !== id));
-    },
-    [glossaryTerms, setProjectGlossaryTerms]
-  );
-
-  const handleToggleForbiddenTerm = useCallback(
-    (id: string) => {
-      setProjectGlossaryTerms(
-        glossaryTerms.map((t) =>
-          t.id === id ? { ...t, forbidden: !t.forbidden } : t
-        )
-      );
-    },
-    [glossaryTerms, setProjectGlossaryTerms]
-  );
-
-  const handleClearTerms = useCallback(() => {
-    setProjectGlossaryTerms([]);
-  }, [setProjectGlossaryTerms]);
-
-  const handleBulkAddTerms = useCallback(
-    (incoming: GlossaryTerm[]) => {
-      setProjectGlossaryTerms([...incoming, ...glossaryTerms]);
-      showToast(`${incoming.length} terim terimceye eklendi.`);
-    },
-    [glossaryTerms, setProjectGlossaryTerms, showToast]
-  );
-
-  const handleImportGlossaryCsv = useCallback(
-    async (file: File) => {
-      try {
-        if (file.size === 0) {
-          showToast('Yüklenen CSV dosyası boş (0 bayt).', 'error');
-          return;
-        }
-        const text = await file.text();
-        const parsed = parseGlossaryCsv(text);
-        if (parsed.length === 0) {
-          showToast(
-            'CSV dosyasında geçerli kaynak/hedef terim çifti bulunamadı.',
-            'error'
-          );
-          return;
-        }
-        setProjectGlossaryTerms([...parsed, ...glossaryTerms]);
-        showToast(`${parsed.length} terim CSV dosyasından içe aktarıldı.`);
-      } catch (err) {
-        showToast(
-          err instanceof Error ? err.message : 'CSV terimce dosyası okunamadı.',
-          'error'
-        );
-      }
-    },
-    [glossaryTerms, setProjectGlossaryTerms, showToast]
-  );
-
-  const handleExportGlossaryCsv = useCallback(async () => {
-    try {
-      const res = await exportGlossaryAsCsv(activeProject.name, glossaryTerms);
-      if (res.saved) {
-        showToast(`${glossaryTerms.length} terim (.csv) olarak dışa aktarıldı.`);
-      }
-    } catch (err) {
-      showToast(
-        err instanceof Error
-          ? err.message
-          : 'CSV terimce dışa aktarma başarısız oldu.',
-        'error'
-      );
-    }
-  }, [activeProject.name, glossaryTerms, showToast]);
-
-  const handleImportGlossaryTbx = useCallback(
-    async (file: File) => {
-      try {
-        if (file.size === 0) {
-          showToast('Yüklenen TBX dosyası boş (0 bayt).', 'error');
-          return;
-        }
-        const text = await file.text();
-        const parsed = parseGlossaryTbx(text, getLangIso(sourceLang));
-        if (parsed.length === 0) {
-          showToast(
-            'TBX dosyasında geçerli <termEntry> veya <conceptEntry> kaydı bulunamadı.',
-            'error'
-          );
-          return;
-        }
-        setProjectGlossaryTerms([...parsed, ...glossaryTerms]);
-        showToast(`${parsed.length} terim TBX dosyasından içe aktarıldı.`);
-      } catch (err) {
-        showToast(
-          err instanceof Error ? err.message : 'TBX dosyası içe aktarılamadı.',
-          'error'
-        );
-      }
-    },
-    [sourceLang, glossaryTerms, setProjectGlossaryTerms, showToast]
-  );
-
-  const handleExportGlossaryTbx = useCallback(async () => {
-    try {
-      const res = await exportGlossaryAsTbx(
-        activeProject.name,
-        glossaryTerms,
-        getLangIso(sourceLang),
-        getLangIso(targetLang)
-      );
-      if (res.saved) {
-        showToast(`${glossaryTerms.length} terim (.tbx) olarak dışa aktarıldı.`);
-      }
-    } catch (err) {
-      showToast(
-        err instanceof Error
-          ? err.message
-          : 'TBX terimce dışa aktarma başarısız oldu.',
-        'error'
-      );
-    }
-  }, [activeProject.name, glossaryTerms, sourceLang, targetLang, showToast]);
-
   return {
     tmMemories,
     tmCount,
@@ -513,14 +362,5 @@ export function useTmAndGlossary({
     handleDeleteTmEntry,
     handleImportTmxFile,
     handleExportTmx,
-    handleAddTerm,
-    handleDeleteTerm,
-    handleToggleForbiddenTerm,
-    handleClearTerms,
-    handleBulkAddTerms,
-    handleImportGlossaryCsv,
-    handleExportGlossaryCsv,
-    handleImportGlossaryTbx,
-    handleExportGlossaryTbx,
   };
 }

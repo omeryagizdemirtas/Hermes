@@ -94,6 +94,7 @@ export function SideBySideEditor({
   onToggleConfirmSegment,
   onConfirmSegment,
   onConfirmSegmentWithoutTm,
+  termLists,
   onAddGlossaryTerm,
   onSegmentTargetChange,
   onBulkUpdateTargets,
@@ -1155,8 +1156,9 @@ export function SideBySideEditor({
         initialTarget={quickTermModal?.target ?? ''}
         sourceLang={sourceLang ?? 'EN'}
         targetLang={targetLang ?? 'TR'}
-        onConfirm={(term) => {
-          onAddGlossaryTerm(term);
+        lists={termLists}
+        onConfirm={(term, listId) => {
+          onAddGlossaryTerm(term, listId);
           setQuickTermModal(null);
           restoreFocusToActiveSegment(returnFocusSegmentIdRef.current);
         }}

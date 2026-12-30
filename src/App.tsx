@@ -3,7 +3,7 @@ import { AnalysisView } from './components/AnalysisView';
 import { AppOverlays } from './components/AppOverlays';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { EmptySegmentsExportModal } from './components/EmptySegmentsExportModal';
-import { GlossaryPanel } from './components/GlossaryPanel';
+import { GlossaryView } from './components/GlossaryView';
 import { GuideView } from './components/GuideView';
 import { Header } from './components/Header';
 import { ImportExportView } from './components/ImportExportView';
@@ -27,7 +27,9 @@ import { useFileImport } from './hooks/useFileImport';
 import { useProjects } from './hooks/useProjects';
 import { getLangIso } from './utils/projectModel';
 import { useQaAndAi, useToast } from './hooks/useQaAndAi';
-import { useTmAndGlossary } from './hooks/useTmAndGlossary';
+import { useGlossary } from './hooks/useGlossary';
+import { useTermbases } from './hooks/useTermbases';
+import { useTranslationMemory } from './hooks/useTranslationMemory';
 import { mainMemoryId } from './utils/tmMemories';
 import type { SegmentationMode, SettingsTab } from './types/qa';
 import {
@@ -66,7 +68,9 @@ export default function App() {
 
   const { toastState, showToast, dismissToast } = useToast();
   const settings = useAppSettings({ showToast });
+  const termbases = useTermbases(showToast);
   const proj = useProjects({
+    termbases: termbases.termbases,
     qaEditorSettings: settings.qaEditorSettings,
     showToast,
   });
@@ -114,14 +118,24 @@ export default function App() {
     showToast,
   });
 
-  const tm = useTmAndGlossary({
+  const glossary = useGlossary({
+    projects: proj.projects,
+    activeProject: proj.activeProject,
+    projectTerms: proj.projectTerms,
+    updateProjectTerms: proj.updateProjectTerms,
+    updateActiveProject: proj.updateActiveProject,
+    termbasesApi: termbases,
+    sourceLang: proj.sourceLang,
+    targetLang: proj.targetLang,
+    showToast,
+  });
+
+  const tm = useTranslationMemory({
     projects: proj.projects,
     activeProject: proj.activeProject,
     updateActiveProject: proj.updateActiveProject,
     segments: proj.segments,
     activeSegment: proj.activeSegment,
-    glossaryTerms: proj.glossaryTerms,
-    setProjectGlossaryTerms: proj.setProjectGlossaryTerms,
     sourceLang: proj.sourceLang,
     targetLang: proj.targetLang,
     qaEditorSettings: settings.qaEditorSettings,
@@ -177,7 +191,6 @@ export default function App() {
 
   const fileImport = useFileImport({
     activeProject: proj.activeProject,
-    glossaryTerms: proj.glossaryTerms,
     sourceLang: proj.sourceLang,
     targetLang: proj.targetLang,
     updateActiveProject: proj.updateActiveProject,
@@ -341,7 +354,7 @@ export default function App() {
 
   // Overwrites the active project's texts and termbase, so ask first
   const handleLoadSample = useEventCallback(() => {
-    if (hasContent || proj.glossaryTerms.length > 0) setPendingReset('sample');
+    if (hasContent || proj.projectTerms.length > 0) setPendingReset('sample');
     else loadSampleNow();
   });
 
@@ -602,7 +615,8 @@ export default function App() {
                     onToggleConfirmSegment={handleToggleConfirmSegment}
                     onConfirmSegment={handleConfirmSegment}
                     onConfirmSegmentWithoutTm={handleConfirmSegmentWithoutTm}
-                    onAddGlossaryTerm={tm.handleAddTerm}
+                    termLists={glossary.editableLists}
+                    onAddGlossaryTerm={glossary.addTerm}
                     onSegmentTargetChange={proj.handleSegmentTargetChange}
                     onBulkUpdateTargets={proj.handleBulkUpdateTargets}
                     onToggleLockSegment={proj.handleToggleLockSegment}
@@ -780,18 +794,11 @@ export default function App() {
             )}
 
             {activeSection === 'glossary' && (
-              <GlossaryPanel
-                fullPage
-                terms={proj.glossaryTerms}
-                onAddTerm={tm.handleAddTerm}
-                onDeleteTerm={tm.handleDeleteTerm}
-                onToggleForbidden={tm.handleToggleForbiddenTerm}
-                onClearTerms={tm.handleClearTerms}
-                onBulkAddTerms={tm.handleBulkAddTerms}
-                onImportCsv={(file) => void tm.handleImportGlossaryCsv(file)}
-                onExportCsv={() => void tm.handleExportGlossaryCsv()}
-                onImportTbx={(file) => void tm.handleImportGlossaryTbx(file)}
-                onExportTbx={() => void tm.handleExportGlossaryTbx()}
+              <GlossaryView
+                key={proj.activeProject.id}
+                glossary={glossary}
+                sourceLang={proj.sourceLang}
+                targetLang={proj.targetLang}
               />
             )}
 

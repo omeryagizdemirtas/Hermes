@@ -29,7 +29,7 @@ export function withMemories<T extends MemoryLinks>(
 }
 
 /** Moves an item one place up; the first one stays. */
-export function moveUp(ids: readonly number[], id: number): number[] {
+export function moveUp<T>(ids: readonly T[], id: T): T[] {
   const next = [...ids];
   const i = next.indexOf(id);
   if (i > 0) [next[i - 1], next[i]] = [next[i], next[i - 1]];

@@ -1,120 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { X } from 'lucide-react';
+import { useState } from 'react';
 import type { TmMemory } from '../types/qa';
-
-interface FormDialogProps {
-  title: string;
-  submitLabel: string;
-  canSubmit: boolean;
-  /** Resolves to false when it failed and the dialog should stay open. */
-  onSubmit: () => Promise<boolean>;
-  onClose: () => void;
-  children: ReactNode;
-}
-
-function FormDialog({
-  title,
-  submitLabel,
-  canSubmit,
-  onSubmit,
-  onClose,
-  children,
-}: FormDialogProps) {
-  const formRef = useRef<HTMLFormElement | null>(null);
-  const [isBusy, setIsBusy] = useState(false);
-
-  useEffect(() => {
-    const previous = document.activeElement;
-    formRef.current?.querySelector<HTMLElement>('input, select')?.focus();
-    return () => {
-      if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
-    };
-  }, []);
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.preventDefault();
-      e.stopPropagation();
-      onClose();
-    };
-    window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [onClose]);
-
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!canSubmit || isBusy) return;
-    setIsBusy(true);
-    const ok = await onSubmit();
-    setIsBusy(false);
-    if (ok) onClose();
-  };
-
-  return (
-    <div
-      className="hm-scrim z-[60]"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="tm-memory-dialog-title"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <form
-        ref={formRef}
-        onSubmit={(e) => void handleSubmit(e)}
-        className="hm-dialog max-w-md"
-      >
-        <div className="hm-dialog-head">
-          <h3 id="tm-memory-dialog-title" className="hm-dialog-title min-w-0 flex-1">
-            {title}
-          </h3>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Kapat"
-            className="hm-btn hm-btn-icon"
-          >
-            <X aria-hidden="true" />
-          </button>
-        </div>
-        <div className="hm-dialog-body space-y-4">{children}</div>
-        <div className="hm-dialog-foot">
-          <button type="button" onClick={onClose} className="hm-btn hm-btn-lg hm-btn-tonal">
-            Vazgeç
-          </button>
-          <button
-            type="submit"
-            disabled={!canSubmit || isBusy}
-            className="hm-btn hm-btn-lg hm-btn-primary"
-          >
-            {submitLabel}
-          </button>
-        </div>
-      </form>
-    </div>
-  );
-}
-
-function NameField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  return (
-    <div>
-      <label htmlFor="tm-memory-name" className="hm-label">
-        Bellek adı
-      </label>
-      <input
-        id="tm-memory-name"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        maxLength={80}
-        autoComplete="off"
-        placeholder="Müşteri veya alan adı"
-        className="hm-field w-full"
-      />
-    </div>
-  );
-}
+import { FormDialog, NameDialog, NameField } from './FormDialog';
 
 /** Creates a memory, or renames the given one. */
 export function MemoryNameDialog({
@@ -126,17 +12,16 @@ export function MemoryNameDialog({
   onSave: (name: string) => Promise<boolean>;
   onClose: () => void;
 }) {
-  const [name, setName] = useState(memory?.name ?? '');
   return (
-    <FormDialog
+    <NameDialog
       title={memory ? 'Belleği yeniden adlandır' : 'Yeni bellek'}
       submitLabel={memory ? 'Kaydet' : 'Oluştur'}
-      canSubmit={name.trim().length > 0}
-      onSubmit={() => onSave(name)}
+      label="Bellek adı"
+      placeholder="Müşteri veya alan adı"
+      initialName={memory?.name}
+      onSave={onSave}
       onClose={onClose}
-    >
-      <NameField value={name} onChange={setName} />
-    </FormDialog>
+    />
   );
 }
 
@@ -228,7 +113,14 @@ export function MoveEntriesDialog({
           <option value={NEW_MEMORY}>Yeni bellek…</option>
         </select>
       </div>
-      {target === NEW_MEMORY && <NameField value={newName} onChange={setNewName} />}
+      {target === NEW_MEMORY && (
+        <NameField
+          label="Bellek adı"
+          placeholder="Müşteri veya alan adı"
+          value={newName}
+          onChange={setNewName}
+        />
+      )}
 
       <p className="text-meta text-fg-muted">
         Hedefte aynı cümle varsa en yeni çeviri kalır. Projelerin bağlı olduğu
