@@ -366,3 +366,12 @@ test('a long document fits the toolbar at 1280 and Ctrl+G replaces the number', 
   await page.keyboard.press('Enter');
   await expect(target(page, 900)).toBeFocused();
 });
+
+test('a failure while loading shows an error screen, not a blank window', async ({ page }) => {
+  await page.route(/\/src\/App\.tsx/, (route) => route.abort());
+  await page.goto('/');
+  await expect(page.getByRole('alert')).toContainText('Beklenmeyen bir hata oluştu');
+  await page.unroute(/\/src\/App\.tsx/);
+  await page.getByRole('button', { name: 'Yeniden Yükle' }).click();
+  await expect(page.getByRole('button', { name: 'Ayarlar', exact: true })).toBeVisible();
+});

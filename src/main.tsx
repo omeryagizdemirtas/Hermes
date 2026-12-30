@@ -1,5 +1,6 @@
 import { StrictMode, lazy, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { ThemeProvider } from './context/ThemeContext';
 import './index.css';
 
@@ -14,14 +15,16 @@ const isPreview =
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <Suspense fallback={null}>
-      {isPreview ? (
-        <PreviewApp />
-      ) : (
-        <ThemeProvider>
-          <App />
-        </ThemeProvider>
-      )}
-    </Suspense>
+    <ErrorBoundary>
+      <Suspense fallback={null}>
+        {isPreview ? (
+          <PreviewApp />
+        ) : (
+          <ThemeProvider>
+            <App />
+          </ThemeProvider>
+        )}
+      </Suspense>
+    </ErrorBoundary>
   </StrictMode>
 );

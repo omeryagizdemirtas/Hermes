@@ -65,11 +65,17 @@ impl CloseGuardState {
 
 #[tauri::command]
 fn ack_window_close(window: WebviewWindow) {
-    window.state::<CloseGuardState>().acknowledge();
+    if window.label() == MAIN_WINDOW {
+        window.state::<CloseGuardState>().acknowledge();
+    }
 }
 
 #[tauri::command]
 fn confirm_window_close(window: WebviewWindow) {
+    // Another window must not lift the guard that protects unsaved work
+    if window.label() != MAIN_WINDOW {
+        return;
+    }
     let state = window.state::<CloseGuardState>();
     state.allow_close.store(true, Ordering::SeqCst);
     let _ = window.close();
