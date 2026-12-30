@@ -5,11 +5,16 @@ import {
   type Project,
   type Segment,
 } from '../types/qa';
-import { reconstructSourceText, reconstructTargetText } from './segmenter';
+import { reconstructTargetText } from './segmenter';
 
 /**
- * Writes an updated segment list back into the project, keeping
- * structured (imported) and plain-text projects in sync.
+ * Writes target edits back into the project, keeping structured (imported) and
+ * plain-text projects in sync.
+ *
+ * Plain-text projects store their rows from the first edit on: deriving them
+ * again from the joined target text would re-split it by sentence and shift
+ * translations into neighbouring rows. A raw text edit (`applyRawTextEdit`)
+ * goes back to derived rows.
  */
 export function applySegmentsToProject(
   p: Project,
@@ -23,15 +28,30 @@ export function applySegmentsToProject(
       targetText: updated.map((s) => s.target).join('\n'),
     };
   }
-  if (Array.isArray(p.structuredSegments)) {
+  const structuredSegments = updated.map((seg): Segment => {
+    // Rows derived straight from the raw text keep this state in separate maps
+    const locked = seg.locked || p.lockedSegmentIds?.[seg.id];
+    const comment = seg.comment || p.segmentComments?.[seg.id];
+    const maxChars = seg.maxChars || p.maxCharsBySegmentId?.[seg.id];
+    if (
+      seg.locked === locked &&
+      seg.comment === comment &&
+      seg.maxChars === maxChars
+    ) {
+      return seg; // Unchanged rows keep their identity so memoized rows stay valid
+    }
     return {
-      ...p,
-      structuredSegments: updated,
-      sourceText: reconstructSourceText(updated),
-      targetText: reconstructTargetText(updated),
+      ...seg,
+      ...(locked ? { locked: true } : {}),
+      ...(comment ? { comment } : {}),
+      ...(maxChars ? { maxChars } : {}),
     };
-  }
-  return { ...p, targetText: reconstructTargetText(updated) };
+  });
+  return {
+    ...p,
+    structuredSegments,
+    targetText: reconstructTargetText(structuredSegments),
+  };
 }
 
 export function getLangIso(code: LanguageCode): string {
