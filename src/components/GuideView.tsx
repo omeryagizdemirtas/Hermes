@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   Columns2,
   Database,
+  Files,
   FileText,
   Keyboard,
   Save,
@@ -42,6 +43,7 @@ type GuideCategoryId =
   | 'qa'
   | 'ai'
   | 'formats'
+  | 'files'
   | 'backup'
   | 'shortcuts';
 
@@ -325,11 +327,32 @@ function buildGuideSections(bindings: ShortcutBindings): GuideSectionConfig[] {
       ],
     },
     {
+      id: 'files',
+      title: 'Çok Dosyalı Projeler',
+      subtitle: 'Birden çok dosyayı tek projede çevirme',
+      icon: Files,
+      badge: '8. Dosyalar',
+      items: [
+        {
+          title: 'Dosyaları Toplama',
+          body: 'Birden çok dosyayı birlikte seçin veya pencereye bırakın, sonra “Tek projede topla”yı seçin. Açık projeye sonradan dosya eklemek, dosyaları sıralamak veya çıkarmak için İçe / Dışa Aktar sekmesindeki Proje dosyaları listesini kullanın.',
+        },
+        {
+          title: 'Tek Dosyaya Odaklanma',
+          body: 'Editör araç çubuğundaki dosya seçici yalnızca bir dosyayı gösterir. Arama, tekrar yayılımı ve AI ön çeviri o sırada yalnızca bu dosyada çalışır. Farklı dosyalardaki segmentler birleştirilemez.',
+        },
+        {
+          title: 'Hepsini Dışa Aktarma',
+          body: 'Dışa Aktar → Tüm dosyaları dışa aktar, her dosyayı kendi biçiminde seçtiğiniz klasöre yazar. Aynı adda bir dosya varsa üzerine yazılmaz, yeni dosyaya numara eklenir.',
+        },
+      ],
+    },
+    {
       id: 'backup',
       title: 'Yedekleme & Geri Yükleme',
       subtitle: 'Günlük otomatik yedek ve başka bilgisayara taşıma',
       icon: Save,
-      badge: '8. Yedekleme',
+      badge: '9. Yedekleme',
       items: [
         {
           title: 'Otomatik ve Elle Yedek',
@@ -415,6 +438,7 @@ const CATEGORY_PILLS: Array<{ id: GuideCategoryId; label: string }> = [
   { id: 'qa', label: 'MQM & QA' },
   { id: 'ai', label: 'AI & Yerel LLM' },
   { id: 'formats', label: 'Formatlar' },
+  { id: 'files', label: 'Çok Dosya' },
   { id: 'backup', label: 'Yedekleme' },
   { id: 'shortcuts', label: 'Klavye Kısayolları' },
 ];
