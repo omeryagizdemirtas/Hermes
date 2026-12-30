@@ -1,3 +1,4 @@
+mod backup;
 mod db;
 mod export;
 mod images;
@@ -11,6 +12,11 @@ mod text_norm;
 mod tm;
 mod weblookup;
 
+use backup::{
+    BackupState, apply_pending_restore, backup_choose_folder, backup_if_due, backup_now,
+    backup_overview, backup_pick, backup_restore, backup_restore_finished,
+    backup_restore_outcome, backup_set_enabled,
+};
 use db::DbPool;
 use export::save_export_file;
 use images::{init_image_tables, load_project_image, prune_project_images, save_project_image};
@@ -102,6 +108,26 @@ pub fn run() {
                 .map_err(|e| format!("app_data_dir çözümlenemedi: {e}"))?;
             let db_path = app_data_dir.join("hermes_tm.db");
 
+            let restore_error = match apply_pending_restore(&app_data_dir, Duration::from_secs(10)) {
+                Ok(()) => None,
+                Err((message, false)) => Some(message),
+                Err((message, true)) => {
+                    // Opening the databases now would start an empty workspace
+                    let text = format!(
+                        "Yedek geri yüklenirken bir sorun oluştu. Verileriniz şu klasörde duruyor:\n{}\n\nDiğer Hermes pencerelerini kapatıp yeniden açın.\n\n{message}",
+                        app_data_dir.display()
+                    );
+                    rfd::MessageDialog::new()
+                        .set_level(rfd::MessageLevel::Error)
+                        .set_title("Hermes açılamadı")
+                        .set_description(text)
+                        .show();
+                    return Err(message.into());
+                }
+            };
+            let documents = app.path().document_dir().unwrap_or_else(|_| app_data_dir.clone());
+            app.manage(BackupState::new(app_data_dir.clone(), documents, restore_error));
+
             // The change only adds to the database, so a failed copy does not block the start
             if let Err(e) = backup_before_memories(&db_path) {
                 log::warn!("{e}");
@@ -170,6 +196,15 @@ pub fn run() {
             tm_search_concordance,
             tm_subsegment_search,
             tm_list_all,
+            backup_overview,
+            backup_set_enabled,
+            backup_choose_folder,
+            backup_now,
+            backup_if_due,
+            backup_pick,
+            backup_restore,
+            backup_restore_outcome,
+            backup_restore_finished,
             list_termbases,
             save_termbase,
             delete_termbase,

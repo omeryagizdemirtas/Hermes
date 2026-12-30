@@ -1,6 +1,6 @@
 export type SegmentationMode = 'auto' | 'line';
 
-export type SettingsTab = 'qa-editor' | 'shortcuts' | 'ai-api';
+export type SettingsTab = 'qa-editor' | 'shortcuts' | 'ai-api' | 'backup';
 
 export type Severity = 'critical' | 'warning' | 'suggestion';
 

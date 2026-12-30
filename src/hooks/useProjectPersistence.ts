@@ -246,6 +246,12 @@ export function useProjectPersistence(showToast: NotifyFn) {
     };
   }, [flushPendingProjectSaves, showToast]);
 
+  /** Writes pending edits now; false when some could not be saved. */
+  const saveNow = useCallback(async () => {
+    await flushPendingProjectSaves();
+    return dirtyProjectIdsRef.current.size === 0 && !orderDirtyRef.current;
+  }, [flushPendingProjectSaves]);
+
   return {
     projects,
     setProjects,
@@ -255,5 +261,6 @@ export function useProjectPersistence(showToast: NotifyFn) {
     orderDirtyRef,
     latestProjectsRef,
     inFlightSavePromiseRef,
+    saveNow,
   };
 }

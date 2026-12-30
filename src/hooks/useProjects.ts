@@ -62,6 +62,7 @@ export function useProjects({
     orderDirtyRef,
     latestProjectsRef,
     inFlightSavePromiseRef,
+    saveNow,
   } = useProjectPersistence(showToast);
 
   const [highlightedSegmentId, setHighlightedSegmentId] = useState<
@@ -459,6 +460,7 @@ export function useProjects({
   );
 
   return {
+    saveNow,
     projects,
     activeProject,
     activeProjectId,

@@ -26,6 +26,7 @@ import { useExportWorkflow } from './hooks/useExportWorkflow';
 import { useFileImport } from './hooks/useFileImport';
 import { useProjects } from './hooks/useProjects';
 import { getLangIso } from './utils/projectModel';
+import { useBackup } from './hooks/useBackup';
 import { useQaAndAi, useToast } from './hooks/useQaAndAi';
 import { useGlossary } from './hooks/useGlossary';
 import { useTermbases } from './hooks/useTermbases';
@@ -90,6 +91,16 @@ export default function App() {
     },
     [settings.setSettingsTab]
   );
+
+  const openBackupSettings = useCallback(
+    () => openSettingsAtTab('backup'),
+    [openSettingsAtTab]
+  );
+  const backup = useBackup({
+    saveProjects: proj.saveNow,
+    onOpenSettings: openBackupSettings,
+    showToast,
+  });
 
   const openQaPanel = useCallback(() => {
     setActiveSection('editor');
@@ -846,6 +857,7 @@ export default function App() {
 
             {activeSection === 'settings' && (
               <SettingsView
+                backup={backup}
                 webLookup={settings.webLookup}
                 onSaveWebLookup={settings.handleSaveWebLookup}
                 activeTab={settings.settingsTab}
