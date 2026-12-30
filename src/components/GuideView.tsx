@@ -5,6 +5,7 @@ import {
   Database,
   FileText,
   Keyboard,
+  Save,
   Scissors,
   Search,
   Settings,
@@ -41,6 +42,7 @@ type GuideCategoryId =
   | 'qa'
   | 'ai'
   | 'formats'
+  | 'backup'
   | 'shortcuts';
 
 interface GuideTipItem {
@@ -322,6 +324,23 @@ function buildGuideSections(bindings: ShortcutBindings): GuideSectionConfig[] {
         },
       ],
     },
+    {
+      id: 'backup',
+      title: 'Yedekleme & Geri Yükleme',
+      subtitle: 'Günlük otomatik yedek ve başka bilgisayara taşıma',
+      icon: Save,
+      badge: '8. Yedekleme',
+      items: [
+        {
+          title: 'Otomatik ve Elle Yedek',
+          body: 'Hermes her gün projelerinizin, belleklerinizin, terimcelerinizin, LiveDocs belgelerinizin ve ayarlarınızın yedeğini tarihli bir klasöre alır. Ayarlar → Yedekleme altından klasörü değiştirebilir veya hemen yedek alabilirsiniz. Yedekler şifrelenmez; gizli projeleriniz varsa klasörü buna göre seçin.',
+        },
+        {
+          title: 'Geri Yükleme',
+          body: 'Seçtiğiniz yedek şu anki verilerin tamamının yerine geçer; önce şu anki durumunuzun yedeği alınır ve Hermes yeniden başlar. Yeni bir bilgisayarda “Başka bir yedek seç” ile yedeğin klasörünü gösterin ve API anahtarlarınızı yeniden girin.',
+        },
+      ],
+    },
   ];
 }
 
@@ -396,6 +415,7 @@ const CATEGORY_PILLS: Array<{ id: GuideCategoryId; label: string }> = [
   { id: 'qa', label: 'MQM & QA' },
   { id: 'ai', label: 'AI & Yerel LLM' },
   { id: 'formats', label: 'Formatlar' },
+  { id: 'backup', label: 'Yedekleme' },
   { id: 'shortcuts', label: 'Klavye Kısayolları' },
 ];
 
