@@ -185,7 +185,10 @@ mod tests {
         assert_eq!(load_image_inner(&conn, "a").unwrap().as_deref(), Some(PNG));
         assert!(load_image_inner(&conn, "missing").unwrap().is_none());
 
-        assert_eq!(prune_images_inner(&conn, "p1", &["b".to_string()]).unwrap(), 1);
+        assert_eq!(
+            prune_images_inner(&conn, "p1", &["b".to_string()]).unwrap(),
+            1
+        );
         assert_eq!(ids(&conn), ["b", "c"]);
 
         delete_images_of_project(&conn, "p1").unwrap();

@@ -109,6 +109,9 @@ export function GoToSegmentModal({
               max={totalSegments}
               inputMode="numeric"
               value={value}
+              autoFocus
+              // The value is set after the field is focused, so select it then
+              onFocus={(e) => e.currentTarget.select()}
               onChange={(e) => {
                 setValue(e.target.value);
                 if (error) setError(null);
