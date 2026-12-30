@@ -30,6 +30,10 @@ import type { ShortcutBindings } from '../../utils/shortcutProfiles';
 import { normalizeForSearch } from '../../utils/textNorm';
 import { QaReportPanel, type DictionaryScope } from '../QaReportPanel';
 import { TmPanel } from '../TmPanel';
+import {
+  SegmentImagesSection,
+  type SegmentImagesProps,
+} from './SegmentImagesSection';
 import type { RightPanelTab } from './types';
 
 export interface EditorContextPanelProps {
@@ -87,6 +91,8 @@ export interface EditorContextPanelProps {
   onDeleteTmEntry: (id: number) => void;
   onImportTmxFile: (file: File) => void;
   onExportTmx: () => void;
+  /** Screenshots of the active segment. */
+  segmentImages?: Omit<SegmentImagesProps, 'segment' | 'segmentCount'>;
   liveDocs?: { matches: LiveDocMatch[]; concordance: LiveDocMatch[] };
   tmSearchInputRef: RefObject<HTMLInputElement | null>;
 }
@@ -151,6 +157,7 @@ export function EditorContextPanel({
   onDeleteTmEntry,
   onImportTmxFile,
   onExportTmx,
+  segmentImages,
   liveDocs,
   tmSearchInputRef,
 }: EditorContextPanelProps) {
@@ -334,6 +341,14 @@ export function EditorContextPanel({
                   ))}
                 </div>
               </section>
+            )}
+
+            {effectiveSegment && segmentImages && (
+              <SegmentImagesSection
+                segment={effectiveSegment}
+                segmentCount={segments.length}
+                {...segmentImages}
+              />
             )}
 
             {/* 2. Contextual AI Suggestion (AGT) */}

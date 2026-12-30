@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnalysisView } from './components/AnalysisView';
 import { AppOverlays } from './components/AppOverlays';
 import { ConfirmDialog } from './components/ConfirmDialog';
@@ -43,6 +43,8 @@ import {
   usableSources,
   type WebSource,
 } from './utils/webLookup';
+import { useSegmentImages } from './hooks/useSegmentImages';
+import { imagesOfSegment, segmentsOfImage } from './utils/segmentImages';
 import { useLiveDocs } from './hooks/useLiveDocs';
 import { getWorkMode } from './utils/revision';
 import { buildSegments } from './utils/segmenter';
@@ -124,6 +126,51 @@ export default function App() {
     showToast,
   });
 
+  const segmentImages = useSegmentImages({
+    project: proj.activeProject,
+    updateActiveProject: proj.updateActiveProject,
+    showToast,
+  });
+
+  const imageSegmentId = proj.activeSegment?.id ?? proj.segments[0]?.id;
+
+  const handleImagesDropped = useEventCallback(
+    (files: File[], dropTarget: Element) => {
+      const row = dropTarget.closest<HTMLElement>(
+        '[data-segment-row], [data-segment-target-id]'
+      );
+      const segmentId =
+        row?.dataset.segmentRow ?? row?.dataset.segmentTargetId ?? imageSegmentId;
+      if (activeSection !== 'editor' || !segmentId) {
+        showToast(
+          'Ekran görüntüsü eklemek için editörde bir segmentin üzerine bırakın.',
+          'info'
+        );
+        return;
+      }
+      proj.setHighlightedSegmentId(segmentId);
+      void segmentImages.attachFiles(files, segmentId);
+    }
+  );
+
+  const handlePaste = useEventCallback((e: ClipboardEvent) => {
+    const data = e.clipboardData;
+    const files = [...(data?.files ?? [])].filter((f) => f.type.startsWith('image/'));
+    // Office copies text together with a picture of it: the text is meant then
+    if (files.length === 0 || data?.types.includes('text/plain')) return;
+    if (activeSection !== 'editor' || !imageSegmentId) return;
+    if (document.querySelector('[aria-modal="true"]')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    void segmentImages.attachFiles(files, imageSegmentId);
+  });
+
+  useEffect(() => {
+    // Capture phase: the text editor would replace the selection with nothing
+    window.addEventListener('paste', handlePaste, true);
+    return () => window.removeEventListener('paste', handlePaste, true);
+  }, [handlePaste]);
+
   const fileImport = useFileImport({
     activeProject: proj.activeProject,
     glossaryTerms: proj.glossaryTerms,
@@ -134,6 +181,7 @@ export default function App() {
     onResetActiveQa: qa.resetActiveQa,
     onHighlightSegment: proj.setHighlightedSegmentId,
     onSwitchToEditor: () => setActiveSection('editor'),
+    onImagesDropped: handleImagesDropped,
     showToast,
   });
 
@@ -398,7 +446,7 @@ export default function App() {
       onDragEnter={fileImport.handleDragEnter}
       onDragOver={fileImport.handleDragOver}
       onDragLeave={fileImport.handleDragLeave}
-      onDrop={fileImport.handleDrop}
+      onDropCapture={fileImport.handleDrop}
     >
       <input
         ref={fileImport.fileImportInputRef}
@@ -478,6 +526,7 @@ export default function App() {
                     key={proj.activeProject.id}
                     workMode={workMode}
                     tmPhrases={tm.tmPhrases}
+                    segmentImageIds={proj.activeProject.segmentImageIds}
                     onWorkModeChange={proj.handleSetWorkMode}
                     mdTemplate={proj.activeProject.importedFile?.mdTemplate}
                     revisionBaselines={proj.activeProject.revisionBaselines}
@@ -643,6 +692,25 @@ export default function App() {
                     onDeleteTmEntry={(id) => void tm.handleDeleteTmEntry(id)}
                     onImportTmxFile={(file) => void tm.handleImportTmxFile(file)}
                     onExportTmx={() => void tm.handleExportTmx()}
+                    segmentImages={
+                      imageSegmentId
+                        ? {
+                            images: imagesOfSegment(proj.activeProject, imageSegmentId),
+                            segmentNumbersOf: (imageId) => {
+                              const shown = new Set(segmentsOfImage(proj.activeProject, imageId));
+                              return proj.segments.filter((s) => shown.has(s.id)).map((s) => s.index);
+                            },
+                            onAttach: (files) =>
+                              void segmentImages.attachFiles(files, imageSegmentId),
+                            onDetach: (image) => segmentImages.detach(image, imageSegmentId),
+                            onSetSegments: (imageId, numbers) =>
+                              segmentImages.setSegments(
+                                imageId,
+                                numbers.map((n) => proj.segments[n - 1].id)
+                              ),
+                          }
+                        : undefined
+                    }
                     liveDocs={liveDocs.documents.length > 0 ? liveDocs : undefined}
                     tmSearchInputRef={tm.tmSearchInputRef}
                   />
@@ -875,7 +943,7 @@ export default function App() {
       )}
 
       <AppOverlays
-        isDraggingFile={fileImport.isDraggingFile}
+        dragging={fileImport.dragging}
         toastState={toastState}
         onDismissToast={dismissToast}
       />

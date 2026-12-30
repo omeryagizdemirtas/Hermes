@@ -1,5 +1,6 @@
 mod db;
 mod export;
+mod images;
 mod livedocs;
 mod llm;
 mod projects;
@@ -10,6 +11,7 @@ mod weblookup;
 
 use db::DbPool;
 use export::save_export_file;
+use images::{init_image_tables, load_project_image, prune_project_images, save_project_image};
 use livedocs::{
     LiveDocsPool, init_livedocs_schema, livedocs_add_document, livedocs_concordance,
     livedocs_delete_document, livedocs_document_pairs, livedocs_list_documents, livedocs_search,
@@ -92,6 +94,7 @@ pub fn run() {
             let pool = DbPool::open_with_init(&db_path, |conn| {
                 init_tm_schema_and_migrate(conn)?;
                 init_project_tables(conn)?;
+                init_image_tables(conn)?;
                 Ok(())
             })?;
 
@@ -156,6 +159,9 @@ pub fn run() {
             load_project_blob,
             delete_project,
             save_projects_order,
+            save_project_image,
+            load_project_image,
+            prune_project_images,
             save_api_key,
             delete_api_key,
             get_api_key_status,

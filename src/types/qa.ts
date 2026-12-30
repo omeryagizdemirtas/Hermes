@@ -452,6 +452,14 @@ export const DEFAULT_QA_EDITOR_SETTINGS: QaEditorSettings = {
   spellCheckEnabled: false,
 };
 
+/** A screenshot shown next to segments; its bytes live in the image store. */
+export interface SegmentImage {
+  id: string;
+  name: string;
+  mime: 'image/png' | 'image/jpeg' | 'image/webp';
+  size: number;
+}
+
 export interface Project {
   id: string;
   name: string;
@@ -477,6 +485,9 @@ export interface Project {
   // v1.4.0 — per-segment & project-wide character limit overrides
   maxCharsBySegmentId?: Record<string, number>;
   defaultMaxChars?: number;
+  // v2.0.0 — screenshots, see `utils/segmentImages.ts`
+  images?: Record<string, SegmentImage>;
+  segmentImageIds?: Record<string, string[]>;
   importedFile?: ImportedFileInfo;
   structuredSegments?: Segment[];
   // v1.3.0 — Project-level NDA / Local-Only lock (enforced in Rust network layer)

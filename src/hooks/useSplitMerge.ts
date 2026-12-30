@@ -13,6 +13,7 @@ import {
   undoSplitOrMergeOnProject,
   type SplitMergeUndoRecord,
 } from '../utils/segmentSplitMerge';
+import { moveSegmentImages } from '../utils/segmentImages';
 import { trackProjectUpdate } from '../utils/revision';
 import type { NotifyFn } from './useAppSettings';
 import { useEventCallback } from './useEventCallback';
@@ -41,15 +42,27 @@ export function useSplitMerge({
 }: UseSplitMergeOptions) {
   // Per-project Undo history for Split & Merge structural operations
   const undoSnapshotsRef = useRef<
-    Record<string, Array<{ record: SplitMergeUndoRecord; qaSnapshot: unknown }>>
+    Record<
+      string,
+      Array<{
+        record: SplitMergeUndoRecord;
+        qaSnapshot: unknown;
+        imageIds: Record<string, string[]>;
+      }>
+    >
   >({});
 
   const pushSplitMergeUndoSnapshot = useCallback(
-    (projectId: string, record: SplitMergeUndoRecord, qaSnapshot: unknown) => {
+    (
+      projectId: string,
+      record: SplitMergeUndoRecord,
+      qaSnapshot: unknown,
+      imageIds: Record<string, string[]> = {}
+    ) => {
       const stack = undoSnapshotsRef.current[projectId] ?? [];
       undoSnapshotsRef.current[projectId] = [
         ...stack.slice(-19),
-        { record, qaSnapshot },
+        { record, qaSnapshot, imageIds },
       ];
     },
     []
@@ -82,9 +95,20 @@ export function useSplitMerge({
         prev.map((p) => {
           if (p.id !== projectId) return p;
           const restored = undoSplitOrMergeOnProject(p, snapshot.record);
-          return restored
-            ? { ...trackProjectUpdate(p, restored), updatedAt: Date.now() }
-            : p;
+          if (!restored) return p;
+          const { before, after, index } = snapshot.record;
+          const wasSplit = after.length > before.length;
+          const rows = (list: Segment[], count: number) =>
+            list.slice(index, index + count).map((s) => s.id);
+          return {
+            ...moveSegmentImages(
+              trackProjectUpdate(p, restored),
+              rows(after, wasSplit ? 2 : 1),
+              rows(before, wasSplit ? 1 : 2),
+              snapshot.imageIds
+            ),
+            updatedAt: Date.now(),
+          };
         })
       );
       restoreQa(projectId, snapshot.qaSnapshot as TQa);
@@ -119,10 +143,15 @@ export function useSplitMerge({
         pushSplitMergeUndoSnapshot(
           projId,
           { before: segments, after: nextSegments, index: idx },
-          currentQaSnapshot
+          currentQaSnapshot,
+          activeProject.segmentImageIds
         );
         updateActiveProject((p) =>
-          commitSplitOrMergeToProject(p, nextSegments, [part1.id, part2.id])
+          moveSegmentImages(
+            commitSplitOrMergeToProject(p, nextSegments, [part1.id, part2.id]),
+            [originalSeg.id],
+            [part1.id, part2.id]
+          )
         );
         syncQa(nextSegments, new Set([originalSeg.id, part1.id, part2.id]));
         setHighlightedSegmentId(part1.id);
@@ -168,10 +197,15 @@ export function useSplitMerge({
         pushSplitMergeUndoSnapshot(
           projId,
           { before: segments, after: nextSegments, index: idx },
-          currentQaSnapshot
+          currentQaSnapshot,
+          activeProject.segmentImageIds
         );
         updateActiveProject((p) =>
-          commitSplitOrMergeToProject(p, nextSegments, [merged.id], [segB.id])
+          moveSegmentImages(
+            commitSplitOrMergeToProject(p, nextSegments, [merged.id], [segB.id]),
+            [segA.id, segB.id],
+            [merged.id]
+          )
         );
         syncQa(nextSegments, new Set([segA.id, segB.id, merged.id]));
         setHighlightedSegmentId(merged.id);

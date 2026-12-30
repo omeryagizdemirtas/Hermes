@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   Bot,
   Highlighter,
+  Image as ImageIcon,
   Info,
   MessageSquare,
   Repeat2,
@@ -40,6 +41,7 @@ export const SegmentRow = memo(function SegmentRow({
   autoSuggestGlossary,
   autoSuggestEnabled,
   predictiveTypingEnabled,
+  imageCount,
   tmPhrases,
   spellCheckEnabled,
   showInvisibles,
@@ -210,6 +212,7 @@ export const SegmentRow = memo(function SegmentRow({
   return (
     <div
       id={segment.id}
+      data-segment-row={segment.id}
       ref={(el) => registerRowRef(segment.id, el)}
       onClick={() => onSelectSegment(segment.id)}
       className={`ui-transition group/row relative flex flex-col gap-1 px-3 py-1.5 ${
@@ -280,6 +283,15 @@ export const SegmentRow = memo(function SegmentRow({
               >
                 <Info className="h-3 w-3" aria-hidden="true" />
                 {issueCounts?.suggestion}
+              </span>
+            )}
+            {imageCount > 0 && (
+              <span
+                className="inline-flex items-center gap-0.5 text-fg-muted"
+                title={`${imageCount} ekran görüntüsü (Bağlam panelinde)`}
+              >
+                <ImageIcon className="h-3 w-3" role="img" aria-label="Ekran görüntüsü var" />
+                {imageCount > 1 && imageCount}
               </span>
             )}
             {segmentErrorSpans && segmentErrorSpans.length > 0 && (

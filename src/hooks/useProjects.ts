@@ -20,6 +20,7 @@ import {
   serializeGlossaryToText,
 } from '../utils/glossary';
 import { createProject } from '../utils/projectModel';
+import { pruneImages } from '../services/imageService';
 import {
   deleteDocxBinaryBuffer,
   deleteProjectFromStorage,
@@ -197,7 +198,12 @@ export function useProjects({
       // Wait for any in-flight save so it cannot re-insert the deleted project.
       void Promise.resolve(inFlightSavePromiseRef.current)
         .catch(() => {})
-        .then(() => deleteProjectFromStorage(projectId))
+        .then(() =>
+          Promise.all([
+            deleteProjectFromStorage(projectId),
+            pruneImages(projectId, []),
+          ])
+        )
         .catch((err) => {
           showToast(
             err instanceof Error
@@ -384,6 +390,8 @@ export function useProjects({
         workMode: undefined,
         revisionBaselines: {},
         reviewedSegmentIds: {},
+        images: {},
+        segmentImageIds: {},
         lockedSegmentIds: {},
         segmentComments: {},
         maxCharsBySegmentId: {},
@@ -412,6 +420,8 @@ export function useProjects({
         workMode: undefined,
         revisionBaselines: {},
         reviewedSegmentIds: {},
+        images: {},
+        segmentImageIds: {},
         lockedSegmentIds: {},
         segmentComments: {},
         maxCharsBySegmentId: {},

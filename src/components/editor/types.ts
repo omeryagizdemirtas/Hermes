@@ -73,6 +73,7 @@ export interface SideBySideEditorProps {
   onWorkModeChange: (mode: WorkMode) => void;
   /** Markdown layout; tells which sentences share a paragraph. */
   mdTemplate?: string;
+  segmentImageIds?: Record<string, string[]>;
   revisionBaselines?: Record<string, RevisionBaseline>;
   reviewedSegmentIds?: Record<string, boolean>;
   onAcceptChanges: (segmentIds: string[]) => void;
@@ -151,6 +152,8 @@ export interface SegmentRowProps {
   compiledGlossary: CompiledGlossaryHighlighter | null;
   autoSuggestGlossary: CompiledAutoSuggestGlossary | null;
   autoSuggestEnabled: boolean;
+  /** How many screenshots the segment has. */
+  imageCount: number;
   predictiveTypingEnabled: boolean;
   /** Only set on the row the phrases were looked up for. */
   tmPhrases?: readonly TmPhrase[];

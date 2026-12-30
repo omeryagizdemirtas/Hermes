@@ -49,6 +49,7 @@ export function SideBySideEditor({
   onWorkModeChange,
   mdTemplate,
   tmPhrases,
+  segmentImageIds,
   revisionBaselines,
   reviewedSegmentIds,
   onAcceptChanges,
@@ -1044,6 +1045,7 @@ export function SideBySideEditor({
                       autoSuggestGlossary={autoSuggestGlossary}
                       autoSuggestEnabled={autoSuggestEnabled}
                       predictiveTypingEnabled={predictiveTypingEnabled}
+                      imageCount={segmentImageIds?.[segment.id]?.length ?? 0}
                       tmPhrases={
                         tmPhrases?.segmentId === segment.id
                           ? tmPhrases.phrases
