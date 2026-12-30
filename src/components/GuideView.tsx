@@ -201,13 +201,17 @@ function buildGuideSections(bindings: ShortcutBindings): GuideSectionConfig[] {
       badge: '4. Bellek (TM)',
       items: [
         {
+          title: 'Müşteriye Göre Ayrı Bellekler',
+          body: 'Çeviri Belleği sayfasında her müşteri veya alan için ayrı bir bellek açın. Bağlam panelinden projenin ana belleğini seçin: onaylanan çeviriler yalnızca oraya kaydedilir. İsterseniz başka bellekleri salt okunur referans olarak ekleyip sıralayın; eşit skorda ana bellek, sonra üstteki referans önce gelir. Öneriler, bağlam içi arama, öngörülü yazım, analiz ve AI örnekleri yalnızca bağlı belleklere bakar. Mevcut kayıtlarınız Genel bellektedir; Kayıt taşı ile geldikleri projeye göre ayırabilirsiniz.',
+        },
+        {
           title: 'Hızlı FTS5 Hibrit Fuzzy Eşleşmeler ve Kelime Farkı (Diff)',
           body: `SQLite WAL (1 Yazıcı / 4 Okuyucu) + FTS5 Trigram hibrit motoru, on binlerce TM kaydı içinde aktif segmentin %50 ve üzeri benzer eşleşmelerini milisaniyeler içinde kelime farklarıyla listeler. İlk 9 eşleşmeyi ${tmSummary} kısayollarıyla anında uygulayabilirsiniz.`,
           keys: [tmSummary],
         },
         {
           title: 'Türkçe İ/i/I/ı Duyarlı Concordance (Bağlam İçi) Arama',
-          body: `Kaynak veya hedef metinde herhangi bir ifadeyi seçip ${concordanceKey} tuşuna bastığınızda FTS5 motoru Türkçe İ/i/I/ı normalizasyonuyla ("istanbul" ↔ "İSTANBUL", "ısparta" ↔ "ISPARTA") geçmiş projelerdeki tüm kullanımları anında getirir ve vurgular.`,
+          body: `Kaynak veya hedef metinde herhangi bir ifadeyi seçip ${concordanceKey} tuşuna bastığınızda FTS5 motoru Türkçe İ/i/I/ı normalizasyonuyla ("istanbul" ↔ "İSTANBUL", "ısparta" ↔ "ISPARTA") projeye bağlı belleklerdeki tüm kullanımları anında getirir ve vurgular.`,
           keys: comboToKeys(bindings.concordance, 'Seç'),
         },
         {
@@ -225,7 +229,7 @@ function buildGuideSections(bindings: ShortcutBindings): GuideSectionConfig[] {
         },
         {
           title: 'Standart TMX 1.4 İçe ve Dışa Aktarma',
-          body: 'Çeviri Belleği sekmesinden diğer CAT araçlarından (Trados, memoQ, OmegaT vb.) gelen .tmx dosyalarını topluca içe aktarabilir veya yerel TM veritabanınızı .tmx olarak dışa aktarabilirsiniz.',
+          body: 'Çeviri Belleği sekmesinden diğer CAT araçlarından (Trados, memoQ, OmegaT vb.) gelen .tmx dosyalarını seçili belleğe topluca aktarabilir veya o belleği .tmx olarak dışa aktarabilirsiniz.',
         },
       ],
     },
