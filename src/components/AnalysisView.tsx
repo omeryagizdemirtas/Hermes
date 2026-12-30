@@ -38,6 +38,8 @@ interface AnalysisViewProps {
   segments: Segment[];
   tmVersion: number;
   siblingContextRecords?: TmContextRecord[];
+  /** Names of the files of a multi-file project. Must keep its identity like the memories. */
+  fileLabels?: Record<string, string>;
   onNotify: (message: string, variant?: 'success' | 'error' | 'info') => void;
 }
 
@@ -67,6 +69,7 @@ export function AnalysisView({
   segments,
   tmVersion,
   siblingContextRecords,
+  fileLabels,
   onNotify,
 }: AnalysisViewProps) {
   const [result, setResult] = useState<ProjectAnalysisResult | null>(null);
@@ -94,6 +97,7 @@ export function AnalysisView({
         targetLang,
         memoryIds,
         tmContextRecords: siblingContextRecords,
+        fileLabels,
       });
       setResult(summary);
     } finally {
@@ -104,7 +108,7 @@ export function AnalysisView({
   useEffect(() => {
     void runAnalysis();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [segments, memoryIds, tmVersion, sourceLang, targetLang, siblingContextRecords]);
+  }, [segments, memoryIds, tmVersion, sourceLang, targetLang, siblingContextRecords, fileLabels]);
 
   const activePreset = useMemo(
     () => presets.find((p) => p.id === activePresetId) ?? BUILT_IN_CAT_PRESET,
@@ -656,6 +660,52 @@ export function AnalysisView({
             </tfoot>
           </table>
         </div>
+      )}
+
+      {result?.files && (
+        <section aria-labelledby="analysis-files-title">
+          <h3 id="analysis-files-title" className="hm-section-title">
+            Dosyalar
+          </h3>
+          <p className="hm-help mb-2">
+            Dosyalar arasında tekrarlanan metin yalnızca ilk geçtiği dosyada tam sayılır.
+          </p>
+          <div className="overflow-x-auto">
+            <table className="hm-table">
+              <thead>
+                <tr>
+                  <th>Dosya</th>
+                  <th className="text-right">Segment</th>
+                  <th className="text-right">Kelime</th>
+                  <th className="text-right">Tekrar</th>
+                  <th className="text-right">Ağırlıklı kelime</th>
+                  <th className="text-right">Ağırlıklı tutar</th>
+                </tr>
+              </thead>
+              <tbody>
+                {result.files.map((file, i) => {
+                  const own = calculateWeightedAnalysis(file.result, rates, unitPrice);
+                  const repeated = file.result.buckets.find((b) => b.key === 'repetition');
+                  return (
+                    <tr key={i}>
+                      <td className="max-w-[320px] truncate" title={file.label}>
+                        {file.label}
+                      </td>
+                      <td className="text-right tabular-nums">{file.result.totalSegments}</td>
+                      <td className="text-right tabular-nums">{file.result.totalWords}</td>
+                      <td className="text-right tabular-nums">{repeated?.words ?? 0}</td>
+                      <td className="text-right tabular-nums">{own.weightedWords.toFixed(1)}</td>
+                      <td className="text-right tabular-nums">
+                        {sym}
+                        {own.weightedCost.toFixed(2)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
       )}
     </div>
   );

@@ -96,6 +96,8 @@ export function useToast() {
 export interface UseQaAndAiOptions {
   activeProject: Project;
   segments: Segment[];
+  /** The selected file, or everything: what the AI works on and the list shows. */
+  viewSegments?: Segment[];
   glossaryTerms: GlossaryTerm[];
   sourceLang: LanguageCode;
   targetLang: LanguageCode;
@@ -126,6 +128,7 @@ export interface UseQaAndAiOptions {
 export function useQaAndAi({
   activeProject,
   segments,
+  viewSegments = segments,
   glossaryTerms,
   sourceLang,
   targetLang,
@@ -236,9 +239,16 @@ export function useQaAndAi({
     qaEditorSettings.checkSpelling,
   ]);
 
+  /** Findings of the selected file; the rules still compare it with the other files. */
+  const viewIssues = useMemo(() => {
+    if (viewSegments === segments) return activeQa.issues;
+    const shown = new Set(viewSegments.map((s) => s.id));
+    return activeQa.issues.filter((i) => shown.has(i.segmentId));
+  }, [activeQa.issues, segments, viewSegments]);
+
   const openQaCount = useMemo(
-    () => activeQa.issues.filter((i) => !i.applied && !i.ignored).length,
-    [activeQa.issues]
+    () => viewIssues.filter((i) => !i.applied && !i.ignored).length,
+    [viewIssues]
   );
 
   const effectiveToneProfile =
@@ -465,7 +475,7 @@ export function useQaAndAi({
       setIsAiLoading(true);
       try {
         const aiIssues = await runGeminiQa(
-          segments,
+          viewSegments,
           glossaryTerms,
           aiSettings,
           sourceLang,
@@ -507,6 +517,7 @@ export function useQaAndAi({
     combinedChecklistRules,
     activeLocalOnly,
     segments,
+    viewSegments,
     glossaryTerms,
     qaEditorSettings,
     aiSettings,
@@ -703,7 +714,7 @@ export function useQaAndAi({
       return;
     }
 
-    const emptySegmentIds = segments
+    const emptySegmentIds = viewSegments
       .filter(
         (s) =>
           !s.locked &&
@@ -839,7 +850,7 @@ export function useQaAndAi({
     aiSettings,
     effectiveToneProfile,
     activeLocalOnly,
-    segments,
+    viewSegments,
     glossaryTerms,
     sourceLang,
     targetLang,
@@ -962,6 +973,7 @@ export function useQaAndAi({
 
   return {
     activeQa,
+    viewIssues,
     openQaCount,
     isAiLoading,
     translatingSegmentId,

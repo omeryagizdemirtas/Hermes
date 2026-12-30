@@ -9,6 +9,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
+import { ProjectFilesSection, type ProjectFilesSectionProps } from './ProjectFilesSection';
 import type {
   ImportedFileInfo,
   SegmentationMode,
@@ -24,7 +25,10 @@ interface ImportExportViewProps {
   onSegmentationModeChange: (mode: SegmentationMode) => void;
   txtImportMode: TxtSegmentationMode;
   onTxtImportModeChange: (mode: TxtSegmentationMode) => void;
+  /** Name and format of the only file; undefined with several. */
   importedFile?: ImportedFileInfo;
+  /** Set when the project came from files. */
+  projectFiles?: ProjectFilesSectionProps;
   segmentCount: number;
   hasTargetText: boolean;
   hasQaReport: boolean;
@@ -50,6 +54,7 @@ export function ImportExportView({
   txtImportMode,
   onTxtImportModeChange,
   importedFile,
+  projectFiles,
   segmentCount,
   hasTargetText,
   hasQaReport,
@@ -115,7 +120,7 @@ export function ImportExportView({
                   .docx, .xlsx, .pptx, .resx, .txt, .md, .srt, .json,
                   .yaml / .yml, .po / .pot, .xliff / .sdlxliff / .mqxliff
                 </span>
-                . Dosya yüklendiğinde otomatik olarak Editör sekmesine geçilir.
+                . Birden çok dosyayı birlikte seçip tek projede toplayabilirsiniz.
               </p>
 
               {/* Default TXT Import Mode Segmented Control */}
@@ -161,6 +166,8 @@ export function ImportExportView({
         </div>
       </section>
 
+      {projectFiles && <ProjectFilesSection {...projectFiles} />}
+
       {/* Raw Text Paste / Edit Section — Hairline Divided */}
       <section>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -174,7 +181,7 @@ export function ImportExportView({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {!importedFile && (
+            {!projectFiles && (
               <div
                 className="hm-seg"
                 role="group"
@@ -197,7 +204,7 @@ export function ImportExportView({
               </div>
             )}
 
-            {(sourceText.trim() || targetText.trim() || importedFile) && (
+            {(sourceText.trim() || targetText.trim() || projectFiles) && (
               <button
                 type="button"
                 onClick={onClearAll}
@@ -210,7 +217,15 @@ export function ImportExportView({
           </div>
         </div>
 
-        {importedFile ? (
+        {projectFiles && !importedFile ? (
+          <p className="text-ui leading-relaxed text-fg-secondary">
+            Bu projenin metni dosyalarından gelir; belge yapıları korunur. Segmentleri{' '}
+            <button type="button" onClick={onGoToEditor} className="hm-link">
+              Editör
+            </button>{' '}
+            sekmesinde düzenleyin.
+          </p>
+        ) : importedFile ? (
           <div className="text-ui leading-relaxed text-fg-secondary">
             Bu proje yapılandırılmış{' '}
             <strong className="font-semibold text-fg">

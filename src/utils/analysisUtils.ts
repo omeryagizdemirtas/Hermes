@@ -1,5 +1,6 @@
 import { buildHermesMarkSvg } from '../components/HermesLogo';
 import { batchBestTmScores, listTmEntries } from '../services/tmService';
+import { fileIdOf, neighbourInFile } from './projectFiles';
 import {
   matchesTmLangPair,
   type CurrencyCode,
@@ -58,6 +59,8 @@ export interface ProjectAnalysisResult {
     fullContext102: number;
     partialContext101: number;
   };
+  /** Each file of a multi-file project; they add up to the numbers above. */
+  files?: Array<{ label: string; result: ProjectAnalysisResult }>;
 }
 
 export type MatchRatesMap = Record<MatchBucketKey, number>;
@@ -161,6 +164,8 @@ export interface TmContextRecord {
 }
 
 export interface ProjectAnalysisOptions {
+  /** Shown names of the files, by file ID. */
+  fileLabels?: Record<string, string>;
   /**
    * Optional explicit context/key TM records (e.g. from workspace sibling
    * projects or unit tests) used for %103 Key/ID and %101–102 ICE matching.
@@ -260,8 +265,8 @@ export function buildContextRecordsFromSegments(
     if (!seg.source.trim() || !seg.target.trim()) continue;
     records.push({
       source: seg.source,
-      prevSource: i > 0 ? segments[i - 1].source : undefined,
-      nextSource: i + 1 < segments.length ? segments[i + 1].source : undefined,
+      prevSource: neighbourInFile(segments, i, -1)?.source,
+      nextSource: neighbourInFile(segments, i, 1)?.source,
       keyId:
         seg.meta?.keyPath ||
         seg.meta?.unitId ||
@@ -323,21 +328,46 @@ export function calculateWeightedAnalysis(
   };
 }
 
+type ContextBreakdown = ProjectAnalysisResult['contextBreakdown'];
+
+interface Tally {
+  counts: Record<MatchBucketKey, { segments: number; words: number }>;
+  contextBreakdown: ContextBreakdown;
+}
+
+function emptyTally(): Tally {
+  return {
+    counts: Object.fromEntries(
+      BUCKET_META.map(({ key }) => [key, { segments: 0, words: 0 }])
+    ) as Tally['counts'],
+    contextBreakdown: { keyMatch103: 0, fullContext102: 0, partialContext101: 0 },
+  };
+}
+
 export async function analyzeProjectSegments(
   segments: Segment[],
   sourceLang?: LanguageCode,
   options?: ProjectAnalysisOptions
 ): Promise<ProjectAnalysisResult> {
-  const counts: Record<MatchBucketKey, { segments: number; words: number }> = {
-    key_match: { segments: 0, words: 0 },
-    context_match: { segments: 0, words: 0 },
-    repetition: { segments: 0, words: 0 },
-    exact: { segments: 0, words: 0 },
-    fuzzy_95_99: { segments: 0, words: 0 },
-    fuzzy_85_94: { segments: 0, words: 0 },
-    fuzzy_75_84: { segments: 0, words: 0 },
-    fuzzy_50_74: { segments: 0, words: 0 },
-    no_match: { segments: 0, words: 0 },
+  // A text repeated in a later file is new only in the first one, so the files
+  // add up to the project
+  const total = emptyTally();
+  const byFile = new Map<string, Tally>();
+  const tallies = (segment: Segment) => {
+    const id = fileIdOf(segment);
+    let own = byFile.get(id);
+    if (!own) byFile.set(id, (own = emptyTally()));
+    return [total, own];
+  };
+  segments.forEach(tallies); // In the order of the files
+  const count = (segment: Segment, bucket: MatchBucketKey, words: number) => {
+    for (const { counts } of tallies(segment)) {
+      counts[bucket].segments += 1;
+      counts[bucket].words += words;
+    }
+  };
+  const countContext = (segment: Segment, kind: keyof ContextBreakdown) => {
+    for (const { contextBreakdown } of tallies(segment)) contextBreakdown[kind] += 1;
   };
 
   // Assemble context/key index from optional records + persisted TM
@@ -387,14 +417,8 @@ export async function analyzeProjectSegments(
     }
   }
 
-  const contextBreakdown = {
-    keyMatch103: 0,
-    fullContext102: 0,
-    partialContext101: 0,
-  };
-
   const seenNormalizedSources = new Set<string>();
-  const remainingUniqueEntries: Array<{ rawSrc: string; words: number }> = [];
+  const remainingUniqueEntries: Array<{ seg: Segment; rawSrc: string; words: number }> = [];
 
   for (let i = 0; i < segments.length; i++) {
     const seg = segments[i];
@@ -414,9 +438,8 @@ export async function analyzeProjectSegments(
 
     // 1. %103 Key / ID match (JSON keyPath / XLIFF unitId + exact normalized source)
     if (segKeyId && keyMatchSet.has(`${segKeyId}\u0000${norm}`)) {
-      counts.key_match.segments += 1;
-      counts.key_match.words += words;
-      contextBreakdown.keyMatch103 += 1;
+      count(seg, 'key_match', words);
+      countContext(seg, 'keyMatch103');
       seenNormalizedSources.add(norm);
       continue;
     }
@@ -424,12 +447,10 @@ export async function analyzeProjectSegments(
     // 2. %101–102 Context / ICE match (exact normalized source + matching prev/next neighbor)
     const candidateContexts = contextNeighborsBySource.get(norm);
     if (candidateContexts && candidateContexts.length > 0) {
-      const prevNorm =
-        i > 0 ? normalizeForMatch(segments[i - 1].source, sourceLang) : '';
-      const nextNorm =
-        i + 1 < segments.length
-          ? normalizeForMatch(segments[i + 1].source, sourceLang)
-          : '';
+      const near = (offset: number) =>
+        normalizeForMatch(neighbourInFile(segments, i, offset)?.source ?? '', sourceLang);
+      const prevNorm = near(-1);
+      const nextNorm = near(1);
 
       let matchedFull102 = false;
       let matchedPartial101 = false;
@@ -446,10 +467,8 @@ export async function analyzeProjectSegments(
       }
 
       if (matchedFull102 || matchedPartial101) {
-        counts.context_match.segments += 1;
-        counts.context_match.words += words;
-        if (matchedFull102) contextBreakdown.fullContext102 += 1;
-        else contextBreakdown.partialContext101 += 1;
+        count(seg, 'context_match', words);
+        countContext(seg, matchedFull102 ? 'fullContext102' : 'partialContext101');
         seenNormalizedSources.add(norm);
         continue;
       }
@@ -457,13 +476,12 @@ export async function analyzeProjectSegments(
 
     // 3. Intra-document Repetitions
     if (seenNormalizedSources.has(norm)) {
-      counts.repetition.segments += 1;
-      counts.repetition.words += words;
+      count(seg, 'repetition', words);
       continue;
     }
 
     seenNormalizedSources.add(norm);
-    remainingUniqueEntries.push({ rawSrc, words });
+    remainingUniqueEntries.push({ seg, rawSrc, words });
   }
 
   // 4. Evaluate remaining unique segments against TM (%50–100 bands)
@@ -481,7 +499,7 @@ export async function analyzeProjectSegments(
 
     for (let i = 0; i < remainingUniqueEntries.length; i++) {
       const topScore = topScores[i] ?? 0;
-      const words = remainingUniqueEntries[i].words;
+      const { seg, words } = remainingUniqueEntries[i];
       let bucket: MatchBucketKey = 'no_match';
 
       if (topScore >= 100) {
@@ -496,11 +514,24 @@ export async function analyzeProjectSegments(
         bucket = 'fuzzy_50_74';
       }
 
-      counts[bucket].segments += 1;
-      counts[bucket].words += words;
+      count(seg, bucket, words);
     }
   }
 
+  return {
+    ...toAnalysisResult(total),
+    ...(byFile.size > 1
+      ? {
+          files: [...byFile].map(([fileId, tally]) => ({
+            label: options?.fileLabels?.[fileId] ?? fileId,
+            result: toAnalysisResult(tally),
+          })),
+        }
+      : {}),
+  };
+}
+
+function toAnalysisResult({ counts, contextBreakdown }: Tally): ProjectAnalysisResult {
   const totalSegments = Object.values(counts).reduce(
     (sum, c) => sum + c.segments,
     0
@@ -671,6 +702,22 @@ export async function exportAnalysisAsMarkdown(
     )}** | **${sym}${calc.weightedCost.toFixed(2)}** |`
   );
 
+  if (result.files) {
+    lines.push(
+      '',
+      '## Dosyalar',
+      '',
+      '| Dosya | Segment | Kelime | Ağırlıklı Kelime | Tutar |',
+      '| :--- | ---: | ---: | ---: | ---: |'
+    );
+    for (const file of result.files) {
+      const own = calculateWeightedAnalysis(file.result, rates, unitPrice);
+      lines.push(
+        `| ${file.label.replace(/\|/g, '\\|')} | ${file.result.totalSegments} | ${file.result.totalWords} | ${own.weightedWords.toFixed(1)} | ${sym}${own.weightedCost.toFixed(2)} |`
+      );
+    }
+  }
+
   return saveExportedFile(
     `${slugifyFileName(projectName)}-cat-analiz.md`,
     lines.join('\n') + '\n',
@@ -743,6 +790,32 @@ export function buildAnalysisCsv(
       .join(',')
   );
 
+  if (result.files) {
+    rows.push(
+      '',
+      ['Dosya', 'Segment', 'Kelime', '', '', 'Ağırlıklı Kelime', headers[6], headers[7]]
+        .map(esc)
+        .join(',')
+    );
+    for (const file of result.files) {
+      const own = calculateWeightedAnalysis(file.result, rates, unitPrice);
+      rows.push(
+        [
+          file.label,
+          file.result.totalSegments,
+          file.result.totalWords,
+          '',
+          '',
+          own.weightedWords.toFixed(1),
+          own.rawCost.toFixed(2),
+          own.weightedCost.toFixed(2),
+        ]
+          .map(esc)
+          .join(',')
+      );
+    }
+  }
+
   return '\uFEFF' + [headers.map(esc).join(','), ...rows].join('\r\n');
 }
 
@@ -794,6 +867,32 @@ export function buildAnalysisHtmlReport(
       </tr>`
     )
     .join('');
+
+  const filesHtml = result.files
+    ? `<table style="margin-top:24px;">
+        <thead>
+          <tr>
+            <th>Dosya</th>
+            <th class="num">Segment</th>
+            <th class="num">Kelime</th>
+            <th class="num">Ağırlıklı Kelime</th>
+            <th class="num">Ağırlıklı Tutar</th>
+          </tr>
+        </thead>
+        <tbody>${result.files
+          .map((file) => {
+            const own = calculateWeightedAnalysis(file.result, rates, unitPrice);
+            return `<tr>
+              <td>${escapeHtml(file.label)}</td>
+              <td class="num">${file.result.totalSegments}</td>
+              <td class="num">${file.result.totalWords}</td>
+              <td class="num">${own.weightedWords.toFixed(1)}</td>
+              <td class="num">${sym}${own.weightedCost.toFixed(2)}</td>
+            </tr>`;
+          })
+          .join('')}</tbody>
+      </table>`
+    : '';
 
   return `<!doctype html>
 <html lang="tr">
@@ -955,6 +1054,7 @@ export function buildAnalysisHtmlReport(
           </tr>
         </tfoot>
       </table>
+      ${filesHtml}
     </div>
 
     <div class="footer">

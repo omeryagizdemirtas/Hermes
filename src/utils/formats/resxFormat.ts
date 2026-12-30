@@ -232,7 +232,7 @@ export async function exportResxProject(
     outXml = `${xmlDeclMatch[1]}\n${outXml}`;
   }
 
-  return saveExportedFile(
+  return (options?.save ?? saveExportedFile)(
     buildTranslatedFileName(info.fileName),
     outXml,
     'application/xml;charset=utf-8'

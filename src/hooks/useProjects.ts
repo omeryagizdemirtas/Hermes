@@ -15,6 +15,7 @@ import type {
   Termbase,
   QaChecklistRule,
   QaEditorSettings,
+  Segment,
 } from '../types/qa';
 import {
   resolveProjectGlossary,
@@ -24,9 +25,17 @@ import { linkedTermbases, mergeTerms } from '../utils/termbases';
 import { createProject } from '../utils/projectModel';
 import { pruneImages } from '../services/imageService';
 import {
-  deleteDocxBinaryBuffer,
-  deleteProjectFromStorage,
-} from '../utils/projectStorage';
+  addFilesToProject,
+  createFileIds,
+  fileIdOf,
+  hasSeveralFiles,
+  moveFileInProject,
+  projectFiles,
+  removeFileFromProject,
+  segmentsOfFile,
+} from '../utils/projectFiles';
+import type { ImportedProjectPayload } from '../utils/fileFormats';
+import { deleteProjectFromStorage, forgetFileAsset } from '../utils/projectStorage';
 import { trackProjectUpdate } from '../utils/revision';
 import type { NotifyFn } from './useAppSettings';
 import { useDerivedSegments } from './useDerivedSegments';
@@ -79,18 +88,23 @@ export function useProjects({
   const targetLang: LanguageCode = activeProject.targetLang ?? 'TR';
   const activeLocalOnly = Boolean(activeProject.localOnlyPolicy);
 
-  const updateActiveProject = useCallback(
-    (updater: (proj: Project) => Project) => {
-      dirtyProjectIdsRef.current.add(activeProject.id);
+  const updateProject = useCallback(
+    (projectId: string, updater: (proj: Project) => Project) => {
+      dirtyProjectIdsRef.current.add(projectId);
       setProjects((prev) =>
         prev.map((p) =>
-          p.id === activeProject.id
+          p.id === projectId
             ? { ...trackProjectUpdate(p, updater(p)), updatedAt: Date.now() }
             : p
         )
       );
     },
-    [activeProject.id]
+    []
+  );
+
+  const updateActiveProject = useCallback(
+    (updater: (proj: Project) => Project) => updateProject(activeProject.id, updater),
+    [activeProject.id, updateProject]
   );
 
   const appendAndSelectProject = useCallback((newProj: Project) => {
@@ -101,6 +115,20 @@ export function useProjects({
   }, []);
 
   const segments = useDerivedSegments(activeProject);
+
+  /** The file shown on its own, by project; missing means all files. */
+  const [shownFiles, setShownFiles] = useState<Record<string, string>>({});
+  const shownFileId = shownFiles[activeProject.id];
+  const activeFileId =
+    hasSeveralFiles(activeProject) &&
+    activeProject.files?.some((f) => f.id === shownFileId)
+      ? shownFileId
+      : null;
+  /** What the editor shows: the segments of the selected file, or all of them. */
+  const viewSegments = useMemo(
+    () => (activeFileId ? segmentsOfFile(segments, activeFileId) : segments),
+    [segments, activeFileId]
+  );
 
   const projectTerms = useMemo(
     () => resolveProjectGlossary(activeProject),
@@ -139,10 +167,68 @@ export function useProjects({
     [segments, highlightedSegmentId]
   );
 
-  const handleFocusSegment = useCallback((segmentId: string) => {
+  const showFile = useCallback(
+    (projectId: string, fileId: string | null) =>
+      setShownFiles(({ [projectId]: _old, ...rest }) =>
+        fileId ? { ...rest, [projectId]: fileId } : rest
+      ),
+    []
+  );
+
+  const handleFocusSegment = useEventCallback((segmentId: string) => {
+    // A segment of another file is only reachable when all files are shown
+    if (activeFileId && !viewSegments.some((s) => s.id === segmentId)) {
+      showFile(activeProject.id, null);
+    }
     setHighlightedSegmentId(segmentId);
     setHighlightToken((t) => t + 1);
-  }, []);
+  });
+
+  const handleSelectFile = useEventCallback((fileId: string | null) => {
+    showFile(activeProject.id, fileId);
+    const active = segments.find((s) => s.id === highlightedSegmentId);
+    if (fileId && (!active || fileIdOf(active) !== fileId)) {
+      setHighlightedSegmentId(segmentsOfFile(segments, fileId)[0]?.id ?? null);
+    }
+  });
+
+  type SyncQa = (nextSegments: Segment[], affectedIds: Set<string>) => void;
+
+  /** Adds read files to a project; the user may have opened another one meanwhile. */
+  const addFiles = useEventCallback(
+    (projectId: string, payloads: ImportedProjectPayload[], syncQa: SyncQa) => {
+      const project = projects.find((p) => p.id === projectId);
+      if (!project) return;
+      const ids = createFileIds(payloads.length);
+      updateProject(projectId, (p) => addFilesToProject(p, payloads, ids));
+      if (projectId !== activeProject.id) return;
+      const next = addFilesToProject(project, payloads, ids).structuredSegments ?? [];
+      syncQa(next, new Set());
+      showFile(projectId, null);
+      setHighlightedSegmentId(next.find((s) => s.fileId === ids[0])?.id ?? null);
+      setHighlightToken((t) => t + 1);
+    }
+  );
+
+  const removeFile = useEventCallback((fileId: string, syncQa: SyncQa) => {
+    const file = activeProject.files?.find((f) => f.id === fileId);
+    const next = removeFileFromProject(activeProject, fileId);
+    if (!file || next === activeProject) return;
+    updateActiveProject((p) => removeFileFromProject(p, fileId));
+    forgetFileAsset(file.info);
+    if (segments.find((s) => s.id === highlightedSegmentId)?.fileId === fileId) {
+      setHighlightedSegmentId(null);
+    }
+    syncQa(next.structuredSegments ?? [], new Set());
+    showToast(`"${file.info.fileName}" projeden çıkarıldı.`);
+  });
+
+  const moveFile = useEventCallback((fileId: string, by: -1 | 1, syncQa: SyncQa) => {
+    const next = moveFileInProject(activeProject, fileId, by);
+    if (next === activeProject) return;
+    updateActiveProject((p) => moveFileInProject(p, fileId, by));
+    syncQa(next.structuredSegments ?? [], new Set());
+  });
 
   // Language pair handlers
   const handleSourceLangChange = useCallback(
@@ -206,15 +292,7 @@ export function useProjects({
       const targetProj = latestProjectsRef.current.projects.find(
         (p) => p.id === projectId
       );
-      if (targetProj?.importedFile?.docxAssetKey) {
-        deleteDocxBinaryBuffer(targetProj.importedFile.docxAssetKey);
-      }
-      if (targetProj?.importedFile?.xlsxAssetKey) {
-        deleteDocxBinaryBuffer(targetProj.importedFile.xlsxAssetKey);
-      }
-      if (targetProj?.importedFile?.pptxAssetKey) {
-        deleteDocxBinaryBuffer(targetProj.importedFile.pptxAssetKey);
-      }
+      if (targetProj) projectFiles(targetProj).forEach((f) => forgetFileAsset(f.info));
 
       dirtyProjectIdsRef.current.delete(projectId);
       orderDirtyRef.current = true;
@@ -378,6 +456,7 @@ export function useProjects({
   const segmentActions = useSegmentActions({
     activeProject,
     segments,
+    viewSegments,
     qaEditorSettings,
     updateActiveProject,
     setProjects,
@@ -403,6 +482,7 @@ export function useProjects({
         sourceLang: 'EN',
         targetLang: 'TR',
         importedFile: undefined,
+        files: undefined,
         structuredSegments: undefined,
         sourceText: SAMPLE_SOURCE_TEXT,
         targetText: SAMPLE_TARGET_TEXT,
@@ -435,6 +515,7 @@ export function useProjects({
       updateActiveProject((p) => ({
         ...p,
         importedFile: undefined,
+        files: undefined,
         structuredSegments: undefined,
         sourceText: '',
         targetText: '',
@@ -468,6 +549,12 @@ export function useProjects({
     targetLang,
     activeLocalOnly,
     segments,
+    viewSegments,
+    activeFileId,
+    handleSelectFile,
+    addFiles,
+    removeFile,
+    moveFile,
     projectTerms,
     glossaryTerms,
     activeSegment,

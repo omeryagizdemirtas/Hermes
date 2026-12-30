@@ -203,7 +203,7 @@ export async function exportSrtProject(
   });
 
   const content = blocks.join('\r\n\r\n') + '\r\n';
-  return saveExportedFile(
+  return (options?.save ?? saveExportedFile)(
     buildTranslatedFileName(info.fileName, 'srt'),
     content,
     'text/plain;charset=utf-8'

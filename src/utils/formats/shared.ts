@@ -1,4 +1,5 @@
 import type { ImportedFileInfo, Segment } from '../../types/qa';
+import type { saveExportedFile } from '../downloadUtils';
 
 export interface ImportedProjectPayload {
   projectName: string;
@@ -13,6 +14,8 @@ export type EmptySegmentPolicy = 'keep-empty' | 'fallback-source';
 
 export interface ExportFormatOptions {
   emptySegmentPolicy?: EmptySegmentPolicy;
+  /** Where the finished file goes; a save dialog when missing. */
+  save?: typeof saveExportedFile;
 }
 
 export const XML_NS = 'http://www.w3.org/XML/1998/namespace';

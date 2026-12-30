@@ -401,7 +401,7 @@ export async function exportPoProject(
   );
   const dotIdx = info.fileName.lastIndexOf('.');
   const base = dotIdx > 0 ? info.fileName.slice(0, dotIdx) : info.fileName;
-  return saveExportedFile(
+  return (options?.save ?? saveExportedFile)(
     `${base}-ceviri.po`,
     content,
     'text/x-gettext-translation;charset=utf-8'

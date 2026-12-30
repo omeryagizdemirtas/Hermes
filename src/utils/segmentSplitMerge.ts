@@ -6,6 +6,7 @@ import type {
   SegmentMeta,
 } from '../types/qa';
 import { computeSrtDurationSec } from './formats/srtFormat';
+import { fileBounds, fileIdOf, isFileProject } from './projectFiles';
 import { reconstructSourceText, reconstructTargetText } from './segmenter';
 
 export type StructuralFormat = ImportedFileFormat | 'po' | 'txt';
@@ -527,6 +528,14 @@ export function canMergeWithNext(
   const segA = segments[index];
   const segB = segments[index + 1];
 
+  if (fileIdOf(segA) !== fileIdOf(segB)) {
+    return {
+      allowed: false,
+      canMerge: false,
+      reason: 'Farklı dosyalardaki segmentler birleştirilemez.',
+    };
+  }
+
   // Filter / Non-consecutive protection:
   // 1) If a filtered array slice is passed directly, display indices will have a gap (e.g. #1 followed by #3)
   if (segB.index !== segA.index + 1) {
@@ -729,6 +738,17 @@ function mergeMaxChars(
 }
 
 export function splitSegmentAt(
+  segments: Segment[],
+  index: number,
+  sourceSplitPos: number,
+  targetSplitPos?: number
+): Segment[] {
+  return withinFile(segments, index, (own, at) =>
+    splitInFile(own, at, sourceSplitPos, targetSplitPos)
+  );
+}
+
+function splitInFile(
   segments: Segment[],
   index: number,
   sourceSplitPos: number,
@@ -1041,7 +1061,31 @@ export function mergeSegments(
   if (!check.allowed) {
     throw new Error(check.reason ?? 'Bu iki segment birleştirilemez.');
   }
+  return withinFile(segments, index, mergeInFile);
+}
 
+/**
+ * Runs a structural change on the segments of one file only: paragraph and group
+ * numbers in `meta` start again in every file, so they must not meet.
+ */
+function withinFile(
+  segments: Segment[],
+  index: number,
+  change: (own: Segment[], index: number) => Segment[]
+): Segment[] {
+  const fileId = segments?.[index]?.fileId;
+  if (!fileId) return change(segments, index);
+  const { start, end } = fileBounds(segments, index);
+  const own = change(segments.slice(start, end), index - start);
+  return [...segments.slice(0, start), ...own, ...segments.slice(end)].map((s, i) =>
+    s.index === i + 1 && s.fileId ? s : { ...s, index: i + 1, fileId: s.fileId ?? fileId }
+  );
+}
+
+function mergeInFile(
+  segments: Segment[],
+  index: number,
+): Segment[] {
   const segA = segments[index];
   const structuralRemap = buildStructuralIdRemap(
     segA.meta,
@@ -1355,7 +1399,7 @@ export function commitSplitOrMergeToProject(
     delete nextMarks[id];
   }
 
-  if (project.importedFile) {
+  if (isFileProject(project)) {
     return {
       ...project,
       structuredSegments: nextSegments,
@@ -1500,7 +1544,7 @@ export function undoSplitOrMergeOnProject(
     propagatedSegmentIds: nextMarks,
     errorSpans: project.errorSpans?.filter((s) => restoredIds.has(s.segmentId)),
   };
-  if (project.importedFile) {
+  if (isFileProject(project)) {
     return {
       ...base,
       sourceText: restored.map((s) => s.source).join('\n'),

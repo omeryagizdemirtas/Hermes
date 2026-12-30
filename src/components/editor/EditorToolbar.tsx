@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   AlertCircle,
   Check,
@@ -40,6 +40,8 @@ interface EditorToolbarProps {
   showSource: boolean;
   onToggleShowSource: () => void;
   peekSourceShortcut?: string;
+  /** Shown between the work mode and the filter when there are several files. */
+  fileSelector?: ReactNode;
   hasSegments: boolean;
   activeFilter: SegmentFilter;
   onSelectFilter: (filter: SegmentFilter) => void;
@@ -104,6 +106,7 @@ export function EditorToolbar({
   showSource,
   onToggleShowSource,
   peekSourceShortcut,
+  fileSelector,
   hasSegments,
   activeFilter,
   onSelectFilter,
@@ -247,6 +250,8 @@ export function EditorToolbar({
                   </button>
                 ))}
               </div>
+
+              {fileSelector}
 
               {!isProofreading && (
               <div className="relative min-w-0" ref={filterMenuRef}>

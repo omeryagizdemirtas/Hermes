@@ -214,7 +214,7 @@ export async function exportDocxProject(
     }
   }
   if (!buffer && isTauriRuntime()) {
-    const persisted = await loadProjectBlob(project.id);
+    const persisted = await loadProjectBlob(project.id, info.storedFileId);
     if (persisted) {
       buffer = persisted;
       if (info.docxAssetKey) {
@@ -527,7 +527,7 @@ export async function exportDocxProject(
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   });
 
-  return saveExportedFile(
+  return (options?.save ?? saveExportedFile)(
     buildTranslatedFileName(info.fileName, 'docx'),
     outBytes,
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document'

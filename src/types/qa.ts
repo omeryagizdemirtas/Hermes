@@ -282,6 +282,14 @@ export interface ImportedFileInfo {
   txtSegmentationMode?: TxtSegmentationMode;
   txtLeadingWhitespace?: string;
   txtTrailingNewline?: string;
+  /** Set by `fileView` only: where the stored original of this file is. */
+  storedFileId?: string;
+}
+
+/** v2.2.0 — one file of a multi-file project, see `utils/projectFiles.ts`. */
+export interface ProjectFile {
+  id: string;
+  info: ImportedFileInfo;
 }
 
 export interface ConflictingSegmentPreview {
@@ -305,6 +313,8 @@ export interface Segment {
   maxChars?: number;
   // v1.5.0 — explicit workflow status (`machine_draft` preserved until confirmed)
   status?: SegmentStatus;
+  /** v2.2.0 — the file it belongs to, in projects with `files`. */
+  fileId?: string;
 }
 
 export interface GlossaryTerm {
@@ -505,6 +515,8 @@ export interface Project {
   images?: Record<string, SegmentImage>;
   segmentImageIds?: Record<string, string[]>;
   importedFile?: ImportedFileInfo;
+  /** v2.2.0 — replaces `importedFile` when the project has several files. */
+  files?: ProjectFile[];
   structuredSegments?: Segment[];
   // v1.3.0 — Project-level NDA / Local-Only lock (enforced in Rust network layer)
   localOnlyPolicy?: boolean;

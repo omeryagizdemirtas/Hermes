@@ -167,7 +167,10 @@ export function PreviewApp() {
           {isLost
             ? 'Editöre bağlanılamadı'
             : activeIndex
-              ? `Segment ${activeIndex} / ${doc?.segments.length}`
+              ? // Numbers run on through the files of a project
+                doc?.segments[0].index === 1
+                ? `Segment ${activeIndex} / ${doc.segments.length}`
+                : `Segment ${activeIndex}`
               : 'Salt okunur'}
         </span>
       </header>

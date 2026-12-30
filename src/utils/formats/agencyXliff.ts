@@ -533,7 +533,7 @@ export async function exportSdlXliffProject(
   }
 
   const outXml = new XMLSerializer().serializeToString(doc);
-  const res = await saveExportedFile(
+  const res = await (options?.save ?? saveExportedFile)(
     buildTranslatedName(info.fileName, 'sdlxliff'),
     outXml,
     'application/xml;charset=utf-8'
@@ -743,7 +743,7 @@ export async function exportMqXliffProject(
   }
 
   const outXml = new XMLSerializer().serializeToString(doc);
-  const res = await saveExportedFile(
+  const res = await (options?.save ?? saveExportedFile)(
     buildTranslatedName(info.fileName, 'mqxliff'),
     outXml,
     'application/xml;charset=utf-8'

@@ -243,7 +243,7 @@ fn table_has_column(conn: &Connection, table: &str, column: &str) -> Result<bool
     Ok(false)
 }
 
-fn sqlite_object_exists(conn: &Connection, obj_type: &str, name: &str) -> Result<bool, String> {
+pub(crate) fn sqlite_object_exists(conn: &Connection, obj_type: &str, name: &str) -> Result<bool, String> {
     let exists: Option<i64> = conn
         .query_row(
             "SELECT 1 FROM sqlite_master WHERE type = ?1 AND name = ?2 LIMIT 1",
@@ -1991,18 +1991,27 @@ pub fn backup_before_memories(db_path: &Path) -> Result<Option<PathBuf>, String>
     {
         return Ok(None);
     }
-    let backup = db_path.with_extension("before-2.1.db");
+    copy_aside_once(&conn, db_path, "before-2.1").map(Some)
+}
+
+/// Copies the open database next to itself as `<name>.<label>.db`, unless that exists.
+pub(crate) fn copy_aside_once(
+    conn: &Connection,
+    db_path: &Path,
+    label: &str,
+) -> Result<PathBuf, String> {
+    let backup = db_path.with_extension(format!("{label}.db"));
     if backup.exists() {
-        return Ok(Some(backup));
+        return Ok(backup);
     }
     // A half-written copy must never pass for a backup
-    let partial = db_path.with_extension("before-2.1.tmp");
+    let partial = db_path.with_extension(format!("{label}.tmp"));
     let _ = std::fs::remove_file(&partial);
     conn.execute("VACUUM INTO ?1", params![partial.to_string_lossy()])
         .map_err(|e| format!("Veritabanı yedeği alınamadı: {e}"))?;
     std::fs::rename(&partial, &backup)
         .map_err(|e| format!("Veritabanı yedeği alınamadı: {e}"))?;
-    Ok(Some(backup))
+    Ok(backup)
 }
 
 pub(crate) fn list_memories_inner(conn: &Connection) -> Result<Vec<TmMemory>, String> {

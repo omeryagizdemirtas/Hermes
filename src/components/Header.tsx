@@ -7,6 +7,7 @@ import {
   Copy,
   Download,
   FileCheck2,
+  FolderDown,
   FileCode2,
   FileSpreadsheet,
   FileText,
@@ -48,7 +49,11 @@ interface HeaderProps {
   hasContent: boolean;
   hasTargetText: boolean;
   hasQaReport: boolean;
+  /** Format of the only file, or of the one selected among several. */
   importedFormat?: ImportedFileFormat;
+  /** Number of files, when the project has several. */
+  fileCount?: number;
+  onExportAllFiles: () => void;
   runQaShortcut?: string;
   onRunQa: () => void;
   onGeminiButtonClick: () => void;
@@ -99,6 +104,8 @@ export function Header({
   hasTargetText,
   hasQaReport,
   importedFormat,
+  fileCount,
+  onExportAllFiles,
   runQaShortcut,
   onRunQa,
   onGeminiButtonClick,
@@ -302,6 +309,21 @@ export function Header({
                 role="menu"
                 className="hm-menu absolute right-0 z-40 mt-1 w-72"
               >
+                {fileCount && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      onExportAllFiles();
+                      setExportOpen(false);
+                    }}
+                    className="hm-menu-item font-semibold"
+                  >
+                    <FolderDown aria-hidden="true" />
+                    <span>Tüm dosyaları dışa aktar ({fileCount})</span>
+                  </button>
+                )}
+                {fileCount && !importedFormat && <div className="hm-menu-sep" />}
                 {importedFormat && (
                   <>
                     <button
@@ -315,7 +337,10 @@ export function Header({
                     >
                       <FileCheck2 aria-hidden="true" />
                       <span>
-                        Orijinal Formatında Dışa Aktar (
+                        {fileCount
+                          ? 'Seçili dosyayı dışa aktar'
+                          : 'Orijinal Formatında Dışa Aktar'}{' '}
+                        (
                         {FORMAT_EXT_LABEL[importedFormat]})
                       </span>
                     </button>

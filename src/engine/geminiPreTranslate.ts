@@ -10,6 +10,7 @@ import {
   type Segment,
   type TmMatch,
 } from '../types/qa';
+import { neighbourInFile } from '../utils/projectFiles';
 import { extractTags } from '../utils/tagUtils';
 import { matchGlossaryTermsForSource } from '../utils/turkishMorph';
 
@@ -267,13 +268,11 @@ export async function preTranslateSegmentWithContext({
 
   // Neighboring context: previous 2 + next 1 segments
   const prevSegments: Segment[] = [];
-  if (segmentIndexInList - 2 >= 0) {
-    prevSegments.push(segments[segmentIndexInList - 2]);
+  for (const offset of [-2, -1]) {
+    const prev = neighbourInFile(segments, segmentIndexInList, offset);
+    if (prev) prevSegments.push(prev);
   }
-  if (segmentIndexInList - 1 >= 0) {
-    prevSegments.push(segments[segmentIndexInList - 1]);
-  }
-  const nextSeg = segments[segmentIndexInList + 1] ?? null;
+  const nextSeg = neighbourInFile(segments, segmentIndexInList, 1) ?? null;
 
   const srcLangLabel =
     LANGUAGE_OPTIONS.find((l) => l.code === sourceLang)?.label ?? sourceLang;

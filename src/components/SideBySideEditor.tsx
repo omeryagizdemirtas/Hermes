@@ -5,7 +5,8 @@ import { useEditorFindReplace } from '../hooks/useEditorFindReplace';
 import { useSegmentEditorShortcuts } from '../hooks/useEditorShortcuts';
 import type { ErrorSpanAnnotation, Segment, WorkMode } from '../types/qa';
 import { compileAutoSuggestGlossary } from '../utils/autoSuggest';
-import { estimateParagraphHeight, groupIntoParagraphs } from '../utils/documentFlow';
+import { estimateParagraphHeight, groupFilesIntoParagraphs } from '../utils/documentFlow';
+import { fileIdOf } from '../utils/projectFiles';
 import { getLangIso } from '../utils/projectModel';
 import {
   canMergeWithNext,
@@ -25,6 +26,7 @@ import { QuickAddTermModal } from './QuickAddTermModal';
 import { SplitSegmentModal } from './SplitSegmentModal';
 import { EditorEmptyState } from './editor/EditorEmptyState';
 import { EditorToolbar } from './editor/EditorToolbar';
+import { FileHeading, FileSelector } from './editor/FileSelector';
 import { ProofreadingParagraph } from './editor/ProofreadingParagraph';
 import { SegmentRow } from './editor/SegmentRow';
 import type { TargetEditorHandle } from './editor/AtomicTargetEditor';
@@ -38,6 +40,9 @@ import type {
 
 export type { SegmentFilter };
 
+/** First guess, before the row is measured. */
+const FILE_HEADING_HEIGHT = 37;
+
 interface ScrollFocusOptions {
   focusTextarea?: boolean;
   selectionRange?: { start: number; end: number };
@@ -49,7 +54,13 @@ export function SideBySideEditor({
   onWorkModeChange,
   isPreviewOpen,
   onTogglePreview,
-  mdTemplate,
+  files,
+  fileSummaries,
+  activeFileId,
+  onSelectFile,
+  onAddFiles,
+  allSegments,
+  onFocusSegment,
   tmPhrases,
   segmentImageIds,
   revisionBaselines,
@@ -58,7 +69,6 @@ export function SideBySideEditor({
   onRejectChanges,
   onCommitProofread,
   segmentationMode,
-  importedFile,
   qaEditorSettings,
   shortcutBindings,
   showInvisibles,
@@ -156,13 +166,13 @@ export function SideBySideEditor({
   };
 
   // Unmount active CodeMirror instance when replacing imported file or resetting project segments
-  const prevImportedFileRef = useRef(importedFile);
+  const prevFilesRef = useRef(files);
   useEffect(() => {
-    if (prevImportedFileRef.current !== importedFile || segments.length === 0) {
-      prevImportedFileRef.current = importedFile;
+    if (prevFilesRef.current !== files || segments.length === 0) {
+      prevFilesRef.current = files;
       setActiveEdit(null);
     }
-  }, [importedFile, segments.length]);
+  }, [files, segments.length]);
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const segmentRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -191,8 +201,14 @@ export function SideBySideEditor({
 
   const closeConfirmDialog = useCallback(() => setPendingClear(null), []);
   const effectiveLayoutEpoch = layoutEpoch + resizeEpoch;
-  const isStructuredFile = Boolean(importedFile);
-  const isSubtitleMode = importedFile?.format === 'srt';
+  const isStructuredFile = files.length > 0;
+  const infoById = useMemo(() => new Map(files.map((f) => [f.id, f.info])), [files]);
+  const isSubtitle = (segment: Segment | undefined) =>
+    infoById.get(fileIdOf(segment))?.format === 'srt';
+  const summaryById = useMemo(
+    () => new Map(fileSummaries?.map((f) => [f.id, f])),
+    [fileSummaries]
+  );
   const maxSubtitleCps = qaEditorSettings?.maxSubtitleCps ?? 20;
   const maxSubtitleLineLength = qaEditorSettings?.maxSubtitleLineLength ?? 42;
   const autoSuggestEnabled = qaEditorSettings?.autoSuggestEnabled ?? true;
@@ -324,9 +340,18 @@ export function SideBySideEditor({
 
   // Son Okuma lays out paragraphs instead of rows, in the same virtual list
   const paragraphs = useMemo(
-    () => (isProofreading ? groupIntoParagraphs(visibleSegments, mdTemplate) : null),
-    [isProofreading, visibleSegments, mdTemplate]
+    () => (isProofreading ? groupFilesIntoParagraphs(visibleSegments, files) : null),
+    [isProofreading, visibleSegments, files]
   );
+  /** The file that starts at this place in the list of all files. */
+  const headingAt = (index: number) => {
+    if (activeFileId || summaryById.size === 0) return undefined;
+    const firstOf = (i: number) => (paragraphs ? paragraphs[i]?.[0] : visibleSegments[i]);
+    const id = fileIdOf(firstOf(index));
+    return index > 0 && fileIdOf(firstOf(index - 1)) === id
+      ? undefined
+      : summaryById.get(id);
+  };
   const listIndexById = useMemo(() => {
     if (!paragraphs) return visibleIndexById;
     return new Map(
@@ -361,12 +386,13 @@ export function SideBySideEditor({
     count: paragraphs?.length ?? visibleSegments.length,
     getScrollElement: () => scrollContainerRef.current,
     estimateSize: (index) =>
-      paragraphs
+      (headingAt(index) ? FILE_HEADING_HEIGHT : 0) +
+      (paragraphs
         ? estimateParagraphHeight(paragraphs[index])
         : estimateSegmentRowHeight(visibleSegments[index], {
-        isSubtitleMode,
-        hasDefaultMaxChars: Boolean(defaultMaxChars),
-      }),
+            isSubtitleMode: isSubtitle(visibleSegments[index]),
+            hasDefaultMaxChars: Boolean(defaultMaxChars),
+          })),
     getItemKey: (index) =>
       (paragraphs ? paragraphs[index]?.[0].id : visibleSegments[index]?.id) ??
       index,
@@ -577,18 +603,28 @@ export function SideBySideEditor({
 
   // Keep the place in the text when the layout changes
   const shownModeRef = useRef(workMode);
+  const shownFileRef = useRef(activeFileId);
   useEffect(() => {
-    if (shownModeRef.current === workMode) return;
+    const isFileSwitch = shownFileRef.current !== activeFileId;
+    if (shownModeRef.current === workMode && !isFileSwitch) return;
     shownModeRef.current = workMode;
+    shownFileRef.current = activeFileId;
+    // Going to a segment of a hidden file switches files and scrolls by itself
+    if (isFileSwitch && highlightToken !== handledTokenRef.current) return;
     const index =
       highlightedSegmentId && listIndexByIdRef.current.get(highlightedSegmentId);
     const rafId = requestAnimationFrame(() =>
       rowVirtualizer.scrollToIndex(index || 0, { align: index ? 'center' : 'start' })
     );
     return () => cancelAnimationFrame(rafId);
-    // Only a mode switch scrolls, not each selection
+    // Only a switch of mode or file scrolls, not each selection
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workMode]);
+  }, [workMode, activeFileId]);
+
+  const handledTokenRef = useRef(highlightToken);
+  useEffect(() => {
+    handledTokenRef.current = highlightToken;
+  }, [highlightToken, activeFileId]);
 
   // Execute deferred scroll+focus right after a filter reset exposes the target row
   useEffect(() => {
@@ -625,13 +661,13 @@ export function SideBySideEditor({
   const splitMergeContextRef = useRef({
     segments,
     realIndexById,
-    importedFile,
+    infoById,
     isBatchRunning: Boolean(batchProgress),
   });
   splitMergeContextRef.current = {
     segments,
     realIndexById,
-    importedFile,
+    infoById,
     isBatchRunning: Boolean(batchProgress),
   };
 
@@ -674,7 +710,7 @@ export function SideBySideEditor({
         visIdx !== -1 ? (visibleList[visIdx + 1]?.id ?? null) : null;
 
       const check = canMergeWithNext(ctx.segments, realIdx, {
-        importedFile: ctx.importedFile,
+        importedFile: ctx.infoById.get(fileIdOf(ctx.segments[realIdx])),
         nextVisibleSegmentId,
       });
       if (!check.canMerge) {
@@ -845,18 +881,23 @@ export function SideBySideEditor({
     (segmentIndex: number) => {
       setGoToModalOpen(false);
       const resolved = resolveJumpTarget(
-        segments,
+        allSegments,
         visibleIndexByIdRef.current,
         segmentIndex
       );
       if (!resolved.segment) return;
+      if (!segmentsByIdRef.current.has(resolved.segment.id)) {
+        setActiveFilter('all');
+        onFocusSegment(resolved.segment.id);
+        return;
+      }
 
       scrollToAndFocusSegment(resolved.segment.id, {
         focusTextarea: true,
         allowFilterReset: true,
       });
     },
-    [segments, scrollToAndFocusSegment]
+    [allSegments, onFocusSegment, scrollToAndFocusSegment]
   );
 
   const activeSegmentIndex = useMemo(() => {
@@ -902,6 +943,16 @@ export function SideBySideEditor({
         showSource={showSource}
         onToggleShowSource={toggleShowSource}
         peekSourceShortcut={shortcutBindings.peek_source}
+        fileSelector={
+          fileSummaries && (
+            <FileSelector
+              files={fileSummaries}
+              activeFileId={activeFileId}
+              onSelect={onSelectFile}
+              onAddFiles={onAddFiles}
+            />
+          )
+        }
         hasSegments={segments.length > 0}
         activeFilter={activeFilter}
         onSelectFilter={setActiveFilter}
@@ -973,6 +1024,7 @@ export function SideBySideEditor({
               }}
             >
               {virtualItems.map((virtualRow) => {
+                const heading = headingAt(virtualRow.index);
                 const paragraph = paragraphs?.[virtualRow.index];
                 if (paragraph) {
                   return (
@@ -983,6 +1035,7 @@ export function SideBySideEditor({
                       className="absolute left-0 top-0 w-full"
                       style={{ transform: `translateY(${virtualRow.start}px)` }}
                     >
+                      {heading && <FileHeading file={heading} />}
                       <ProofreadingParagraph
                         segments={paragraph}
                         activeSegmentId={activeEdit?.segmentId ?? null}
@@ -1024,7 +1077,7 @@ export function SideBySideEditor({
                 const nextVisibleSegmentId =
                   visibleSegments[virtualRow.index + 1]?.id ?? null;
                 const mergeCheck = canMergeWithNext(segments, realIdx, {
-                  importedFile,
+                  importedFile: infoById.get(fileIdOf(segment)),
                   nextVisibleSegmentId,
                 });
 
@@ -1043,6 +1096,7 @@ export function SideBySideEditor({
                     data-active={highlightedSegmentId === segment.id || undefined}
                     className="hm-row border-b border-line-subtle"
                   >
+                    {heading && <FileHeading file={heading} />}
                     <SegmentRow
                       segment={segment}
                       visibleIdx={virtualRow.index}
@@ -1101,7 +1155,7 @@ export function SideBySideEditor({
                         findReplace.findQuery.length > 0 &&
                         findReplace.matchSegmentIds.has(segment.id)
                       }
-                      isSubtitleMode={isSubtitleMode}
+                      isSubtitleMode={isSubtitle(segment)}
                       maxSubtitleCps={maxSubtitleCps}
                       maxSubtitleLineLength={maxSubtitleLineLength}
                       canSplit={splitCheck.canSplit}
@@ -1141,7 +1195,7 @@ export function SideBySideEditor({
 
       <GoToSegmentModal
         isOpen={goToModalOpen}
-        totalSegments={segments.length}
+        totalSegments={allSegments.length}
         currentSegmentIndex={activeSegmentIndex}
         onJump={handleJumpToSegmentIndex}
         onCancel={() => {
@@ -1210,14 +1264,14 @@ export function SideBySideEditor({
             <>
               Aktif sekmedeki{' '}
               <strong className="text-fg">
-                {segments.length} segmentin
+                {allSegments.length} segmentin
               </strong>{' '}
               kaynak ve hedef metinleri, onay durumları, kilitleri ve notları
               kalıcı olarak silinecek. Bu işlem geri alınamaz.
             </>
           ) : (
             <>
-              Kilitli olmayan{' '}
+              {activeFileId ? 'Seçili dosyada kilitli olmayan' : 'Kilitli olmayan'}{' '}
               <strong className="text-fg">
                 {segments.length - filterCounts.locked} segmentin
               </strong>{' '}

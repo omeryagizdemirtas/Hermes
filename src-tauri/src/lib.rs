@@ -18,7 +18,7 @@ use backup::{
     backup_restore_outcome, backup_set_enabled,
 };
 use db::DbPool;
-use export::save_export_file;
+use export::{ExportFolder, choose_export_folder, save_export_file, save_to_export_folder};
 use images::{init_image_tables, load_project_image, prune_project_images, save_project_image};
 use livedocs::{
     LiveDocsPool, init_livedocs_schema, livedocs_add_document, livedocs_concordance,
@@ -29,7 +29,7 @@ use llm::{
 };
 use preview::{MAIN_WINDOW, close_preview_window, on_window_destroyed, open_preview_window};
 use projects::{
-    delete_project, init_project_tables, load_all_projects, load_project_blob, save_project,
+    backup_before_files, delete_project, init_project_tables, load_all_projects, load_project_blob, save_project,
     save_projects_order,
 };
 use secrets::{delete_api_key, get_api_key_status, has_api_key, save_api_key};
@@ -128,8 +128,13 @@ pub fn run() {
             let documents = app.path().document_dir().unwrap_or_else(|_| app_data_dir.clone());
             app.manage(BackupState::new(app_data_dir.clone(), documents, restore_error));
 
-            // The change only adds to the database, so a failed copy does not block the start
-            if let Err(e) = backup_before_memories(&db_path) {
+            // The changes only add to the database, so a failed copy does not block the start.
+            // One copy is enough when both are due.
+            let copied = backup_before_memories(&db_path).and_then(|copy| match copy {
+                Some(_) => Ok(copy),
+                None => backup_before_files(&db_path),
+            });
+            if let Err(e) = copied {
                 log::warn!("{e}");
             }
 
@@ -150,6 +155,7 @@ pub fn run() {
             app.manage(LiveDocsPool(livedocs));
             app.manage(LlmHttpClient::new()?);
             app.manage(CloseGuardState::default());
+            app.manage(ExportFolder::default());
 
             Ok(())
         })
@@ -221,6 +227,8 @@ pub fn run() {
             livedocs_search,
             livedocs_concordance,
             save_export_file,
+            choose_export_folder,
+            save_to_export_folder,
             load_all_projects,
             save_project,
             load_project_blob,

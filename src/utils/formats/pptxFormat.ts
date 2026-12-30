@@ -487,7 +487,7 @@ export async function exportPptxProject(
     }
   }
   if (!buffer && isTauriRuntime()) {
-    const persisted = await loadProjectBlob(project.id);
+    const persisted = await loadProjectBlob(project.id, info.storedFileId);
     if (persisted) {
       buffer = persisted;
       if (info.pptxAssetKey) {
@@ -557,7 +557,7 @@ export async function exportPptxProject(
     mimeType: PPTX_MIME_TYPE,
   });
 
-  return saveExportedFile(
+  return (options?.save ?? saveExportedFile)(
     buildTranslatedFileName(info.fileName),
     outBytes,
     PPTX_MIME_TYPE

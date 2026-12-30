@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AlignLeft, Check, ListTree, X } from 'lucide-react';
+import { SameForAll } from './ImportDialogs';
 import type { TxtSegmentationMode } from '../types/qa';
 
 interface TxtImportModalProps {
@@ -7,7 +8,9 @@ interface TxtImportModalProps {
   paragraphCount: number;
   sentenceCount: number;
   initialMode: TxtSegmentationMode;
-  onConfirm: (mode: TxtSegmentationMode) => void;
+  onConfirm: (mode: TxtSegmentationMode, forAll: boolean) => void;
+  /** Files of the same type that would ask the same question next. */
+  remaining: number;
   onCancel: () => void;
 }
 
@@ -16,11 +19,13 @@ export function TxtImportModal({
   paragraphCount,
   sentenceCount,
   initialMode,
+  remaining,
   onConfirm,
   onCancel,
 }: TxtImportModalProps) {
   const [selectedMode, setSelectedMode] =
     useState<TxtSegmentationMode>(initialMode);
+  const [forAll, setForAll] = useState(true);
 
   useEffect(() => {
     setSelectedMode(initialMode);
@@ -44,12 +49,12 @@ export function TxtImportModal({
         }
         e.preventDefault();
         e.stopPropagation();
-        onConfirm(selectedMode);
+        onConfirm(selectedMode, forAll);
       }
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [onCancel, onConfirm, selectedMode]);
+  }, [onCancel, onConfirm, selectedMode, forAll]);
 
   const options: Array<{
     id: TxtSegmentationMode;
@@ -167,6 +172,13 @@ export function TxtImportModal({
               );
             })}
           </div>
+          {remaining > 0 && (
+            <SameForAll
+              label={`Sıradaki ${remaining} .txt dosyasına da uygula`}
+              checked={forAll}
+              onChange={setForAll}
+            />
+          )}
         </div>
 
         {/* Footer */}
@@ -180,7 +192,7 @@ export function TxtImportModal({
           </button>
           <button
             type="button"
-            onClick={() => onConfirm(selectedMode)}
+            onClick={() => onConfirm(selectedMode, forAll)}
             className="hm-btn hm-btn-lg hm-btn-primary tabular-nums"
           >
             İçe Aktar ({selectedMode === 'paragraph' ? paragraphCount : sentenceCount} segment)

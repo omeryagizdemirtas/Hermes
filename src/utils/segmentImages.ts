@@ -132,6 +132,21 @@ export function moveSegmentImages(
   return withLinks(project, project.images ?? {}, links);
 }
 
+/** The segments are gone; images that nothing else shows go with them. */
+export function dropSegmentImages(
+  project: Project,
+  gone: ReadonlySet<string>
+): Project {
+  if (!project.segmentImageIds) return project;
+  return withLinks(
+    project,
+    project.images ?? {},
+    Object.fromEntries(
+      Object.entries(project.segmentImageIds).filter(([id]) => !gone.has(id))
+    )
+  );
+}
+
 /** Follows segments whose positional ids changed; an unmatched row loses its images. */
 export function remapSegmentImages(
   project: Project,

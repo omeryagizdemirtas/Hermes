@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
+import { SameForAll } from './ImportDialogs';
 import type {
   XlsxImportOptions,
   XlsxWorkbookPreview,
@@ -7,7 +8,9 @@ import type {
 
 interface XlsxImportModalProps {
   preview: XlsxWorkbookPreview;
-  onConfirm: (options: XlsxImportOptions) => void;
+  onConfirm: (options: XlsxImportOptions, forAll: boolean) => void;
+  /** Files of the same type that would ask the same question next. */
+  remaining: number;
   onCancel: () => void;
 }
 
@@ -18,12 +21,14 @@ interface XlsxImportModalProps {
  */
 export function XlsxImportModal({
   preview,
+  remaining,
   onConfirm,
   onCancel,
 }: XlsxImportModalProps) {
   const [mode, setMode] = useState<'columns' | 'all-text'>('columns');
   const [sourceCol, setSourceCol] = useState(preview.suggestedSourceCol);
   const [targetCol, setTargetCol] = useState(preview.suggestedTargetCol);
+  const [forAll, setForAll] = useState(true);
   const [skipHeaderRow, setSkipHeaderRow] = useState(true);
   const [selectedPaths, setSelectedPaths] = useState<string[]>(() =>
     preview.sheets.map((s) => s.path)
@@ -207,6 +212,14 @@ export function XlsxImportModal({
             <span>İlk satırı başlık satırı olarak atla</span>
           </label>
 
+          {remaining > 0 && (
+            <SameForAll
+              label={`Sıradaki ${remaining} Excel dosyasına da uygula (bütün sayfalarıyla)`}
+              checked={forAll}
+              onChange={setForAll}
+            />
+          )}
+
           {/* Compact Sample Preview */}
           {firstSheet && firstSheet.sampleRows.length > 0 && (
             <div className="overflow-x-auto">
@@ -266,7 +279,7 @@ export function XlsxImportModal({
                 targetCol,
                 skipHeaderRow,
                 selectedSheetPaths: selectedPaths,
-              })
+              }, forAll)
             }
             className="hm-btn hm-btn-lg hm-btn-primary"
           >
