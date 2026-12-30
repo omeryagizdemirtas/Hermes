@@ -115,6 +115,16 @@ const SEGMENT_ACTIONS: readonly ShortcutActionId[] = [
   'ai_translate',
 ];
 
+/** Son Okuma: no bilingual tools, and nothing that needs the source column. */
+const PROOFREADING_ACTIONS: readonly ShortcutActionId[] = [
+  'confirm_next_unconfirmed',
+  'confirm_next',
+  'confirm_without_tm',
+  'insert_next_tag',
+  'toggle_lock',
+  'peek_source',
+];
+
 export interface UseGlobalEditorShortcutsOptions {
   bindings: ShortcutBindings;
   isEditorActive: boolean;
@@ -275,6 +285,9 @@ export interface UseSegmentEditorShortcutsOptions {
   onConfirmSegmentWithoutTm: (segmentId: string) => void;
   onCopySourceToTarget: (segmentId: string) => void;
   onInsertNextTag: (segmentId: string) => void;
+  /** Reads sentence by sentence: confirming never skips one. */
+  isProofreading: boolean;
+  onTogglePeekSource: () => void;
   onSelectSegment: (segmentId: string) => void;
   onScrollAndFocusSegment?: (segmentId: string) => void;
   onNotify?: (msg: string) => void;
@@ -306,10 +319,14 @@ export function useSegmentEditorShortcuts({
   onConfirmSegmentWithoutTm,
   onCopySourceToTarget,
   onInsertNextTag,
+  isProofreading,
+  onTogglePeekSource,
   onSelectSegment,
   onScrollAndFocusSegment,
   onNotify,
 }: UseSegmentEditorShortcutsOptions) {
+  const segmentActions = isProofreading ? PROOFREADING_ACTIONS : SEGMENT_ACTIONS;
+
   const focusSegmentById = useCallback(
     (segmentId: string) => {
       if (onScrollAndFocusSegment) {
@@ -394,7 +411,9 @@ export function useSegmentEditorShortcuts({
       switch (action) {
         case 'confirm_next_unconfirmed':
           onConfirmSegment(segmentId, () =>
-            advanceToNextUnconfirmed(segmentId, visibleIdx)
+            isProofreading
+              ? advanceToImmediateNext(visibleIdx)
+              : advanceToNextUnconfirmed(segmentId, visibleIdx)
           );
           return true;
         case 'confirm_next':
@@ -402,7 +421,8 @@ export function useSegmentEditorShortcuts({
           return true;
         case 'confirm_without_tm':
           onConfirmSegmentWithoutTm(segmentId);
-          advanceToNextUnconfirmed(segmentId, visibleIdx);
+          if (isProofreading) advanceToImmediateNext(visibleIdx);
+          else advanceToNextUnconfirmed(segmentId, visibleIdx);
           return true;
         case 'copy_source_to_target':
           onCopySourceToTarget(segmentId);
@@ -422,6 +442,9 @@ export function useSegmentEditorShortcuts({
         case 'ai_translate':
           onPreTranslateSegment(segmentId);
           return true;
+        case 'peek_source':
+          onTogglePeekSource();
+          return true;
         default:
           return false;
       }
@@ -435,6 +458,8 @@ export function useSegmentEditorShortcuts({
       onRequestSplitSegment,
       onRequestMergeWithNext,
       onPreTranslateSegment,
+      isProofreading,
+      onTogglePeekSource,
       advanceToNextUnconfirmed,
       advanceToImmediateNext,
     ]
@@ -500,7 +525,7 @@ export function useSegmentEditorShortcuts({
 
       if (otherEditable || !highlightedSegmentId) return;
 
-      const segAction = resolveShortcutAction(e, bindings, SEGMENT_ACTIONS);
+      const segAction = resolveShortcutAction(e, bindings, segmentActions);
       if (segAction) {
         const list = visibleSegmentsRef.current ?? [];
         const visIdx = list.findIndex((s) => s.id === highlightedSegmentId);
@@ -517,6 +542,7 @@ export function useSegmentEditorShortcuts({
     highlightedSegmentId,
     isModalBlocking,
     visibleSegmentsRef,
+    segmentActions,
     executeEditorModalAction,
     executeSegmentAction,
   ]);
@@ -543,7 +569,7 @@ export function useSegmentEditorShortcuts({
       const segAction = resolveShortcutAction(
         nativeEvent,
         bindings,
-        SEGMENT_ACTIONS
+        segmentActions
       );
       if (segAction && executeSegmentAction(segAction, segmentId, visibleIdx)) {
         nativeEvent.preventDefault();
@@ -553,7 +579,13 @@ export function useSegmentEditorShortcuts({
 
       return false;
     },
-    [bindings, isModalBlocking, executeEditorModalAction, executeSegmentAction]
+    [
+      bindings,
+      isModalBlocking,
+      segmentActions,
+      executeEditorModalAction,
+      executeSegmentAction,
+    ]
   );
 
   return { handleSegmentKeyDown, focusSegmentById };

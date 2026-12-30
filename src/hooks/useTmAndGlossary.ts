@@ -155,14 +155,15 @@ export function useTmAndGlossary({
   }, [concordanceQuery, sourceLang, targetLang, tmVersion]);
 
   const saveSegmentToTm = useCallback(
-    (segmentId: string) => {
+    (segmentId: string, text?: string) => {
       if (!qaEditorSettings.autoSaveToTmOnConfirm) return;
       const seg = segments.find((s) => s.id === segmentId);
-      if (!seg || !seg.source.trim() || !seg.target.trim()) return;
+      const target = text ?? seg?.target ?? '';
+      if (!seg || !seg.source.trim() || !target.trim()) return;
 
       void upsertTmEntry(
         seg.source,
-        seg.target,
+        target,
         activeProject.name,
         sourceLang,
         targetLang

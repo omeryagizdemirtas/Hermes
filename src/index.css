@@ -72,6 +72,14 @@
   line-height: var(--hm-editor-line-height);
 }
 
+/* Son Okuma: the target as a document, in a larger reading size */
+.hm-doc {
+  --hm-editor-font-size: 17px;
+  --hm-editor-line-height: 1.7;
+  font-size: var(--hm-editor-font-size);
+  line-height: var(--hm-editor-line-height);
+}
+
 /* Virtual rows are separate stacking contexts. The action strip sits on a row's
  * bottom hairline, so the row that shows it must paint above its neighbour. */
 .hm-row:hover,

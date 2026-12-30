@@ -33,6 +33,7 @@ import {
   type TmContextRecord,
 } from './utils/analysisUtils';
 import { applyRawTextEdit } from './utils/rawTextEdit';
+import { getWorkMode } from './utils/revision';
 import { buildSegments } from './utils/segmenter';
 
 export default function App() {
@@ -138,10 +139,27 @@ export default function App() {
     [proj.handleDeleteProject, qa.clearProjectQa]
   );
 
+  const workMode = getWorkMode(proj.activeProject);
+  const isRevision = workMode === 'revision';
+
   const handleConfirmSegment = useEventCallback(
     (segmentId: string, onConfirmed?: () => void) => {
+      if (workMode === 'proofreading') {
+        handleCommitProofread(segmentId);
+        onConfirmed?.();
+        return;
+      }
+      const segment = proj.segments.find((s) => s.id === segmentId);
+      if (isRevision && !segment?.target.trim()) {
+        showToast(
+          `Segment #${segment?.index} boş. Çevirisi olmayan segmentin revizyonu onaylanamaz.`,
+          'info'
+        );
+        return;
+      }
       proj.confirmSegmentWithPropagation(segmentId, (id) => {
         tm.saveSegmentToTm(id);
+        if (isRevision) proj.handleSetReviewed(id, true);
         onConfirmed?.();
       });
     }
@@ -149,10 +167,37 @@ export default function App() {
 
   const handleConfirmSegmentWithoutTm = useEventCallback((segmentId: string) => {
     proj.confirmSegmentWithoutTm(segmentId);
+    if (isRevision) proj.handleSetReviewed(segmentId, true);
   });
 
   const handleToggleConfirmSegment = useEventCallback((segmentId: string) => {
-    proj.toggleConfirmSegment(segmentId, tm.saveSegmentToTm);
+    if (!isRevision) {
+      proj.toggleConfirmSegment(segmentId, (id) => tm.saveSegmentToTm(id));
+    } else if (proj.activeProject.reviewedSegmentIds?.[segmentId]) {
+      proj.handleSetReviewed(segmentId, false);
+    } else {
+      handleConfirmSegment(segmentId);
+    }
+  });
+
+  /** A sentence corrected while proofreading is final: confirm it and update the TM. */
+  const handleCommitProofread = useEventCallback(
+    (segmentId: string, projectId = proj.activeProject.id) => {
+      if (projectId !== proj.activeProject.id) return;
+      const segment = proj.segments.find((s) => s.id === segmentId);
+      if (!segment?.target.trim()) return;
+      if (proj.activeProject.confirmedSegmentIds[segmentId]) return;
+      proj.confirmSegmentOnly(segmentId);
+      tm.saveSegmentToTm(segmentId);
+    }
+  );
+
+  const handleRejectChanges = useEventCallback((segmentIds: string[]) => {
+    const baselines = proj.activeProject.revisionBaselines ?? {};
+    for (const id of proj.handleRejectChanges(segmentIds)) {
+      // The rejected text may have reached the TM through a review
+      if (baselines[id].confirmed) tm.saveSegmentToTm(id, baselines[id].target);
+    }
   });
 
   const handleAddToDictionary = useEventCallback(
@@ -383,6 +428,15 @@ export default function App() {
                 <div className="min-w-0">
                   <SideBySideEditor
                     key={proj.activeProject.id}
+                    workMode={workMode}
+                    onWorkModeChange={proj.handleSetWorkMode}
+                    revisionBaselines={proj.activeProject.revisionBaselines}
+                    reviewedSegmentIds={proj.activeProject.reviewedSegmentIds}
+                    onAcceptChanges={proj.handleAcceptChanges}
+                    onRejectChanges={handleRejectChanges}
+                    onCommitProofread={(segmentId) =>
+                      handleCommitProofread(segmentId, proj.activeProject.id)
+                    }
                     segmentationMode={proj.activeProject.segmentationMode}
                     importedFile={proj.activeProject.importedFile}
                     qaEditorSettings={settings.qaEditorSettings}
@@ -670,6 +724,9 @@ export default function App() {
       <StatusBar
         segments={proj.segments}
         confirmedSegmentIds={proj.activeProject.confirmedSegmentIds}
+        reviewedSegmentIds={
+          isRevision ? (proj.activeProject.reviewedSegmentIds ?? {}) : undefined
+        }
         activeSegment={proj.activeSegment}
         defaultMaxChars={proj.activeProject.defaultMaxChars}
         localOnlyPolicy={proj.activeLocalOnly}

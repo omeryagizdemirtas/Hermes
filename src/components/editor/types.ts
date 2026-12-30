@@ -9,7 +9,9 @@ import type {
   QaEditorSettings,
   QaIssue,
   Segment,
+  RevisionBaseline,
   SegmentationMode,
+  WorkMode,
 } from '../../types/qa';
 import type { CompiledAutoSuggestGlossary } from '../../utils/autoSuggest';
 import type { ShortcutBindings } from '../../utils/shortcutProfiles';
@@ -23,7 +25,9 @@ export type SegmentFilter =
   | 'qa_errors'
   | 'ai_translated'
   | 'locked'
-  | 'commented';
+  | 'commented'
+  | 'changed'
+  | 'unreviewed';
 
 export type ClearAction = 'targets' | 'reset';
 
@@ -49,6 +53,8 @@ export interface FilterCounts {
   ai_translated: number;
   locked: number;
   commented: number;
+  changed: number;
+  unreviewed: number;
 }
 
 export interface FlatMatch {
@@ -59,6 +65,15 @@ export interface FlatMatch {
 }
 
 export interface SideBySideEditorProps {
+  // ISO 17100 work mode & revision state
+  workMode: WorkMode;
+  onWorkModeChange: (mode: WorkMode) => void;
+  revisionBaselines?: Record<string, RevisionBaseline>;
+  reviewedSegmentIds?: Record<string, boolean>;
+  onAcceptChanges: (segmentIds: string[]) => void;
+  onRejectChanges: (segmentIds: string[]) => void;
+  /** A sentence edited in Son Okuma was left. */
+  onCommitProofread: (segmentId: string) => void;
   segmentationMode: SegmentationMode;
   importedFile?: ImportedFileInfo;
   qaEditorSettings?: QaEditorSettings;
@@ -148,6 +163,12 @@ export interface SegmentRowProps {
   isAiDraft: boolean;
   /** Filled from a repeated segment and not reviewed yet. */
   isPropagated: boolean;
+  /** Revizyon: show tracked changes and the reviser's approval. */
+  isRevision: boolean;
+  baseline?: string;
+  isReviewed: boolean;
+  onAcceptChanges: (segmentIds: string[]) => void;
+  onRejectChanges: (segmentIds: string[]) => void;
   pendingSuggestion?: PendingAiSuggestion | null;
   onAcceptPendingSuggestion?: (segmentId: string) => void;
   onDismissPendingSuggestion?: (segmentId: string) => void;

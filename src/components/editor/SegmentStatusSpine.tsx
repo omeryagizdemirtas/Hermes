@@ -2,6 +2,7 @@ import {
   AlertCircle,
   AlertTriangle,
   Bot,
+  CheckCheck,
   CheckCircle2,
   Circle,
   CircleDashed,
@@ -13,7 +14,7 @@ import type { SegmentRowProps } from './types';
 interface SegmentStatusSpineProps
   extends Pick<
     SegmentRowProps,
-    'isConfirmed' | 'shortcutBindings' | 'onToggleConfirmSegment'
+    'isConfirmed' | 'isRevision' | 'isReviewed' | 'shortcutBindings' | 'onToggleConfirmSegment'
   > {
   segmentId: string;
   segmentIndex: number;
@@ -33,6 +34,8 @@ export function SegmentStatusSpine({
   hasError,
   hasWarning,
   isConfirmed,
+  isRevision,
+  isReviewed,
   isLocked,
   isMachineDraft,
   isPropagated,
@@ -40,6 +43,13 @@ export function SegmentStatusSpine({
   shortcutBindings,
   onToggleConfirmSegment,
 }: SegmentStatusSpineProps) {
+  // In Revizyon the button gives the reviser's approval, not the translator's
+  const isDone = isRevision ? isReviewed : isConfirmed;
+  const reviewState = isReviewed
+    ? 'revizyon onaylı'
+    : isConfirmed
+      ? 'çevirmen onaylı, revizyon bekliyor'
+      : 'revizyon bekliyor';
   return (
     <div className="relative flex flex-row items-center justify-start gap-1.5 md:flex-col md:items-center md:justify-start md:pt-[5px]">
       <span
@@ -47,7 +57,7 @@ export function SegmentStatusSpine({
         className={`pointer-events-none absolute -bottom-1.5 -top-1.5 left-1/2 hidden w-px -translate-x-1/2 md:block ${
           hasError
             ? 'bg-danger-bar'
-            : isConfirmed
+            : isDone
               ? 'bg-success-bar'
               : isLocked || hasWarning
                 ? 'bg-warning-bar'
@@ -61,9 +71,11 @@ export function SegmentStatusSpine({
           e.stopPropagation();
           onToggleConfirmSegment(segmentId);
         }}
-        aria-pressed={isConfirmed}
+        aria-pressed={isDone}
         aria-label={
-          isConfirmed
+          isRevision
+            ? `Segment #${segmentIndex} durum: ${reviewState}`
+            : isConfirmed
             ? `Segment #${segmentIndex} onaylandı — taslağa almak için tıklayın`
             : `Segment #${segmentIndex} durum: ${
                 hasError
@@ -80,7 +92,15 @@ export function SegmentStatusSpine({
               } — onaylamak için tıklayın`
         }
         title={
-          isConfirmed
+          isRevision
+            ? isReviewed
+              ? 'Revizyon onaylı. Geri almak için tıklayın'
+              : `${isConfirmed ? 'Çevirmen onaylı' : 'Çevirmen onayı yok'}. Revizyonu onaylamak için tıklayın${
+                  shortcutBindings.confirm_next
+                    ? ` (${shortcutBindings.confirm_next})`
+                    : ''
+                }`
+            : isConfirmed
             ? 'Onaylandı — Taslak durumuna almak için tıklayın'
             : `${
                 hasError
@@ -103,7 +123,7 @@ export function SegmentStatusSpine({
         className={`ui-transition relative z-[1] inline-flex h-6 w-6 items-center justify-center rounded-full ${
           hasError
             ? 'bg-danger-soft text-danger-icon hover:bg-danger-soft-hover'
-            : isConfirmed
+            : isDone
               ? 'bg-success-soft text-success-icon hover:bg-success-soft-hover'
               : isLocked || hasWarning
                 ? 'bg-warning-soft text-warning-icon hover:bg-warning-soft-hover'
@@ -112,6 +132,8 @@ export function SegmentStatusSpine({
       >
         {hasError ? (
           <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
+        ) : isReviewed ? (
+          <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
         ) : isConfirmed ? (
           <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
         ) : isLocked ? (

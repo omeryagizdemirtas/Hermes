@@ -24,6 +24,7 @@ import {
   ErrorSpanChipsStrip,
   TargetErrorSpanSurface,
 } from './TargetErrorSpanSurface';
+import { TrackedChangeBar } from './TrackedChangeBar';
 import type { SegmentRowProps } from './types';
 import { useRowAutoSuggest } from './useRowAutoSuggest';
 
@@ -53,6 +54,11 @@ export const SegmentRow = memo(function SegmentRow({
   isConfirmed,
   isAiDraft,
   isPropagated,
+  isRevision,
+  baseline,
+  isReviewed,
+  onAcceptChanges,
+  onRejectChanges,
   pendingSuggestion,
   onAcceptPendingSuggestion,
   onDismissPendingSuggestion,
@@ -153,6 +159,7 @@ export const SegmentRow = memo(function SegmentRow({
     isConfirmed ? { [segment.id]: true } : undefined,
     isAiDraft ? { [segment.id]: true } : undefined
   );
+  const trackedBaseline = isRevision ? baseline : undefined;
   const isMachineDraft = segmentStatus === 'machine_draft';
 
   // Only the row being worked on draws a box; every other target reads as plain text.
@@ -299,6 +306,8 @@ export const SegmentRow = memo(function SegmentRow({
           hasError={hasCritical || isCharLimitExceeded || hasSubtitleAlert}
           hasWarning={hasWarning}
           isConfirmed={isConfirmed}
+          isRevision={isRevision}
+          isReviewed={isReviewed}
           isLocked={isLocked}
           isMachineDraft={isMachineDraft}
           isPropagated={isPropagated}
@@ -364,6 +373,7 @@ export const SegmentRow = memo(function SegmentRow({
                 segmentIndex={segment.index}
                 targetText={segment.target}
                 sourceText={segment.source}
+                baseline={trackedBaseline}
                 placeholder={passivePlaceholder}
                 compactTags={compactTags}
                 showInvisibles={showInvisibles}
@@ -388,6 +398,21 @@ export const SegmentRow = memo(function SegmentRow({
               />
             )}
           </div>
+          )}
+
+          {trackedBaseline !== undefined && !annotationMode && (
+            <TrackedChangeBar
+              segmentIndex={segment.index}
+              baseline={trackedBaseline}
+              target={segment.target}
+              sourceText={segment.source}
+              compactTags={compactTags}
+              showInvisibles={showInvisibles}
+              isLocked={isLocked}
+              isEditing={isEditingActive}
+              onAccept={() => onAcceptChanges([segment.id])}
+              onReject={() => onRejectChanges([segment.id])}
+            />
           )}
 
           {isPropagated && (

@@ -16,6 +16,7 @@ export type ShortcutActionId =
   | 'split_segment'
   | 'merge_segment'
   | 'ai_translate'
+  | 'peek_source'
   | 'auto_suggest'
   | 'concordance'
   | 'quick_add_term'
@@ -200,6 +201,14 @@ export const SHORTCUT_ACTIONS: ShortcutActionMeta[] = [
     scope: 'Editör',
   },
   {
+    id: 'peek_source',
+    label: 'Kaynağı göster / gizle (Son Okuma)',
+    description:
+      'Son Okuma modunda düzenlenen cümlenin kaynak metnini altında gösterir.',
+    category: 'segment',
+    scope: 'Son Okuma',
+  },
+  {
     id: 'auto_suggest',
     label: 'AutoSuggest önerilerini aç',
     description:
@@ -368,6 +377,7 @@ export const SHORTCUT_PRESETS: Record<ShortcutProfileId, ShortcutBindings> = {
     split_segment: 'Alt+Shift+S',
     merge_segment: 'Alt+Shift+M',
     ai_translate: 'Alt+T',
+    peek_source: 'Alt+K',
     auto_suggest: 'Ctrl+Space',
     concordance: 'F3',
     quick_add_term: 'Ctrl+E',
@@ -397,6 +407,7 @@ export const SHORTCUT_PRESETS: Record<ShortcutProfileId, ShortcutBindings> = {
     split_segment: 'Alt+Shift+S',
     merge_segment: 'Alt+Shift+M',
     ai_translate: 'Alt+T',
+    peek_source: 'Alt+K',
     auto_suggest: 'Ctrl+Space',
     concordance: 'F3',
     quick_add_term: 'Ctrl+Shift+F2',
@@ -426,6 +437,7 @@ export const SHORTCUT_PRESETS: Record<ShortcutProfileId, ShortcutBindings> = {
     split_segment: 'Alt+Shift+S',
     merge_segment: 'Alt+Shift+M',
     ai_translate: 'Alt+T',
+    peek_source: 'Alt+K',
     auto_suggest: 'Ctrl+Space',
     concordance: 'Ctrl+K',
     quick_add_term: 'Ctrl+E',
