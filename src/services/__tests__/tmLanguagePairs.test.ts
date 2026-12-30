@@ -5,7 +5,7 @@ import { buildTmxXml, parseTmxXml } from '../../utils/tmxUtils';
 import {
   batchBestTmScores,
   bulkUpsertTmEntries,
-  listAllTmEntries,
+  listTmEntries,
   searchTmConcordance,
   searchTmFuzzy,
   upsertTmEntry,
@@ -22,15 +22,15 @@ beforeEach(async () => {
       setItem: (k: string, v: string) => void store.set(k, v),
     },
   });
-  await upsertTmEntry(SRC, 'Belgeyi kaydet', 'P', 'EN', 'TR');
-  await upsertTmEntry(SRC, 'Dokument speichern', 'P', 'EN', 'DE');
+  await upsertTmEntry(1, SRC, 'Belgeyi kaydet', 'P', 'EN', 'TR');
+  await upsertTmEntry(1, SRC, 'Dokument speichern', 'P', 'EN', 'DE');
 });
 
 describe('translation memory language pairs', () => {
   it('keeps one translation per pair and updates it in place', async () => {
-    await upsertTmEntry(SRC, 'Belgeyi kaydedin', 'P', 'en-US', 'tr-TR');
+    await upsertTmEntry(1, SRC, 'Belgeyi kaydedin', 'P', 'en-US', 'tr-TR');
     expect(
-      (await listAllTmEntries()).map((e) => [e.target_lang, e.target_text]).sort()
+      (await listTmEntries([1])).map((e) => [e.target_lang, e.target_text]).sort()
     ).toEqual([
       ['DE', 'Dokument speichern'],
       ['TR', 'Belgeyi kaydedin'],
@@ -39,11 +39,11 @@ describe('translation memory language pairs', () => {
 
   it('only suggests translations of the requested pair', async () => {
     const targets = async (lang: string) => [
-      (await searchTmFuzzy(SRC, 50, 5, 'EN', lang)).map((m) => m.target_text),
-      (await searchTmConcordance('document', 5, 'EN', lang)).map(
+      (await searchTmFuzzy([1], SRC, 50, 5, 'EN', lang)).map((m) => m.target_text),
+      (await searchTmConcordance([1], 'document', 5, 'EN', lang)).map(
         (m) => m.target_text
       ),
-      await batchBestTmScores([SRC], 50, 'EN', lang),
+      await batchBestTmScores([1], [SRC], 50, 'EN', lang),
     ];
     expect(await targets('DE')).toEqual([
       ['Dokument speichern'],
@@ -62,7 +62,7 @@ describe('translation memory language pairs', () => {
       target: '',
     };
     const exact = async (targetLang: 'TR' | 'FR') => {
-      const summary = await analyzeProjectSegments([segment], 'EN', { targetLang });
+      const summary = await analyzeProjectSegments([segment], 'EN', { targetLang, memoryIds: [1] });
       return summary.buckets.find((b) => b.key === 'exact')?.segments;
     };
     expect(await exact('TR')).toBe(1);
@@ -70,20 +70,20 @@ describe('translation memory language pairs', () => {
   });
 
   it('round-trips every entry through TMX with its own languages', async () => {
-    await upsertTmEntry('Merhaba', 'Hello', 'P', 'TR', 'EN');
-    const before = await listAllTmEntries();
+    await upsertTmEntry(1, 'Merhaba', 'Hello', 'P', 'TR', 'EN');
+    const before = await listTmEntries([1]);
     const xml = buildTmxXml(before, 'en-US', 'tr-TR');
     expect(xml).toContain('srclang="*all*"');
     expect(xml).toContain('xml:lang="de-DE"');
 
     localStorage.setItem('hermes_tm_fallback_v1', '[]');
     // The active project is EN>TR: the file's own labels must win
-    await bulkUpsertTmEntries(parseTmxXml(xml), 'EN', 'TR');
+    await bulkUpsertTmEntries(1, parseTmxXml(xml), 'EN', 'TR');
     const pairs = (list: typeof before) =>
       list
         .map((e) => [e.source_lang, e.target_lang, e.source_text, e.target_text].join('|'))
         .sort();
-    expect(pairs(await listAllTmEntries())).toEqual(pairs(before));
+    expect(pairs(await listTmEntries([1]))).toEqual(pairs(before));
   });
 
   it('imports every target language of a multilingual unit', () => {

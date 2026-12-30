@@ -26,6 +26,7 @@ it('reports when a confirmed segment cannot be saved to the memory', async () =>
   const showToast = vi.fn();
   let api!: ReturnType<typeof useTmAndGlossary>;
   const options = {
+    projects: [],
     activeProject: { id: 'p', name: 'P' },
     segments: [segment],
     activeSegment: segment,

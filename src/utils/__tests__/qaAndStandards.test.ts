@@ -433,6 +433,7 @@ describe('TMX, TBX, and MQM standards & __APP_VERSION__', () => {
       preTranslateSegmentWithContext({
         segments: segs,
         segmentIndexInList: 0,
+        memoryIds: [1],
         glossaryTerms: [],
         settings: cloudSettings,
         sourceLang: 'EN',
