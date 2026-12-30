@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { AiProvider, ApiKeyStatus } from '../types/qa';
+import type { AiProvider, ApiKeyStatus, KeyOwner } from '../types/qa';
 import { isTauriRuntime } from './tmService';
 
 const BROWSER_PREVIEW_AI_NOTICE =
@@ -63,7 +63,7 @@ function toError(err: unknown, fallback: string): Error {
 }
 
 export async function saveApiKey(
-  provider: AiProvider,
+  provider: KeyOwner,
   apiKey: string
 ): Promise<ApiKeyStatus> {
   if (!isTauriRuntime()) {
@@ -76,7 +76,7 @@ export async function saveApiKey(
   }
 }
 
-export async function deleteApiKey(provider: AiProvider): Promise<ApiKeyStatus> {
+export async function deleteApiKey(provider: KeyOwner): Promise<ApiKeyStatus> {
   if (!isTauriRuntime()) {
     throw new Error(BROWSER_PREVIEW_AI_NOTICE);
   }
@@ -88,7 +88,7 @@ export async function deleteApiKey(provider: AiProvider): Promise<ApiKeyStatus> 
 }
 
 export async function getApiKeyStatus(
-  provider: AiProvider
+  provider: KeyOwner
 ): Promise<ApiKeyStatus> {
   if (!isTauriRuntime()) {
     return { hasKey: false, maskedHint: null };
@@ -100,7 +100,7 @@ export async function getApiKeyStatus(
   }
 }
 
-export async function hasApiKey(provider: AiProvider): Promise<boolean> {
+export async function hasApiKey(provider: KeyOwner): Promise<boolean> {
   if (!isTauriRuntime()) {
     return false;
   }

@@ -1,5 +1,6 @@
 mod backup;
 mod db;
+mod deepl;
 mod export;
 mod images;
 mod livedocs;
@@ -20,6 +21,7 @@ use backup::{
 use db::DbPool;
 use export::{ExportFolder, choose_export_folder, save_export_file, save_to_export_folder};
 use images::{init_image_tables, load_project_image, prune_project_images, save_project_image};
+use deepl::{deepl_translate, deepl_usage};
 use livedocs::{
     LiveDocsPool, init_livedocs_schema, livedocs_add_document, livedocs_concordance,
     livedocs_delete_document, livedocs_document_pairs, livedocs_list_documents, livedocs_search,
@@ -243,6 +245,8 @@ pub fn run() {
             delete_api_key,
             get_api_key_status,
             has_api_key,
+            deepl_translate,
+            deepl_usage,
             llm_translate,
             llm_semantic_qa,
             llm_list_local_models,

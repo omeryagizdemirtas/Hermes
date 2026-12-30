@@ -1,3 +1,4 @@
+import { translateWithDeepl } from '../services/deeplService';
 import { invokeLlmTranslate } from '../services/llmService';
 import { searchLiveDocs } from '../services/liveDocsService';
 import { searchTmFuzzy } from '../services/tmService';
@@ -250,7 +251,8 @@ export async function preTranslateSegmentWithContext({
     throw new DOMException('İşlem iptal edildi.', 'AbortError');
   }
 
-  if (localOnlyPolicy && settings.provider === 'gemini') {
+  const usesDeepl = settings.preTranslateEngine === 'deepl';
+  if (localOnlyPolicy && (usesDeepl || settings.provider === 'gemini')) {
     throw new Error(
       'Bu proje NDA / Yalnızca Yerel Modda kilitli; bulut AI kullanılamaz.'
     );
@@ -273,6 +275,26 @@ export async function preTranslateSegmentWithContext({
     if (prev) prevSegments.push(prev);
   }
   const nextSeg = neighbourInFile(segments, segmentIndexInList, 1) ?? null;
+
+  if (usesDeepl) {
+    const translation = await translateWithDeepl({
+      source: current.source,
+      neighbours: [...prevSegments, ...(nextSeg ? [nextSeg] : [])].map((s) => s.source),
+      sourceLang,
+      targetLang,
+      toneProfile: effectiveTone,
+      localOnly: localOnlyPolicy,
+    });
+    if (signal?.aborted) {
+      throw new DOMException('İşlem iptal edildi.', 'AbortError');
+    }
+    return {
+      translation,
+      tmMatchCount: 0,
+      glossaryTermCount: 0,
+      toneProfile: effectiveTone,
+    };
+  }
 
   const srcLangLabel =
     LANGUAGE_OPTIONS.find((l) => l.code === sourceLang)?.label ?? sourceLang;

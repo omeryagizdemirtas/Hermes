@@ -375,6 +375,12 @@ export interface QaIssue {
 
 export type AiProvider = 'gemini' | 'local';
 
+/** Services with a key in the OS keychain. DeepL translates but cannot review. */
+export type KeyOwner = AiProvider | 'deepl';
+
+/** What pre-translates: the selected AI provider, or DeepL. */
+export type PreTranslateEngine = 'ai' | 'deepl';
+
 export interface ApiKeyStatus {
   hasKey: boolean;
   maskedHint: string | null;
@@ -382,6 +388,7 @@ export interface ApiKeyStatus {
 
 export interface AiSettings {
   provider: AiProvider;
+  preTranslateEngine: PreTranslateEngine;
   enabled: boolean;
   geminiModel: string;
   localBaseUrl: string;
@@ -398,6 +405,7 @@ export const LM_STUDIO_BASE_URL = 'http://localhost:1234/v1';
 
 export const DEFAULT_AI_SETTINGS: AiSettings = {
   provider: 'gemini',
+  preTranslateEngine: 'ai',
   enabled: false,
   geminiModel: 'gemini-2.5-flash',
   localBaseUrl: DEFAULT_LOCAL_LLM_BASE_URL,

@@ -123,6 +123,7 @@ export default function App() {
     activeLocalOnly: proj.activeLocalOnly,
     aiSettings: settings.aiSettings,
     geminiKeyStatus: settings.geminiKeyStatus,
+    deeplKeyStatus: settings.deeplKeyStatus,
     qaEditorSettings: settings.qaEditorSettings,
     globalChecklistRules: settings.globalChecklistRules,
     personalDictionary: settings.personalDictionary,
@@ -724,6 +725,11 @@ export default function App() {
                     aiProvider={settings.aiSettings.provider}
                     localOnlyPolicy={proj.activeLocalOnly}
                     isAiReady={qa.isActiveProviderReady}
+                    preTranslate={{
+                      isReady: qa.isPreTranslateReady,
+                      isBlockedByNda: qa.isPreTranslateBlockedByNda,
+                      usesDeepl: qa.usesDeepl,
+                    }}
                     isAiEnabled={settings.aiSettings.enabled}
                     highlightedSegmentId={proj.highlightedSegmentId}
                     onSelectIssue={qa.handleSelectIssue}
@@ -929,6 +935,7 @@ export default function App() {
                 aiSettings={settings.aiSettings}
                 geminiKeyStatus={settings.geminiKeyStatus}
                 localTokenStatus={settings.localTokenStatus}
+                deeplKeyStatus={settings.deeplKeyStatus}
                 activeProjectLocalOnly={proj.activeLocalOnly}
                 activeProjectName={proj.activeProject.name}
                 qaEditorSettings={settings.qaEditorSettings}

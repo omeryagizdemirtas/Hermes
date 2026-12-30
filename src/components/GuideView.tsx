@@ -288,6 +288,10 @@ function buildGuideSections(bindings: ShortcutBindings): GuideSectionConfig[] {
           body: 'Ayarlar → AI & API sekmesinden Yerel LLM seçip Ollama (http://localhost:11434/v1) veya LM Studio (http://localhost:1234/v1) sunucunuza bağlanabilir, kurulu modelleri (qwen3:14b, gemma3:12b vb.) tek tıkla listeleyebilirsiniz.',
         },
         {
+          title: 'DeepL ile Ön Çeviri',
+          body: 'Ayarlar → AI & API altında ön çeviri motoru olarak DeepL’i seçip kendi API anahtarınızı kaydedin. Etiketler korunur, resmi ve samimi üslup destekleyen dillerde uygulanır. DeepL belleğinizi ve terimcenizi kullanmaz; yapay zekâ denetimi yine seçili AI sağlayıcıyla yapılır.',
+        },
+        {
           title: 'Proje Bazlı NDA / Yalnızca Yerel Mod Kilidi',
           body: 'Gizli (NDA) projeler için sekme çubuğundan NDA Modu açıldığında Rust ağ katmanı tüm bulut AI isteklerini ağa çıkmadan reddeder ve yalnızca yerel loopback adreslerine (localhost, 127.0.0.1, ::1) izin verir.',
         },
