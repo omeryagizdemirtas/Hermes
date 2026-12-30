@@ -26,7 +26,6 @@ export function useProjectPersistence(showToast: NotifyFn) {
       return {
         projects: [placeholder],
         activeProjectId: placeholder.id,
-        migratedCount: 0,
       };
     }
     return loadProjectsSyncFallback(createProject);
@@ -40,7 +39,7 @@ export function useProjectPersistence(showToast: NotifyFn) {
   const dirtyProjectIdsRef = useRef<Set<string>>(new Set());
   const orderDirtyRef = useRef<boolean>(false);
 
-  // Hydrate projects from Rust/SQLite on Tauri startup (including one-time localStorage migration)
+  // Hydrate projects from Rust/SQLite on Tauri startup
   useEffect(() => {
     if (!isTauriRuntime()) return;
     let cancelled = false;
@@ -52,12 +51,6 @@ export function useProjectPersistence(showToast: NotifyFn) {
         setProjects(loaded.projects);
         setActiveProjectId(loaded.activeProjectId);
         isProjectsHydratedRef.current = true;
-        if (loaded.migratedCount > 0) {
-          showToast(
-            `${loaded.migratedCount} proje yerel SQLite veritabanına taşındı.`,
-            'info'
-          );
-        }
       })
       .catch((err) => {
         if (cancelled) return;

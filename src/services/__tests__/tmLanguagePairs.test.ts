@@ -76,7 +76,7 @@ describe('translation memory language pairs', () => {
     expect(xml).toContain('srclang="*all*"');
     expect(xml).toContain('xml:lang="de-DE"');
 
-    localStorage.setItem('lingoguard_tm_fallback_v1', '[]');
+    localStorage.setItem('hermes_tm_fallback_v1', '[]');
     // The active project is EN>TR: the file's own labels must win
     await bulkUpsertTmEntries(parseTmxXml(xml), 'EN', 'TR');
     const pairs = (list: typeof before) =>

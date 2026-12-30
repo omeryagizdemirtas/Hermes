@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react';
 import {
-  ArrowRight,
   Ban,
   BookOpen,
   ChevronDown,
@@ -9,7 +8,6 @@ import {
   FileCode2,
   FileSpreadsheet,
   Plus,
-  ShieldAlert,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -36,14 +34,6 @@ interface GlossaryPanelProps {
   onExportTbx: () => void;
 }
 
-const DOMAIN_BADGE_CLASSES: Record<TermDomain, string> = {
-  Genel: 'border-line bg-subtle text-fg-secondary',
-  Hukuk: 'border-warning-border bg-warning-soft text-warning-fg',
-  Teknik: 'border-cyan-border bg-cyan-soft text-cyan-fg',
-  Oyun: 'border-fuchsia-border bg-fuchsia-soft text-fuchsia-fg',
-  Akademik: 'border-accent-border bg-accent-soft text-accent-fg',
-  Tıp: 'border-success-border bg-success-soft text-success-fg',
-};
 
 export function GlossaryPanel({
   isOpen = true,
@@ -111,7 +101,7 @@ export function GlossaryPanel({
   };
 
   return (
-    <section className={fullPage ? 'space-y-6' : 'border-b border-line-subtle bg-surface'}>
+    <section className={fullPage ? 'hm-page space-y-5' : 'border-b border-line-subtle bg-surface'}>
       {/* Hidden File Inputs for CSV & TBX */}
       <input
         ref={csvInputRef}
@@ -140,61 +130,61 @@ export function GlossaryPanel({
 
       {/* Header */}
       {fullPage ? (
-        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line-subtle pb-4">
+        <div className="hm-page-head">
           <div>
             <div className="flex flex-wrap items-baseline gap-2.5">
-              <h2 className="font-heading text-xl font-bold text-fg">
-                Gelişmiş Terimce (Termbase)
+              <h2 className="hm-page-title">
+                Sözlükçe
               </h2>
-              <span className="text-[13px] font-medium tabular-nums text-fg-muted">
+              <span className="text-ui font-medium tabular-nums text-fg-muted">
                 {terms.length} terim
                 {forbiddenCount > 0 && (
-                  <span className="ml-2 font-semibold text-danger-fg">
+                  <span className="ml-1 text-danger-fg">
                     · {forbiddenCount} yasaklı
                   </span>
                 )}
               </span>
             </div>
-            <p className="mt-1 text-[13px] text-fg-muted">
-              Alan etiketi, kullanım notu, yasaklı terim koruması ve CSV / TBX
-              içe ve dışa aktarma
+            <p className="hm-page-desc">
+              Editörde vurgulanan ve QA denetiminde aranan onaylı ve yasaklı
+              terimler.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex overflow-hidden rounded-control border border-line bg-surface divide-x divide-line-subtle text-xs">
+          <div className="-mx-2.5 flex flex-wrap items-center gap-1">
+            <div className="inline-flex flex-wrap items-center gap-1">
               <button
                 type="button"
                 onClick={() => csvInputRef.current?.click()}
-                className="ui-transition inline-flex items-center gap-1.5 px-2.5 py-1.5 font-medium text-fg-secondary hover:bg-subtle hover:text-fg"
+                className="hm-btn"
               >
-                <Upload className="h-3.5 w-3.5 text-accent-icon" />
+                <Upload aria-hidden="true" />
                 CSV İçe Aktar
               </button>
               <button
                 type="button"
                 disabled={terms.length === 0}
                 onClick={onExportCsv}
-                className="ui-transition inline-flex items-center gap-1.5 px-2.5 py-1.5 font-medium text-fg-secondary hover:bg-subtle hover:text-fg disabled:opacity-40"
+                className="hm-btn"
               >
-                <FileSpreadsheet className="h-3.5 w-3.5 text-fg-muted" />
+                <FileSpreadsheet aria-hidden="true" />
                 CSV Dışa Aktar
               </button>
               <button
                 type="button"
                 onClick={() => tbxInputRef.current?.click()}
-                className="ui-transition inline-flex items-center gap-1.5 px-2.5 py-1.5 font-medium text-fg-secondary hover:bg-subtle hover:text-fg"
+                className="hm-btn"
               >
-                <Upload className="h-3.5 w-3.5 text-accent-icon" />
+                <Upload aria-hidden="true" />
                 TBX İçe Aktar
               </button>
               <button
                 type="button"
                 disabled={terms.length === 0}
                 onClick={onExportTbx}
-                className="ui-transition inline-flex items-center gap-1.5 px-2.5 py-1.5 font-medium text-fg-secondary hover:bg-subtle hover:text-fg disabled:opacity-40"
+                className="hm-btn"
               >
-                <Download className="h-3.5 w-3.5 text-fg-muted" />
+                <Download aria-hidden="true" />
                 TBX Dışa Aktar
               </button>
             </div>
@@ -202,9 +192,9 @@ export function GlossaryPanel({
             <button
               type="button"
               onClick={() => setShowQuickText((v) => !v)}
-              className="ui-transition inline-flex items-center gap-1.5 rounded-control border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-fg-secondary hover:bg-subtle hover:text-fg"
+              className="hm-btn"
             >
-              <FileCode2 className="h-3.5 w-3.5 text-accent-icon" />
+              <FileCode2 aria-hidden="true" />
               {showQuickText ? 'Toplu metni gizle' : 'Toplu ekle (=)'}
             </button>
 
@@ -212,9 +202,9 @@ export function GlossaryPanel({
               <button
                 type="button"
                 onClick={onClearTerms}
-                className="ui-transition inline-flex items-center gap-1 px-2 py-1.5 text-xs font-medium text-fg-muted hover:text-danger-fg"
+                className="hm-btn hm-btn-danger"
               >
-                <Trash2 className="h-3.5 w-3.5" />
+                <Trash2 aria-hidden="true" />
                 Tümünü sil
               </button>
             )}
@@ -229,21 +219,21 @@ export function GlossaryPanel({
         >
           <div className="flex flex-wrap items-center gap-2.5">
             <BookOpen className="h-4 w-4 text-accent-icon" />
-            <span className="font-heading text-[15px] font-semibold text-fg">
+            <span className="text-[15px] font-semibold text-fg">
               Gelişmiş Terimce (Termbase)
             </span>
-            <span className="text-xs font-medium tabular-nums text-fg-muted">
+            <span className="text-meta font-medium tabular-nums text-fg-muted">
               {terms.length} terim
             </span>
             {forbiddenCount > 0 && (
-              <span className="inline-flex items-center gap-1 text-xs font-semibold tabular-nums text-danger-fg">
-                <Ban className="h-3 w-3" />
+              <span className="inline-flex items-center gap-1 text-meta font-semibold tabular-nums text-danger-fg">
+                <Ban aria-hidden="true" />
                 {forbiddenCount} yasaklı
               </span>
             )}
           </div>
 
-          <div className="flex items-center gap-2 text-xs text-fg-muted">
+          <div className="flex items-center gap-2 text-meta text-fg-muted">
             <span>{expanded ? 'Gizle' : 'Yönet'}</span>
             {expanded ? (
               <ChevronUp className="h-4 w-4" />
@@ -256,42 +246,42 @@ export function GlossaryPanel({
 
       {/* Expandable Body */}
       {expanded && (
-        <div className={fullPage ? 'space-y-6' : 'space-y-5 border-t border-line-subtle p-5'}>
+        <div className={fullPage ? 'space-y-5' : 'space-y-5 border-t border-line-subtle p-5'}>
           {!fullPage && (
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="inline-flex overflow-hidden rounded-control border border-line bg-surface divide-x divide-line-subtle text-xs">
+              <div className="inline-flex flex-wrap items-center gap-1">
                 <button
                   type="button"
                   onClick={() => csvInputRef.current?.click()}
-                  className="ui-transition inline-flex items-center gap-1.5 px-2.5 py-1.5 font-medium text-fg-secondary hover:bg-subtle"
+                  className="hm-btn"
                 >
-                  <Upload className="h-3.5 w-3.5 text-accent-icon" />
+                  <Upload aria-hidden="true" />
                   CSV İçe Aktar
                 </button>
                 <button
                   type="button"
                   disabled={terms.length === 0}
                   onClick={onExportCsv}
-                  className="ui-transition inline-flex items-center gap-1.5 px-2.5 py-1.5 font-medium text-fg-secondary hover:bg-subtle disabled:opacity-40"
+                  className="hm-btn"
                 >
-                  <FileSpreadsheet className="h-3.5 w-3.5 text-fg-muted" />
+                  <FileSpreadsheet aria-hidden="true" />
                   CSV Dışa Aktar
                 </button>
                 <button
                   type="button"
                   onClick={() => tbxInputRef.current?.click()}
-                  className="ui-transition inline-flex items-center gap-1.5 px-2.5 py-1.5 font-medium text-fg-secondary hover:bg-subtle"
+                  className="hm-btn"
                 >
-                  <Upload className="h-3.5 w-3.5 text-accent-icon" />
+                  <Upload aria-hidden="true" />
                   TBX İçe Aktar
                 </button>
                 <button
                   type="button"
                   disabled={terms.length === 0}
                   onClick={onExportTbx}
-                  className="ui-transition inline-flex items-center gap-1.5 px-2.5 py-1.5 font-medium text-fg-secondary hover:bg-subtle disabled:opacity-40"
+                  className="hm-btn"
                 >
-                  <Download className="h-3.5 w-3.5 text-fg-muted" />
+                  <Download aria-hidden="true" />
                   TBX Dışa Aktar
                 </button>
               </div>
@@ -299,18 +289,18 @@ export function GlossaryPanel({
                 <button
                   type="button"
                   onClick={() => setShowQuickText((v) => !v)}
-                  className="ui-transition inline-flex items-center gap-1.5 rounded-control border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-fg-secondary hover:bg-subtle"
+                  className="hm-btn"
                 >
-                  <FileCode2 className="h-3.5 w-3.5 text-accent-icon" />
+                  <FileCode2 aria-hidden="true" />
                   {showQuickText ? 'Toplu metni gizle' : 'Toplu ekle (=)'}
                 </button>
                 {terms.length > 0 && (
                   <button
                     type="button"
                     onClick={onClearTerms}
-                    className="ui-transition inline-flex items-center gap-1 text-xs font-medium text-fg-muted hover:text-danger-fg"
+                    className="hm-btn hm-btn-danger"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Trash2 aria-hidden="true" />
                     Tümünü sil
                   </button>
                 )}
@@ -321,12 +311,12 @@ export function GlossaryPanel({
           {/* Add New Term Form — Clean Hairline-Separated Row */}
           <form
             onSubmit={handleSubmit}
-            className="grid gap-3 border-b border-line-subtle pb-5 md:grid-cols-12"
+            className="grid gap-3 pb-1 md:grid-cols-12"
           >
             <div className="md:col-span-3">
               <label
                 htmlFor="term-source-input"
-                className="mb-1 block text-xs font-medium text-fg-muted"
+                className="hm-label"
               >
                 Kaynak terim {forbiddenInput ? '(Opsiyonel)' : '*'}
               </label>
@@ -336,14 +326,14 @@ export function GlossaryPanel({
                 value={sourceInput}
                 onChange={(e) => setSourceInput(e.target.value)}
                 placeholder="Örn. Dashboard"
-                className="w-full rounded-control border border-line bg-input px-2.5 py-2 text-[13px] text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
+                className="hm-field w-full"
               />
             </div>
 
             <div className="md:col-span-3">
               <label
                 htmlFor="term-target-input"
-                className="mb-1 block text-xs font-medium text-fg-muted"
+                className="hm-label"
               >
                 {forbiddenInput ? 'Yasaklı hedef ifade *' : 'Hedef terim *'}
               </label>
@@ -355,18 +345,14 @@ export function GlossaryPanel({
                 placeholder={
                   forbiddenInput ? 'Örn. çalışma ortamı' : 'Örn. Kontrol Paneli'
                 }
-                className={`w-full rounded-control border bg-input px-2.5 py-2 text-[13px] text-fg placeholder:text-fg-subtle focus:outline-none focus:ring-2 ${
-                  forbiddenInput
-                    ? 'border-danger-border focus:border-danger-solid focus:ring-danger-ring'
-                    : 'border-line focus:border-accent focus:ring-accent-ring'
-                }`}
+                className="hm-field w-full"
               />
             </div>
 
             <div className="md:col-span-2">
               <label
                 htmlFor="term-domain-select"
-                className="mb-1 block text-xs font-medium text-fg-muted"
+                className="hm-label"
               >
                 Alan etiketi
               </label>
@@ -374,10 +360,10 @@ export function GlossaryPanel({
                 id="term-domain-select"
                 value={domainInput}
                 onChange={(e) => setDomainInput(e.target.value as TermDomain)}
-                className="w-full rounded-control border border-line bg-input px-2.5 py-2 text-[13px] text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
+                className="hm-field w-full"
               >
                 {TERM_DOMAINS.map((d) => (
-                  <option key={d} value={d} className="bg-elevated text-fg">
+                  <option key={d} value={d}>
                     {d}
                   </option>
                 ))}
@@ -387,7 +373,7 @@ export function GlossaryPanel({
             <div className="md:col-span-4">
               <label
                 htmlFor="term-note-input"
-                className="mb-1 block text-xs font-medium text-fg-muted"
+                className="hm-label"
               >
                 Kullanım notu
               </label>
@@ -397,31 +383,30 @@ export function GlossaryPanel({
                 value={noteInput}
                 onChange={(e) => setNoteInput(e.target.value)}
                 placeholder="Örn. Yalnızca resmi başlıkta kullanılır..."
-                className="w-full rounded-control border border-line bg-input px-2.5 py-2 text-[13px] text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
+                className="hm-field w-full"
               />
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1 md:col-span-12">
-              <label className="inline-flex cursor-pointer select-none items-center gap-2 text-[13px] text-fg-secondary">
+              <label className="inline-flex cursor-pointer select-none items-center gap-2 text-ui text-fg-secondary">
                 <input
                   type="checkbox"
                   checked={forbiddenInput}
                   onChange={(e) => setForbiddenInput(e.target.checked)}
-                  className="h-3.5 w-3.5 rounded-xs border-line bg-input accent-danger-solid"
+                  className="hm-check accent-danger-solid"
                 />
-                <ShieldAlert className="h-3.5 w-3.5 text-danger-icon" />
                 <span>
-                  <strong className="font-semibold text-danger-fg">Yasaklı Terim (Forbidden)</strong>{' '}
-                  — hedef metinde geçerse Kritik hata ver
+                  <strong className="font-medium text-fg">Yasaklı terim</strong>{' '}
+                  — hedefte geçerse kritik hata ver
                 </span>
               </label>
 
               <button
                 type="submit"
                 disabled={!targetInput.trim() || (!sourceInput.trim() && !forbiddenInput)}
-                className="ui-transition inline-flex items-center gap-1.5 rounded-control bg-accent px-4 py-1.5 text-[13px] font-semibold text-on-accent hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
+                className="hm-btn hm-btn-primary"
               >
-                <Plus className="h-3.5 w-3.5" />
+                <Plus aria-hidden="true" />
                 Terim Ekle
               </button>
             </div>
@@ -429,10 +414,10 @@ export function GlossaryPanel({
 
           {/* Optional Quick Bulk Text Paste */}
           {showQuickText && (
-            <div className="border-b border-line-subtle pb-5">
+            <div>
               <label
                 htmlFor="glossary-quick-textarea"
-                className="mb-1.5 block text-[13px] font-medium text-fg-secondary"
+                className="hm-label"
               >
                 Toplu hızlı ekleme (Her satıra{' '}
                 <code className="text-accent-fg">kaynak = hedef</code>)
@@ -443,13 +428,13 @@ export function GlossaryPanel({
                 value={quickRawText}
                 onChange={(e) => setQuickRawText(e.target.value)}
                 placeholder={`Dashboard = Kontrol Paneli\nWorkspace = Çalışma Alanı`}
-                className="w-full rounded-control border border-line bg-input p-2.5 font-mono text-[13px] text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
+                className="hm-field w-full font-mono"
               />
               <div className="mt-2.5 flex justify-end">
                 <button
                   type="button"
                   onClick={handleQuickImport}
-                  className="ui-transition rounded-control bg-accent px-3.5 py-1.5 text-[13px] font-semibold text-on-accent hover:bg-accent-hover"
+                  className="hm-btn hm-btn-primary"
                 >
                   Satırları Terimceye Ekle
                 </button>
@@ -459,70 +444,59 @@ export function GlossaryPanel({
 
           {/* Termbase Entries Table (Hairline Divided — Zero Card Grid) */}
           {terms.length === 0 ? (
-            <p className="py-12 text-center text-[13px] text-fg-muted">
+            <p className="py-12 text-center text-ui text-fg-muted">
               Henüz terim tanımlanmadı. Yukarıdaki formdan terim ekleyebilir
               veya CSV / TBX dosyası içe aktarabilirsiniz.
             </p>
           ) : (
-            <div className="overflow-x-auto border-y border-line-subtle bg-surface">
-              <table className="w-full border-collapse text-left text-[13px]">
+            <div className="overflow-x-auto">
+              <table className="hm-table">
                 <thead>
-                  <tr className="border-b border-line bg-subtle/60 text-xs font-semibold text-fg-muted">
-                    <th className="px-4 py-3 font-semibold">Kaynak terim</th>
-                    <th className="px-4 py-3 font-semibold">Hedef karşılık</th>
-                    <th className="w-28 px-3 py-3 font-semibold">Alan</th>
-                    <th className="px-4 py-3 font-semibold">Kullanım notu</th>
-                    <th className="w-24 px-3 py-3 text-right font-semibold">
+                  <tr>
+                    <th>Kaynak terim</th>
+                    <th>Hedef karşılık</th>
+                    <th className="w-28">Alan</th>
+                    <th>Kullanım notu</th>
+                    <th className="w-24 text-right">
                       İşlem
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-line-subtle">
+                <tbody>
                   {terms.map((term) => (
                     <tr
                       key={term.id}
-                      className={`ui-transition ${
-                        term.forbidden
-                          ? 'bg-danger-soft/45 hover:bg-danger-soft/65'
-                          : 'hover:bg-subtle/60'
-                      }`}
+                      className="group"
                     >
-                      <td className="px-4 py-3 font-semibold text-fg">
+                      <td className="font-medium text-fg">
                         <div className="flex items-center gap-2">
                           <span>{term.source || '(Tüm segmentler)'}</span>
                           {term.forbidden && (
-                            <span className="inline-flex items-center gap-1 rounded-xs bg-danger-soft px-1.5 py-0.5 text-xs font-semibold text-danger-fg">
-                              <Ban className="h-3 w-3" />
+                            <span className="inline-flex items-center gap-1 text-meta font-medium text-danger-fg">
+                              <Ban className="h-3.5 w-3.5" aria-hidden="true" />
                               Yasaklı
                             </span>
                           )}
                         </div>
                       </td>
-                      <td className="px-4 py-3">
-                        <span className="inline-flex items-center gap-1.5">
-                          <ArrowRight className="h-3.5 w-3.5 text-fg-subtle" />
-                          <span
-                            className={`font-semibold ${
-                              term.forbidden
-                                ? 'text-danger-fg line-through'
-                                : 'text-success-fg'
-                            }`}
-                          >
-                            {term.target}
-                          </span>
-                        </span>
-                      </td>
-                      <td className="px-3 py-3">
+                      <td>
                         <span
-                          className={`inline-flex rounded-xs border px-1.5 py-0.5 text-xs font-medium ${DOMAIN_BADGE_CLASSES[term.domain]}`}
+                          className={
+                            term.forbidden
+                              ? 'text-danger-fg line-through'
+                              : 'text-fg'
+                          }
                         >
-                          {term.domain}
+                          {term.target}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-xs text-fg-muted">
+                      <td>
+                        {term.domain}
+                      </td>
+                      <td className="text-meta text-fg-muted">
                         {term.note || '—'}
                       </td>
-                      <td className="px-3 py-3 text-right">
+                      <td className="text-right">
                         <div className="inline-flex items-center gap-1">
                           <button
                             type="button"
@@ -532,21 +506,19 @@ export function GlossaryPanel({
                                 ? 'Onaylı terim yap'
                                 : 'Yasaklı terim olarak işaretle'
                             }
-                            className={`ui-transition rounded-xs p-1.5 ${
-                              term.forbidden
-                                ? 'text-danger-fg hover:bg-danger-soft-hover'
-                                : 'text-fg-subtle hover:bg-subtle-hover hover:text-danger-fg'
+                            className={`hm-btn hm-btn-icon hm-btn-sm ${
+                              term.forbidden ? 'hm-btn-danger' : ''
                             }`}
                           >
-                            <Ban className="h-3.5 w-3.5" />
+                            <Ban aria-hidden="true" />
                           </button>
                           <button
                             type="button"
                             onClick={() => onDeleteTerm(term.id)}
                             aria-label="Terimi sil"
-                            className="ui-transition rounded-xs p-1.5 text-fg-subtle hover:bg-danger-soft hover:text-danger-fg"
+                            className="hm-btn hm-btn-icon hm-btn-sm hover:bg-danger-soft hover:text-danger-fg"
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
+                            <Trash2 aria-hidden="true" />
                           </button>
                         </div>
                       </td>

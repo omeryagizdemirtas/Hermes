@@ -1,453 +1,297 @@
 /* ============================================================================
- * Hermes v2 "Precision Studio" Design Tokens
+ * Hermes v3 "Editorial Studio" design tokens
  * Source of truth: design-system/hermes/MASTER.md
- * - Studio Light ([data-theme="light"] / :root): Swiss, data-dense desktop canvas,
- *   slate neutrals, hairlines over boxes, single cobalt accent.
- * - Classic Dark ([data-theme="dark"]): Deep ink surfaces (#121418–#1B1F27),
- *   soft off-white text (#EAECEF), >= 3:1 hairline dividers, unified cobalt accent.
- * Non-color tokens (radius, motion, type, density) are defined once in :root and
- * inherited by both themes.
+ * - Studio Light: paper-toned frame, white working surface, ink text.
+ * - Classic Dark: charcoal surfaces (#111318-#1D2028), soft off-white text,
+ *   >= 3:1 hairlines, slightly looser reading line height.
+ * One accent (cobalt). Green / amber / red are reserved for real CAT states.
+ * Every --hm-* name used in the app must be defined here (guarded by
+ * src/styles/__tests__/tokens.test.ts).
  * ============================================================================ */
 
 :root,
 [data-theme='light'] {
   color-scheme: light;
 
-  /* Radii — precision geometry (chip 2 · control/badge 4 · popover/card 6 · modal 8) */
-  --lg-radius-xs: 2px;
-  --lg-radius-badge: 4px;
-  --lg-radius-control: 4px;
-  --lg-radius-card: 6px;
-  --lg-radius-modal: 8px;
+  /* Shape */
+  --hm-radius-xs: 3px;
+  --hm-radius-badge: 4px;
+  --hm-radius-control: 5px;
+  --hm-radius-card: 8px;
+  --hm-radius-modal: 10px;
 
-  /* Motion — fast, functional (hover/press 120ms · panels 160ms) */
-  --lg-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --lg-duration-fast: 120ms;
-  --lg-duration-base: 160ms;
+  /* Motion */
+  --hm-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --hm-duration-fast: 100ms;
+  --hm-duration-base: 140ms;
 
-  /* Typography — segment editor text (source column + CodeMirror target) */
-  --lg-editor-font-size: 14.5px;
+  /* Segment text: shared by the source column, passive targets and CodeMirror */
+  --hm-editor-font-size: 15px;
+  --hm-editor-line-height: 1.6;
 
-  /* Cockpit shell geometry (42px unified top bar + 28px bottom status bar = 70px) */
-  --lg-header-height: 42px;
-  --lg-statusbar-height: 28px;
-  --lg-shell-offset: 70px;
+  /* Cockpit geometry: 40px header + 26px status bar */
+  --hm-header-height: 40px;
+  --hm-toolbar-height: 36px;
+  --hm-statusbar-height: 26px;
+  --hm-shell-offset: 66px;
 
-  /* Shadows — whisper-quiet elevation only for floating popovers & modals */
-  --lg-shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --lg-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --lg-shadow-popover: 0 10px 26px -6px rgba(15, 23, 42, 0.12), 0 4px 10px -4px rgba(15, 23, 42, 0.06);
-  --lg-shadow-modal: 0 20px 44px -10px rgba(15, 23, 42, 0.16), 0 6px 16px -6px rgba(15, 23, 42, 0.07);
+  /* Elevation: floating layers only */
+  --hm-shadow-xs: 0 1px 1px rgba(26, 28, 32, 0.08);
+  --hm-shadow-popover: 0 8px 24px -8px rgba(26, 28, 32, 0.22), 0 2px 6px -2px rgba(26, 28, 32, 0.1);
+  --hm-shadow-modal: 0 24px 56px -16px rgba(26, 28, 32, 0.34), 0 4px 14px -6px rgba(26, 28, 32, 0.14);
 
-  /* Surfaces — solid slate neutrals (no glass) */
-  --lg-bg-canvas: #f7f8fa;
-  --lg-bg-header: #ffffff;
-  --lg-bg-surface: #ffffff;
-  --lg-bg-surface-alpha: rgba(255, 255, 255, 0.96);
-  --lg-bg-subtle: #f2f4f7;
-  --lg-bg-subtle-hover: #e9ecf1;
-  --lg-bg-muted: #e4e7ec;
-  --lg-bg-muted-hover: #d7dce4;
-  --lg-bg-elevated: #ffffff;
-  --lg-bg-input: #ffffff;
-  --lg-bg-input-readonly: #f2f4f7;
-  --lg-bg-row-locked: #f5f6f8;
-  --lg-bg-overlay: rgba(15, 23, 42, 0.36);
-  --lg-bg-drag-overlay: rgba(250, 251, 252, 0.88);
-  --lg-bg-counter-active: rgba(24, 73, 198, 0.10);
+  /* Surfaces: paper frame around a white sheet */
+  --hm-bg-canvas: #f3f3f0;
+  --hm-bg-surface: #ffffff;
+  --hm-bg-subtle: #f7f7f5;
+  --hm-bg-subtle-hover: #ededea;
+  --hm-bg-muted: #e8e8e4;
+  --hm-bg-muted-hover: #dcdcd7;
+  --hm-bg-elevated: #ffffff;
+  --hm-bg-input: #ffffff;
+  --hm-bg-row-locked: #f8f8f6;
+  --hm-bg-overlay: rgba(26, 28, 32, 0.38);
+  --hm-bg-drag-overlay: rgba(243, 243, 240, 0.9);
 
-  /* Borders — crisp 1px hairlines (strong >= 3:1 on white for control boundaries) */
-  --lg-border-subtle: #e4e7ec;
-  --lg-border-default: #d0d5dd;
-  --lg-border-strong: #8a94a6;
+  /* Lines: subtle = hairline divider, default = control boundary (>= 3:1) */
+  --hm-border-subtle: #dfdfda;
+  --hm-border-default: #85878c;
+  --hm-border-strong: #5c5f66;
 
-  /* Foreground / Text (WCAG AA >= 4.5:1 on both #ffffff and #f2f4f7) */
-  --lg-fg-primary: #0f172a;
-  --lg-fg-secondary: #344054;
-  --lg-fg-muted: #475467;
-  --lg-fg-subtle: #5d6b82;
-  --lg-fg-on-accent: #ffffff;
+  /* Text (>= 4.5:1 on every neutral surface above) */
+  --hm-fg-primary: #1a1c20;
+  --hm-fg-secondary: #3a3d44;
+  --hm-fg-muted: #555962;
+  --hm-fg-subtle: #5f636c;
 
-  /* Keyboard focus ring (2px solid, >= 3:1 against surfaces) */
-  --lg-focus-ring: #1849c6;
+  /* Accent: cobalt */
+  --hm-accent: #1849c6;
+  --hm-accent-hover: #133ba3;
+  --hm-accent-on-solid: #ffffff;
+  --hm-accent-fg: #1849c6;
+  --hm-accent-icon: #1849c6;
+  --hm-accent-soft: #eaf0fc;
+  --hm-accent-soft-hover: #dbe5fa;
+  --hm-accent-row: #f4f7fe;
+  --hm-accent-border: #6f8fdc;
+  --hm-accent-ring: rgba(24, 73, 198, 0.2);
+  --hm-focus-ring: #1849c6;
+  --hm-selection-bg: rgba(24, 73, 198, 0.17);
+  --hm-pulse-ring: rgba(24, 73, 198, 0.22);
 
-  /* Brand Identity (Hermes Architectural Cobalt) */
-  --lg-brand-mark: #1849c6;
-  --lg-brand-wordmark: #0f172a;
-  --lg-brand-icon-bg: #1849c6;
-  --lg-brand-icon-fg: #ffffff;
-  --lg-brand-monochrome: #111827;
+  /* Brand */
+  --hm-brand-mark: #1849c6;
+  --hm-brand-wordmark: #1a1c20;
+  --hm-brand-icon-bg: #1849c6;
+  --hm-brand-icon-fg: #ffffff;
+  --hm-brand-monochrome: #111827;
 
-  /* Single Deliberate Accent (Architectural Cobalt) */
-  --lg-accent: #1849c6;
-  --lg-accent-hover: #133ba3;
-  --lg-accent-from: #1849c6;
-  --lg-accent-to: #1849c6;
-  --lg-accent-fg: #1849c6;
-  --lg-accent-icon: #1849c6;
-  --lg-accent-soft: #eef4ff;
-  --lg-accent-soft-hover: #dde9ff;
-  --lg-accent-row: #f6f9ff;
-  --lg-accent-border: #bdd2fd;
-  --lg-accent-border-strong: #1849c6;
-  --lg-accent-ring: rgba(24, 73, 198, 0.18);
-  --lg-selection-bg: rgba(24, 73, 198, 0.15);
-  --lg-selection-fg: #1e3a8a;
-  --lg-pulse-ring: rgba(24, 73, 198, 0.28);
-  --lg-active-row-border: #bdd2fd;
-  --lg-active-row-bar: #1849c6;
+  /* CAT state: confirmed / passed */
+  --hm-success-solid: #0b6b47;
+  --hm-success-solid-hover: #085236;
+  --hm-success-on-solid: #ffffff;
+  --hm-success-fg: #0b6b47;
+  --hm-success-icon: #137a53;
+  --hm-success-bar: #16845a;
+  --hm-success-soft: #e7f4ed;
+  --hm-success-soft-hover: #d6ecdf;
+  --hm-success-border: #58a583;
 
-  /* Target Input States (calm untranslated boxes; red strictly for QA errors) */
-  --lg-empty-input-bg: #ffffff;
-  --lg-empty-input-border: #d0d5dd;
-  --lg-empty-input-placeholder: #667085;
-  --lg-qa-flagged-bg: #fef2f2;
-  --lg-qa-flagged-border: #f8a5b1;
-  --lg-qa-flagged-placeholder: rgba(185, 28, 28, 0.72);
+  /* CAT state: critical finding / forbidden term / destructive action */
+  --hm-danger-solid: #b0203a;
+  --hm-danger-solid-hover: #8f182e;
+  --hm-danger-on-solid: #ffffff;
+  --hm-danger-fg: #a81d36;
+  --hm-danger-icon: #c12741;
+  --hm-danger-bar: #cf2e49;
+  --hm-danger-soft: #fcedef;
+  --hm-danger-soft-hover: #f8dce0;
+  --hm-danger-border: #d97386;
+  --hm-danger-ring: rgba(207, 46, 73, 0.2);
 
-  /* Semantic: Success (Confirmed, TM exact, MQM pass) */
-  --lg-success-solid: #047857;
-  --lg-success-solid-hover: #065f46;
-  --lg-success-on-solid: #ffffff;
-  --lg-success-fg: #047857;
-  --lg-success-icon: #059669;
-  --lg-success-bar: #059669;
-  --lg-success-soft: rgba(5, 150, 105, 0.085);
-  --lg-success-soft-hover: rgba(5, 150, 105, 0.14);
-  --lg-success-row: rgba(5, 150, 105, 0.04);
-  --lg-success-border: rgba(5, 150, 105, 0.28);
-  --lg-success-ring: rgba(5, 150, 105, 0.2);
+  /* CAT state: warning / locked / NDA */
+  --hm-warning-solid: #8a4b08;
+  --hm-warning-solid-hover: #6d3a05;
+  --hm-warning-on-solid: #ffffff;
+  --hm-warning-fg: #844706;
+  --hm-warning-icon: #a35c0a;
+  --hm-warning-bar: #b76a0b;
+  --hm-warning-soft: #fbf1df;
+  --hm-warning-soft-hover: #f6e5c6;
+  --hm-warning-row: #fdf9f0;
+  --hm-warning-border: #be8436;
+  --hm-warning-ring: rgba(183, 106, 11, 0.2);
+  --hm-mark-bg: #fbe3ae;
 
-  /* Semantic: Danger (Critical QA, forbidden terms, overflow, destructive actions) */
-  --lg-danger-solid: #c81940;
-  --lg-danger-solid-hover: #a91335;
-  --lg-danger-on-solid: #ffffff;
-  --lg-danger-fg: #b41338;
-  --lg-danger-icon: #dc1f49;
-  --lg-danger-bar: #dc1f49;
-  --lg-danger-soft: rgba(220, 31, 73, 0.075);
-  --lg-danger-soft-hover: rgba(220, 31, 73, 0.13);
-  --lg-danger-row: rgba(220, 31, 73, 0.035);
-  --lg-danger-border: rgba(220, 31, 73, 0.28);
-  --lg-danger-ring: rgba(220, 31, 73, 0.2);
+  /* CAT state: suggestion / reviewer info (steel, never competes with accent) */
+  --hm-info-fg: #3a5677;
+  --hm-info-icon: #48688f;
+  --hm-info-bar: #5277a3;
+  --hm-info-soft: #ebf0f6;
+  --hm-info-soft-hover: #dce5ef;
+  --hm-info-border: #7793b5;
 
-  /* Semantic: Warning (Warnings, locked segments, NDA lock, LQA spans) */
-  --lg-warning-solid: #b45309;
-  --lg-warning-solid-hover: #92400e;
-  --lg-warning-on-solid: #ffffff;
-  --lg-warning-fg: #92400e;
-  --lg-warning-icon: #b45309;
-  --lg-warning-bar: #d97706;
-  --lg-warning-soft: rgba(217, 119, 6, 0.095);
-  --lg-warning-soft-hover: rgba(217, 119, 6, 0.16);
-  --lg-warning-row: rgba(217, 119, 6, 0.05);
-  --lg-warning-border: rgba(217, 119, 6, 0.32);
-  --lg-warning-ring: rgba(217, 119, 6, 0.2);
-  --lg-mark-bg: rgba(245, 158, 11, 0.26);
+  /* Protected inline tags: one quiet steel chip for every tag family */
+  --hm-tag-fg: #46505f;
+  --hm-tag-bg: #eceef1;
+  --hm-tag-bg-hover: #dfe3e8;
+  --hm-tag-border: #c3c9d1;
 
-  /* Semantic: Info (Suggestions, repetitions, developer comments) */
-  --lg-info-fg: #0369a1;
-  --lg-info-icon: #0284c7;
-  --lg-info-bar: #0284c7;
-  --lg-info-soft: rgba(2, 132, 199, 0.085);
-  --lg-info-soft-hover: rgba(2, 132, 199, 0.14);
-  --lg-info-border: rgba(2, 132, 199, 0.28);
+  --hm-scrollbar-thumb: #c4c4be;
+  --hm-scrollbar-thumb-hover: #85878c;
 
-  /* AI / MT Draft / Notes — unified with Architectural Cobalt (zero purple) */
-  --lg-ai-btn-bg: #ffffff;
-  --lg-ai-btn-bg-hover: #eef4ff;
-  --lg-ai-btn-border: #ced7e5;
-  --lg-ai-btn-border-hover: #8cb1fa;
-  --lg-ai-btn-fg: #1849c6;
-  --lg-ai-btn-icon: #1849c6;
-
-  --lg-ai-solid: #1849c6;
-  --lg-ai-solid-hover: #133ba3;
-  --lg-ai-on-solid: #ffffff;
-  --lg-ai-fg: #1849c6;
-  --lg-ai-icon: #1849c6;
-  --lg-ai-soft: #eef4ff;
-  --lg-ai-soft-hover: #dde9ff;
-  --lg-ai-border: #bdd2fd;
-  --lg-ai-ring: rgba(24, 73, 198, 0.18);
-
-  /* Data Visualization & Format Accents (CAT Grid bands, inline tags, SRT) */
-  --lg-cyan-solid: #0e7490;
-  --lg-cyan-solid-hover: #155e75;
-  --lg-cyan-on-solid: #ffffff;
-  --lg-cyan-fg: #0e7490;
-  --lg-cyan-icon: #0891b2;
-  --lg-cyan-soft: rgba(8, 145, 178, 0.085);
-  --lg-cyan-soft-hover: rgba(8, 145, 178, 0.15);
-  --lg-cyan-border: rgba(8, 145, 178, 0.3);
-
-  /* Deep Teal (subtitles & domain tags — zero neon fuchsia) */
-  --lg-fuchsia-fg: #0f766e;
-  --lg-fuchsia-icon: #0d9488;
-  --lg-fuchsia-soft: rgba(13, 148, 136, 0.08);
-  --lg-fuchsia-soft-hover: rgba(13, 148, 136, 0.14);
-  --lg-fuchsia-border: rgba(13, 148, 136, 0.28);
-
-  --lg-orange-fg: #b83b0a;
-  --lg-orange-bar: #ea580c;
-  --lg-orange-soft: rgba(234, 88, 12, 0.085);
-  --lg-orange-soft-hover: rgba(234, 88, 12, 0.15);
-  --lg-orange-border: rgba(234, 88, 12, 0.3);
-
-  --lg-yellow-fg: #854d0e;
-  --lg-yellow-bar: #ca8a04;
-  --lg-yellow-soft: rgba(202, 138, 4, 0.1);
-  --lg-yellow-soft-hover: rgba(202, 138, 4, 0.17);
-  --lg-yellow-border: rgba(202, 138, 4, 0.32);
-
-  /* Progress & Scrollbar & Editorial Line Height */
-  --lg-progress-from: #1849c6;
-  --lg-progress-via: #1849c6;
-  --lg-progress-to: #1849c6;
-  --lg-scrollbar-track: #f2f4f7;
-  --lg-scrollbar-thumb: #c5ccd8;
-  --lg-scrollbar-thumb-hover: #8a94a6;
-  --lg-editor-line-height: 1.62;
-
-  /* 9-band CAT Grid match palette (ordinal; always paired with a text label) */
-  --lg-band-key: #3730a3;
-  --lg-band-context: #4f46e5;
-  --lg-band-repetition: #0d9488;
-  --lg-band-exact: #047857;
-  --lg-band-fuzzy-95: #1e40af;
-  --lg-band-fuzzy-85: #2563eb;
-  --lg-band-fuzzy-75: #60a5fa;
-  --lg-band-fuzzy-50: #93c5fd;
-  --lg-band-none: #98a2b3;
+  /* CAT Grid bands: ordinal ramp, always printed next to a label and a value */
+  --hm-band-key: #14275e;
+  --hm-band-context: #1b3a8c;
+  --hm-band-exact: #1849c6;
+  --hm-band-repetition: #2f65db;
+  --hm-band-fuzzy-95: #4c7ce2;
+  --hm-band-fuzzy-85: #6f97e9;
+  --hm-band-fuzzy-75: #8fb0ef;
+  --hm-band-fuzzy-50: #adc5f4;
+  --hm-band-none: #a9abb0;
 }
 
 [data-theme='dark'] {
   color-scheme: dark;
 
-  /* Shadows */
-  --lg-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --lg-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.38);
-  --lg-shadow-popover: 0 16px 32px -8px rgba(0, 0, 0, 0.65);
-  --lg-shadow-modal: 0 24px 48px -12px rgba(0, 0, 0, 0.78);
+  --hm-editor-line-height: 1.7;
 
-  /* Surfaces — Deep Ink (#121418–#1B1F27), zero pure #000000 halation */
-  --lg-bg-canvas: #121418;
-  --lg-bg-header: #121418;
-  --lg-bg-surface: #171a21;
-  --lg-bg-surface-alpha: rgba(23, 26, 33, 0.94);
-  --lg-bg-subtle: #14171d;
-  --lg-bg-subtle-hover: #1e232d;
-  --lg-bg-muted: #232834;
-  --lg-bg-muted-hover: #2d3444;
-  --lg-bg-elevated: #1b1f27;
-  --lg-bg-input: #13161c;
-  --lg-bg-input-readonly: rgba(19, 22, 28, 0.65);
-  --lg-bg-row-locked: rgba(27, 31, 39, 0.72);
-  --lg-bg-overlay: rgba(8, 10, 14, 0.72);
-  --lg-bg-drag-overlay: rgba(18, 20, 24, 0.84);
-  --lg-bg-counter-active: rgba(124, 169, 248, 0.16);
+  --hm-shadow-xs: 0 1px 1px rgba(0, 0, 0, 0.4);
+  --hm-shadow-popover: 0 12px 28px -8px rgba(0, 0, 0, 0.6);
+  --hm-shadow-modal: 0 28px 60px -16px rgba(0, 0, 0, 0.72);
 
-  /* Borders — WCAG AA >= 3:1 non-text contrast against #171A21 and #1B1F27 */
-  --lg-border-subtle: #626c7e;
-  --lg-border-default: #747f94;
-  --lg-border-strong: #8d98ac;
+  --hm-bg-canvas: #111318;
+  --hm-bg-surface: #16191f;
+  --hm-bg-subtle: #1a1d24;
+  --hm-bg-subtle-hover: #22262f;
+  --hm-bg-muted: #252932;
+  --hm-bg-muted-hover: #30353f;
+  --hm-bg-elevated: #1d2028;
+  --hm-bg-input: #12151a;
+  --hm-bg-row-locked: #13161b;
+  --hm-bg-overlay: rgba(8, 9, 12, 0.66);
+  --hm-bg-drag-overlay: rgba(17, 19, 24, 0.9);
 
-  /* Foreground / Text — soft off-white #EAECEF (avoids #FFFFFF halation; >= 4.5:1) */
-  --lg-fg-primary: #eaecef;
-  --lg-fg-secondary: #cdd4df;
-  --lg-fg-muted: #9ca7b9;
-  --lg-fg-subtle: #8894a8;
-  --lg-fg-on-accent: #f4f6fa;
+  /* Dark dividers stay >= 3:1 on every surface they are drawn on */
+  --hm-border-subtle: #69707d;
+  --hm-border-default: #7d8593;
+  --hm-border-strong: #9aa2b0;
 
-  /* Keyboard focus ring */
-  --lg-focus-ring: #8bb4fa;
+  --hm-fg-primary: #e6e9ef;
+  --hm-fg-secondary: #c8cdd7;
+  --hm-fg-muted: #a4abb8;
+  --hm-fg-subtle: #959dab;
 
-  /* Brand Identity (Hermes Architectural Cobalt — Dark Mode) */
-  --lg-brand-mark: #8bb4fa;
-  --lg-brand-wordmark: #eaecef;
-  --lg-brand-icon-bg: #265ad6;
-  --lg-brand-icon-fg: #f4f6fa;
-  --lg-brand-monochrome: #111827;
+  --hm-accent: #2f62d9;
+  --hm-accent-hover: #2853bd;
+  --hm-accent-on-solid: #f6f8fc;
+  --hm-accent-fg: #94b5f7;
+  --hm-accent-icon: #86aaf5;
+  --hm-accent-soft: #1d2840;
+  --hm-accent-soft-hover: #253352;
+  --hm-accent-row: #191f2c;
+  --hm-accent-border: #6286d0;
+  --hm-accent-ring: rgba(134, 170, 245, 0.28);
+  --hm-focus-ring: #94b5f7;
+  --hm-selection-bg: rgba(98, 143, 240, 0.34);
+  --hm-pulse-ring: rgba(134, 170, 245, 0.3);
 
-  /* Single Deliberate Accent (Architectural Cobalt on Dark — zero purple/neon) */
-  --lg-accent: #265ad6;
-  --lg-accent-hover: #3367e4;
-  --lg-accent-from: #265ad6;
-  --lg-accent-to: #265ad6;
-  --lg-accent-fg: #8bb4fa;
-  --lg-accent-icon: #7ca9f8;
-  --lg-accent-soft: rgba(75, 131, 245, 0.14);
-  --lg-accent-soft-hover: rgba(75, 131, 245, 0.22);
-  --lg-accent-row: rgba(124, 169, 248, 0.075);
-  --lg-accent-border: rgba(124, 169, 248, 0.42);
-  --lg-accent-border-strong: #8bb4fa;
-  --lg-accent-ring: rgba(124, 169, 248, 0.28);
-  --lg-selection-bg: rgba(75, 131, 245, 0.3);
-  --lg-selection-fg: #dbe8ff;
-  --lg-pulse-ring: rgba(139, 180, 250, 0.42);
-  --lg-active-row-border: rgba(139, 180, 250, 0.48);
-  --lg-active-row-bar: #8bb4fa;
+  --hm-brand-mark: #94b5f7;
+  --hm-brand-wordmark: #e6e9ef;
+  --hm-brand-icon-bg: #2f62d9;
+  --hm-brand-icon-fg: #f6f8fc;
 
-  /* Target Input States (calm untranslated inputs; red strictly for QA errors) */
-  --lg-empty-input-bg: #13161c;
-  --lg-empty-input-border: #626c7e;
-  --lg-empty-input-placeholder: #8894a8;
-  --lg-qa-flagged-bg: rgba(244, 63, 94, 0.13);
-  --lg-qa-flagged-border: rgba(251, 113, 133, 0.52);
-  --lg-qa-flagged-placeholder: rgba(253, 164, 175, 0.78);
+  --hm-success-solid: #7bd3a6;
+  --hm-success-solid-hover: #93dfb8;
+  --hm-success-on-solid: #0d1f17;
+  --hm-success-fg: #7bd3a6;
+  --hm-success-icon: #5fc190;
+  --hm-success-bar: #45ad7b;
+  --hm-success-soft: #172b23;
+  --hm-success-soft-hover: #1d3a2e;
+  --hm-success-border: #4d9474;
 
-  /* Semantic: Success (Emerald) */
-  --lg-success-solid: #0f9d72;
-  --lg-success-solid-hover: #14b383;
-  --lg-success-on-solid: #061310;
-  --lg-success-fg: #6ee7b7;
-  --lg-success-icon: #34d399;
-  --lg-success-bar: #10b981;
-  --lg-success-soft: rgba(16, 185, 129, 0.14);
-  --lg-success-soft-hover: rgba(16, 185, 129, 0.22);
-  --lg-success-row: rgba(16, 185, 129, 0.045);
-  --lg-success-border: rgba(52, 211, 153, 0.4);
-  --lg-success-ring: rgba(52, 211, 153, 0.24);
+  --hm-danger-solid: #bf2f49;
+  --hm-danger-solid-hover: #cc3b55;
+  --hm-danger-on-solid: #fbf5f6;
+  --hm-danger-fg: #f5a7b2;
+  --hm-danger-icon: #ee8797;
+  --hm-danger-bar: #e5586c;
+  --hm-danger-soft: #331b21;
+  --hm-danger-soft-hover: #44232b;
+  --hm-danger-border: #b85767;
+  --hm-danger-ring: rgba(229, 88, 108, 0.28);
 
-  /* Semantic: Danger (Rose) */
-  --lg-danger-solid: #d91c48;
-  --lg-danger-solid-hover: #ef2a57;
-  --lg-danger-on-solid: #f4f6fa;
-  --lg-danger-fg: #fda4af;
-  --lg-danger-icon: #fb7185;
-  --lg-danger-bar: #f43f5e;
-  --lg-danger-soft: rgba(244, 63, 94, 0.14);
-  --lg-danger-soft-hover: rgba(244, 63, 94, 0.22);
-  --lg-danger-row: rgba(244, 63, 94, 0.045);
-  --lg-danger-border: rgba(251, 113, 133, 0.44);
-  --lg-danger-ring: rgba(251, 113, 133, 0.24);
+  --hm-warning-solid: #e0ad55;
+  --hm-warning-solid-hover: #ebbd6c;
+  --hm-warning-on-solid: #211705;
+  --hm-warning-fg: #ebc278;
+  --hm-warning-icon: #dfa94c;
+  --hm-warning-bar: #cf9330;
+  --hm-warning-soft: #2d2516;
+  --hm-warning-soft-hover: #3c311c;
+  --hm-warning-row: #1f1c17;
+  --hm-warning-border: #96752f;
+  --hm-warning-ring: rgba(207, 147, 48, 0.28);
+  --hm-mark-bg: #57431a;
 
-  /* Semantic: Warning (Amber — dark ink on solid meets >= 4.5:1 WCAG AA) */
-  --lg-warning-solid: #e5900b;
-  --lg-warning-solid-hover: #f59e0b;
-  --lg-warning-on-solid: #0b0e14;
-  --lg-warning-fg: #fcd34d;
-  --lg-warning-icon: #fbbf24;
-  --lg-warning-bar: #f59e0b;
-  --lg-warning-soft: rgba(245, 158, 11, 0.14);
-  --lg-warning-soft-hover: rgba(245, 158, 11, 0.22);
-  --lg-warning-row: rgba(245, 158, 11, 0.06);
-  --lg-warning-border: rgba(251, 191, 36, 0.44);
-  --lg-warning-ring: rgba(251, 191, 36, 0.22);
-  --lg-mark-bg: rgba(251, 191, 36, 0.28);
+  --hm-info-fg: #a9c3e1;
+  --hm-info-icon: #8bacd2;
+  --hm-info-bar: #6e94c2;
+  --hm-info-soft: #1c2632;
+  --hm-info-soft-hover: #253242;
+  --hm-info-border: #5c7ea6;
 
-  /* Semantic: Info (Sky) */
-  --lg-info-fg: #7dd3fc;
-  --lg-info-icon: #38bdf8;
-  --lg-info-bar: #0ea5e9;
-  --lg-info-soft: rgba(14, 165, 233, 0.14);
-  --lg-info-soft-hover: rgba(14, 165, 233, 0.22);
-  --lg-info-border: rgba(56, 189, 248, 0.42);
+  --hm-tag-fg: #b7c0cd;
+  --hm-tag-bg: #262b34;
+  --hm-tag-bg-hover: #323844;
+  --hm-tag-border: #6f7886;
 
-  /* AI / MT Draft / Notes — unified with Architectural Cobalt (zero purple/violet) */
-  --lg-ai-btn-bg: rgba(75, 131, 245, 0.12);
-  --lg-ai-btn-bg-hover: rgba(75, 131, 245, 0.22);
-  --lg-ai-btn-border: rgba(124, 169, 248, 0.42);
-  --lg-ai-btn-border-hover: rgba(139, 180, 250, 0.65);
-  --lg-ai-btn-fg: #9cc1fc;
-  --lg-ai-btn-icon: #7ca9f8;
+  --hm-scrollbar-thumb: #3b414d;
+  --hm-scrollbar-thumb-hover: #69707d;
 
-  --lg-ai-solid: #265ad6;
-  --lg-ai-solid-hover: #3367e4;
-  --lg-ai-on-solid: #f4f6fa;
-  --lg-ai-fg: #9cc1fc;
-  --lg-ai-icon: #7ca9f8;
-  --lg-ai-soft: rgba(75, 131, 245, 0.14);
-  --lg-ai-soft-hover: rgba(75, 131, 245, 0.22);
-  --lg-ai-border: rgba(124, 169, 248, 0.42);
-  --lg-ai-ring: rgba(124, 169, 248, 0.26);
-
-  /* Data Visualization & Format Accents */
-  --lg-cyan-solid: #0891b2;
-  --lg-cyan-solid-hover: #06b6d4;
-  --lg-cyan-on-solid: #f4f6fa;
-  --lg-cyan-fg: #7de4f4;
-  --lg-cyan-icon: #22d3ee;
-  --lg-cyan-soft: rgba(6, 182, 212, 0.14);
-  --lg-cyan-soft-hover: rgba(6, 182, 212, 0.22);
-  --lg-cyan-border: rgba(34, 211, 238, 0.42);
-
-  /* Deep Teal on Dark (replaces neon fuchsia/magenta) */
-  --lg-fuchsia-fg: #5eead4;
-  --lg-fuchsia-icon: #2dd4bf;
-  --lg-fuchsia-soft: rgba(20, 184, 166, 0.14);
-  --lg-fuchsia-soft-hover: rgba(20, 184, 166, 0.22);
-  --lg-fuchsia-border: rgba(45, 212, 191, 0.42);
-
-  --lg-orange-fg: #fdba74;
-  --lg-orange-bar: #f97316;
-  --lg-orange-soft: rgba(249, 115, 22, 0.15);
-  --lg-orange-soft-hover: rgba(249, 115, 22, 0.24);
-  --lg-orange-border: rgba(251, 146, 60, 0.44);
-
-  --lg-yellow-fg: #fde047;
-  --lg-yellow-bar: #eab308;
-  --lg-yellow-soft: rgba(234, 179, 8, 0.14);
-  --lg-yellow-soft-hover: rgba(234, 179, 8, 0.23);
-  --lg-yellow-border: rgba(250, 204, 21, 0.44);
-
-  /* Progress, Scrollbar & Generous Dark Reading Line-Height */
-  --lg-progress-from: #4b83f5;
-  --lg-progress-via: #4b83f5;
-  --lg-progress-to: #4b83f5;
-  --lg-scrollbar-track: #121418;
-  --lg-scrollbar-thumb: #313847;
-  --lg-scrollbar-thumb-hover: #475269;
-  --lg-editor-line-height: 1.65;
-
-  /* 9-band CAT Grid match palette (ordinal, light-on-dark ramp) */
-  --lg-band-key: #a5b4fc;
-  --lg-band-context: #818cf8;
-  --lg-band-repetition: #2dd4bf;
-  --lg-band-exact: #34d399;
-  --lg-band-fuzzy-95: #bfdbfe;
-  --lg-band-fuzzy-85: #60a5fa;
-  --lg-band-fuzzy-75: #2563eb;
-  --lg-band-fuzzy-50: #1e3a8a;
-  --lg-band-none: #64748b;
+  --hm-band-key: #dbe6fd;
+  --hm-band-context: #bdd1fa;
+  --hm-band-exact: #9dbbf7;
+  --hm-band-repetition: #80a5f2;
+  --hm-band-fuzzy-95: #6790ea;
+  --hm-band-fuzzy-85: #527ddc;
+  --hm-band-fuzzy-75: #476cc0;
+  --hm-band-fuzzy-50: #3e5da2;
+  --hm-band-none: #69707d;
 }
 
-/* High-contrast OS accessibility mode — strengthens hairlines & secondary text */
+/* OS high-contrast preference: stronger lines and text in both themes */
 @media (prefers-contrast: more) {
   :root,
   [data-theme='light'] {
-    --lg-border-subtle: #98a2b3;
-    --lg-border-default: #667085;
-    --lg-border-strong: #344054;
-    --lg-fg-primary: #000000;
-    --lg-fg-secondary: #101828;
-    --lg-fg-muted: #1d2939;
-    --lg-fg-subtle: #344054;
-    --lg-accent-border: #1849c6;
-    --lg-danger-border: #b41338;
-    --lg-warning-border: #92400e;
-    --lg-success-border: #047857;
-    --lg-info-border: #0369a1;
+    --hm-border-subtle: #85878c;
+    --hm-border-default: #55585f;
+    --hm-border-strong: #1a1c20;
+    --hm-fg-primary: #000000;
+    --hm-fg-secondary: #14161a;
+    --hm-fg-muted: #2a2d33;
+    --hm-fg-subtle: #35383f;
+    --hm-accent-border: #1849c6;
+    --hm-tag-border: #46505f;
   }
 
   [data-theme='dark'] {
-    --lg-border-subtle: #8d98ac;
-    --lg-border-default: #adb8cb;
-    --lg-border-strong: #d5dce8;
-    --lg-fg-primary: #ffffff;
-    --lg-fg-secondary: #f1f5f9;
-    --lg-fg-muted: #dce4f0;
-    --lg-fg-subtle: #c4cfdf;
-    --lg-accent-border: #9cc1fc;
-    --lg-danger-border: #fda4af;
-    --lg-warning-border: #fcd34d;
-    --lg-success-border: #6ee7b7;
-    --lg-info-border: #7dd3fc;
+    --hm-border-subtle: #9aa2b0;
+    --hm-border-default: #b9c0cc;
+    --hm-border-strong: #dde1e8;
+    --hm-fg-primary: #f4f6fa;
+    --hm-fg-secondary: #e6e9ef;
+    --hm-fg-muted: #d3d8e1;
+    --hm-fg-subtle: #c3c9d4;
+    --hm-accent-border: #94b5f7;
+    --hm-tag-border: #b7c0cd;
   }
 }
 
 @theme {
-  /* Single-family typography (Inter for UI + headings); system monospace for tags/regex/IDs */
+  /* Inter for everything readable; system monospace for tags, regex and keys */
   --font-ui: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
     sans-serif;
   --font-heading: var(--font-ui);
@@ -455,7 +299,7 @@
     'Liberation Mono', monospace;
   --font-sans: var(--font-ui);
 
-  /* Precision type scale → text-micro / text-meta / text-ui / text-body / text-section / text-page */
+  /* Type scale: text-micro / meta / ui / body / section / page */
   --text-micro: 11px;
   --text-micro--line-height: 14px;
   --text-meta: 12px;
@@ -463,209 +307,127 @@
   --text-ui: 13px;
   --text-ui--line-height: 18px;
   --text-body: 14px;
-  --text-body--line-height: 22px;
+  --text-body--line-height: 21px;
   --text-section: 14px;
   --text-section--line-height: 20px;
-  --text-page: 18px;
-  --text-page--line-height: 24px;
+  --text-page: 20px;
+  --text-page--line-height: 26px;
 }
 
 @theme inline {
-  /* Radii */
-  --radius-xs: var(--lg-radius-xs);
-  --radius-badge: var(--lg-radius-badge);
-  --radius-control: var(--lg-radius-control);
-  --radius-card: var(--lg-radius-card);
-  --radius-modal: var(--lg-radius-modal);
+  --radius-xs: var(--hm-radius-xs);
+  --radius-badge: var(--hm-radius-badge);
+  --radius-control: var(--hm-radius-control);
+  --radius-card: var(--hm-radius-card);
+  --radius-modal: var(--hm-radius-modal);
 
-  /* Shadows */
-  --shadow-xs: var(--lg-shadow-xs);
-  --shadow-card: var(--lg-shadow-card);
-  --shadow-popover: var(--lg-shadow-popover);
-  --shadow-modal: var(--lg-shadow-modal);
+  --shadow-xs: var(--hm-shadow-xs);
+  --shadow-popover: var(--hm-shadow-popover);
+  --shadow-modal: var(--hm-shadow-modal);
 
   /* Surfaces */
-  --color-canvas: var(--lg-bg-canvas);
-  --color-header: var(--lg-bg-header);
-  --color-surface: var(--lg-bg-surface);
-  --color-surface-alpha: var(--lg-bg-surface-alpha);
-  --color-subtle: var(--lg-bg-subtle);
-  --color-subtle-hover: var(--lg-bg-subtle-hover);
-  --color-muted: var(--lg-bg-muted);
-  --color-muted-hover: var(--lg-bg-muted-hover);
-  --color-elevated: var(--lg-bg-elevated);
-  --color-input: var(--lg-bg-input);
-  --color-input-readonly: var(--lg-bg-input-readonly);
-  --color-row-locked: var(--lg-bg-row-locked);
-  --color-overlay: var(--lg-bg-overlay);
-  --color-backdrop: var(--lg-bg-overlay);
-  --color-drag-overlay: var(--lg-bg-drag-overlay);
-  --color-counter-active: var(--lg-bg-counter-active);
+  --color-canvas: var(--hm-bg-canvas);
+  --color-surface: var(--hm-bg-surface);
+  --color-subtle: var(--hm-bg-subtle);
+  --color-subtle-hover: var(--hm-bg-subtle-hover);
+  --color-muted: var(--hm-bg-muted);
+  --color-muted-hover: var(--hm-bg-muted-hover);
+  --color-elevated: var(--hm-bg-elevated);
+  --color-input: var(--hm-bg-input);
+  --color-row-locked: var(--hm-bg-row-locked);
+  --color-overlay: var(--hm-bg-overlay);
+  --color-drag-overlay: var(--hm-bg-drag-overlay);
 
-  /* Borders */
-  --color-line-subtle: var(--lg-border-subtle);
-  --color-line: var(--lg-border-default);
-  --color-line-strong: var(--lg-border-strong);
+  /* Lines */
+  --color-line-subtle: var(--hm-border-subtle);
+  --color-line: var(--hm-border-default);
+  --color-line-strong: var(--hm-border-strong);
 
   /* Text */
-  --color-fg: var(--lg-fg-primary);
-  --color-fg-secondary: var(--lg-fg-secondary);
-  --color-fg-muted: var(--lg-fg-muted);
-  --color-fg-subtle: var(--lg-fg-subtle);
-  --color-on-accent: var(--lg-fg-on-accent);
+  --color-fg: var(--hm-fg-primary);
+  --color-fg-secondary: var(--hm-fg-secondary);
+  --color-fg-muted: var(--hm-fg-muted);
+  --color-fg-subtle: var(--hm-fg-subtle);
 
-  /* Brand Identity */
-  --color-brand-mark: var(--lg-brand-mark);
-  --color-brand-wordmark: var(--lg-brand-wordmark);
-  --color-brand-icon-bg: var(--lg-brand-icon-bg);
-  --color-brand-icon-fg: var(--lg-brand-icon-fg);
-  --color-brand-mono: var(--lg-brand-monochrome);
+  /* Brand + accent */
+  --color-brand-mark: var(--hm-brand-mark);
+  --color-brand-wordmark: var(--hm-brand-wordmark);
+  --color-brand-icon-bg: var(--hm-brand-icon-bg);
+  --color-brand-icon-fg: var(--hm-brand-icon-fg);
+  --color-brand-mono: var(--hm-brand-monochrome);
+  --color-accent: var(--hm-accent);
+  --color-on-accent: var(--hm-accent-on-solid);
+  --color-accent-hover: var(--hm-accent-hover);
+  --color-accent-fg: var(--hm-accent-fg);
+  --color-accent-icon: var(--hm-accent-icon);
+  --color-accent-soft: var(--hm-accent-soft);
+  --color-accent-soft-hover: var(--hm-accent-soft-hover);
+  --color-accent-row: var(--hm-accent-row);
+  --color-accent-border: var(--hm-accent-border);
+  --color-accent-ring: var(--hm-accent-ring);
+  --color-selection-bg: var(--hm-selection-bg);
 
-  /* Primary Accent */
-  --color-accent: var(--lg-accent);
-  --color-accent-hover: var(--lg-accent-hover);
-  --color-accent-from: var(--lg-accent-from);
-  --color-accent-to: var(--lg-accent-to);
-  --color-accent-fg: var(--lg-accent-fg);
-  --color-accent-icon: var(--lg-accent-icon);
-  --color-accent-soft: var(--lg-accent-soft);
-  --color-accent-soft-hover: var(--lg-accent-soft-hover);
-  --color-accent-row: var(--lg-accent-row);
-  --color-accent-border: var(--lg-accent-border);
-  --color-accent-border-strong: var(--lg-accent-border-strong);
-  --color-accent-ring: var(--lg-accent-ring);
-  --color-selection-bg: var(--lg-selection-bg);
-  --color-selection-fg: var(--lg-selection-fg);
-  --color-active-row-border: var(--lg-active-row-border);
-  --color-active-row-bar: var(--lg-active-row-bar);
-  --color-empty-input-bg: var(--lg-empty-input-bg);
-  --color-empty-input-border: var(--lg-empty-input-border);
-  --color-empty-input-placeholder: var(--lg-empty-input-placeholder);
-  --color-qa-flagged-bg: var(--lg-qa-flagged-bg);
-  --color-qa-flagged-border: var(--lg-qa-flagged-border);
-  --color-qa-flagged-placeholder: var(--lg-qa-flagged-placeholder);
+  /* CAT states */
+  --color-success-solid: var(--hm-success-solid);
+  --color-success-solid-hover: var(--hm-success-solid-hover);
+  --color-success-on-solid: var(--hm-success-on-solid);
+  --color-success-fg: var(--hm-success-fg);
+  --color-success-icon: var(--hm-success-icon);
+  --color-success-bar: var(--hm-success-bar);
+  --color-success-soft: var(--hm-success-soft);
+  --color-success-soft-hover: var(--hm-success-soft-hover);
+  --color-success-border: var(--hm-success-border);
+  --color-danger-solid: var(--hm-danger-solid);
+  --color-danger-solid-hover: var(--hm-danger-solid-hover);
+  --color-danger-on-solid: var(--hm-danger-on-solid);
+  --color-danger-fg: var(--hm-danger-fg);
+  --color-danger-icon: var(--hm-danger-icon);
+  --color-danger-bar: var(--hm-danger-bar);
+  --color-danger-soft: var(--hm-danger-soft);
+  --color-danger-soft-hover: var(--hm-danger-soft-hover);
+  --color-danger-border: var(--hm-danger-border);
+  --color-danger-ring: var(--hm-danger-ring);
+  --color-warning-solid: var(--hm-warning-solid);
+  --color-warning-solid-hover: var(--hm-warning-solid-hover);
+  --color-warning-on-solid: var(--hm-warning-on-solid);
+  --color-warning-fg: var(--hm-warning-fg);
+  --color-warning-icon: var(--hm-warning-icon);
+  --color-warning-bar: var(--hm-warning-bar);
+  --color-warning-soft: var(--hm-warning-soft);
+  --color-warning-soft-hover: var(--hm-warning-soft-hover);
+  --color-warning-row: var(--hm-warning-row);
+  --color-warning-border: var(--hm-warning-border);
+  --color-warning-ring: var(--hm-warning-ring);
+  --color-mark-bg: var(--hm-mark-bg);
+  --color-info-fg: var(--hm-info-fg);
+  --color-info-icon: var(--hm-info-icon);
+  --color-info-bar: var(--hm-info-bar);
+  --color-info-soft: var(--hm-info-soft);
+  --color-info-soft-hover: var(--hm-info-soft-hover);
+  --color-info-border: var(--hm-info-border);
 
-  /* Success */
-  --color-success-solid: var(--lg-success-solid);
-  --color-success-solid-hover: var(--lg-success-solid-hover);
-  --color-success-on-solid: var(--lg-success-on-solid);
-  --color-success-fg: var(--lg-success-fg);
-  --color-success-icon: var(--lg-success-icon);
-  --color-success-bar: var(--lg-success-bar);
-  --color-success-soft: var(--lg-success-soft);
-  --color-success-soft-hover: var(--lg-success-soft-hover);
-  --color-success-row: var(--lg-success-row);
-  --color-success-border: var(--lg-success-border);
-  --color-success-ring: var(--lg-success-ring);
-
-  /* Danger */
-  --color-danger-solid: var(--lg-danger-solid);
-  --color-danger-solid-hover: var(--lg-danger-solid-hover);
-  --color-danger-on-solid: var(--lg-danger-on-solid);
-  --color-danger-fg: var(--lg-danger-fg);
-  --color-danger-icon: var(--lg-danger-icon);
-  --color-danger-bar: var(--lg-danger-bar);
-  --color-danger-soft: var(--lg-danger-soft);
-  --color-danger-soft-hover: var(--lg-danger-soft-hover);
-  --color-danger-row: var(--lg-danger-row);
-  --color-danger-border: var(--lg-danger-border);
-  --color-danger-ring: var(--lg-danger-ring);
-
-  /* Warning */
-  --color-warning-solid: var(--lg-warning-solid);
-  --color-warning-solid-hover: var(--lg-warning-solid-hover);
-  --color-warning-on-solid: var(--lg-warning-on-solid);
-  --color-warning-fg: var(--lg-warning-fg);
-  --color-warning-icon: var(--lg-warning-icon);
-  --color-warning-bar: var(--lg-warning-bar);
-  --color-warning-soft: var(--lg-warning-soft);
-  --color-warning-soft-hover: var(--lg-warning-soft-hover);
-  --color-warning-row: var(--lg-warning-row);
-  --color-warning-border: var(--lg-warning-border);
-  --color-warning-ring: var(--lg-warning-ring);
-  --color-mark-bg: var(--lg-mark-bg);
-
-  /* Info */
-  --color-info-fg: var(--lg-info-fg);
-  --color-info-icon: var(--lg-info-icon);
-  --color-info-bar: var(--lg-info-bar);
-  --color-info-soft: var(--lg-info-soft);
-  --color-info-soft-hover: var(--lg-info-soft-hover);
-  --color-info-border: var(--lg-info-border);
-
-  /* AI / Note / Term */
-  --color-ai-btn-bg: var(--lg-ai-btn-bg);
-  --color-ai-btn-bg-hover: var(--lg-ai-btn-bg-hover);
-  --color-ai-btn-border: var(--lg-ai-btn-border);
-  --color-ai-btn-border-hover: var(--lg-ai-btn-border-hover);
-  --color-ai-btn-fg: var(--lg-ai-btn-fg);
-  --color-ai-btn-icon: var(--lg-ai-btn-icon);
-  --color-ai-solid: var(--lg-ai-solid);
-  --color-ai-solid-hover: var(--lg-ai-solid-hover);
-  --color-ai-on-solid: var(--lg-ai-on-solid);
-  --color-ai-fg: var(--lg-ai-fg);
-  --color-ai-icon: var(--lg-ai-icon);
-  --color-ai-soft: var(--lg-ai-soft);
-  --color-ai-soft-hover: var(--lg-ai-soft-hover);
-  --color-ai-border: var(--lg-ai-border);
-  --color-ai-ring: var(--lg-ai-ring);
-
-  /* Domain / Format / Tag / Fuzzy Bands */
-  --color-cyan-solid: var(--lg-cyan-solid);
-  --color-cyan-solid-hover: var(--lg-cyan-solid-hover);
-  --color-cyan-on-solid: var(--lg-cyan-on-solid);
-  --color-cyan-fg: var(--lg-cyan-fg);
-  --color-cyan-icon: var(--lg-cyan-icon);
-  --color-cyan-soft: var(--lg-cyan-soft);
-  --color-cyan-soft-hover: var(--lg-cyan-soft-hover);
-  --color-cyan-border: var(--lg-cyan-border);
-
-  --color-fuchsia-fg: var(--lg-fuchsia-fg);
-  --color-fuchsia-icon: var(--lg-fuchsia-icon);
-  --color-fuchsia-soft: var(--lg-fuchsia-soft);
-  --color-fuchsia-soft-hover: var(--lg-fuchsia-soft-hover);
-  --color-fuchsia-border: var(--lg-fuchsia-border);
-
-  --color-orange-fg: var(--lg-orange-fg);
-  --color-orange-bar: var(--lg-orange-bar);
-  --color-orange-soft: var(--lg-orange-soft);
-  --color-orange-soft-hover: var(--lg-orange-soft-hover);
-  --color-orange-border: var(--lg-orange-border);
-
-  --color-yellow-fg: var(--lg-yellow-fg);
-  --color-yellow-bar: var(--lg-yellow-bar);
-  --color-yellow-soft: var(--lg-yellow-soft);
-  --color-yellow-soft-hover: var(--lg-yellow-soft-hover);
-  --color-yellow-border: var(--lg-yellow-border);
-
-  /* Progress stops */
-  --color-progress-from: var(--lg-progress-from);
-  --color-progress-via: var(--lg-progress-via);
-  --color-progress-to: var(--lg-progress-to);
-
-  /* Focus */
-  --color-focus: var(--lg-focus-ring);
-
-  /* MQM severity aliases (always paired with icon + label) */
-  --color-sev-critical: var(--lg-danger-bar);
-  --color-sev-major: var(--lg-warning-bar);
-  --color-sev-minor: var(--lg-info-bar);
-  --color-sev-pass: var(--lg-success-bar);
-
-  /* Segment status rail */
-  --color-status-confirmed: var(--lg-success-bar);
-  --color-status-draft: var(--lg-accent);
-  --color-status-locked: var(--lg-fg-subtle);
-  --color-status-empty: var(--lg-border-strong);
+  /* Tag families chosen in utils/atomicTags.ts all resolve to one quiet chip */
+  --color-cyan-fg: var(--hm-tag-fg);
+  --color-cyan-soft: var(--hm-tag-bg);
+  --color-cyan-soft-hover: var(--hm-tag-bg-hover);
+  --color-cyan-border: var(--hm-tag-border);
+  --color-fuchsia-fg: var(--hm-tag-fg);
+  --color-fuchsia-soft: var(--hm-tag-bg);
+  --color-fuchsia-soft-hover: var(--hm-tag-bg-hover);
+  --color-fuchsia-border: var(--hm-tag-border);
+  --color-orange-fg: var(--hm-tag-fg);
+  --color-orange-soft: var(--hm-tag-bg);
+  --color-orange-soft-hover: var(--hm-tag-bg-hover);
+  --color-orange-border: var(--hm-tag-border);
 
   /* 9-band CAT Grid */
-  --color-band-key: var(--lg-band-key);
-  --color-band-context: var(--lg-band-context);
-  --color-band-repetition: var(--lg-band-repetition);
-  --color-band-exact: var(--lg-band-exact);
-  --color-band-fuzzy-95: var(--lg-band-fuzzy-95);
-  --color-band-fuzzy-85: var(--lg-band-fuzzy-85);
-  --color-band-fuzzy-75: var(--lg-band-fuzzy-75);
-  --color-band-fuzzy-50: var(--lg-band-fuzzy-50);
-  --color-band-none: var(--lg-band-none);
+  --color-band-key: var(--hm-band-key);
+  --color-band-context: var(--hm-band-context);
+  --color-band-repetition: var(--hm-band-repetition);
+  --color-band-exact: var(--hm-band-exact);
+  --color-band-fuzzy-95: var(--hm-band-fuzzy-95);
+  --color-band-fuzzy-85: var(--hm-band-fuzzy-85);
+  --color-band-fuzzy-75: var(--hm-band-fuzzy-75);
+  --color-band-fuzzy-50: var(--hm-band-fuzzy-50);
+  --color-band-none: var(--hm-band-none);
 }

@@ -9,6 +9,8 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(pkg.version),
   },
   clearScreen: false,
+  // The desktop app loads its bundle from disk, so one large chunk costs no download
+  build: { chunkSizeWarningLimit: 1500 },
   envPrefix: ['VITE_', 'TAURI_ENV_*'],
   server: {
     port: 5173,

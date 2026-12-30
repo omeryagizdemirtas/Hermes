@@ -3,7 +3,6 @@ import { useTheme } from '../context/ThemeContext';
 import {
   deleteApiKey,
   getApiKeyStatus,
-  migrateLegacyGeminiKeyFromLocalStorage,
   saveApiKey,
 } from '../services/llmService';
 import { isTauriRuntime } from '../services/tmService';
@@ -39,10 +38,7 @@ export type NotifyFn = (
 
 const STORAGE_KEYS = {
   aiSettings: 'hermes_ai_settings_v1',
-  legacyApiKey: 'lingoguard_gemini_api_key',
-  legacyModel: 'lingoguard_gemini_model',
-  legacyAiEnabled: 'lingoguard_gemini_enabled',
-  qaEditorSettings: 'lingoguard_qa_editor_settings',
+  qaEditorSettings: 'hermes_qa_editor_settings',
   showInvisibles: 'hermes_show_invisibles_v1',
   compactTags: 'hermes_compact_tags_v1',
   globalChecklist: 'hermes_qa_checklist_v1',
@@ -116,21 +112,7 @@ function loadInitialAiSettings(): AiSettings {
       };
     }
 
-    // Fallback for seamless upgrade from v1.2.x (non-secret preferences only)
-    const legacyModel =
-      localStorage.getItem(STORAGE_KEYS.legacyModel) ??
-      DEFAULT_AI_SETTINGS.geminiModel;
-    const savedEnabled = localStorage.getItem(STORAGE_KEYS.legacyAiEnabled);
-    const hasLegacyKey = Boolean(
-      localStorage.getItem(STORAGE_KEYS.legacyApiKey)?.trim()
-    );
-    const enabled =
-      savedEnabled !== null ? savedEnabled === 'true' : hasLegacyKey;
-    return {
-      ...DEFAULT_AI_SETTINGS,
-      geminiModel: legacyModel,
-      enabled,
-    };
+    return DEFAULT_AI_SETTINGS;
   } catch {
     return DEFAULT_AI_SETTINGS;
   }
@@ -155,7 +137,7 @@ export interface UseAppSettingsOptions {
 
 /**
  * Manages application-wide theme access, AI provider settings, OS Keychain
- * first-run migration & status hydration, and QA/Editor user preferences.
+ * status hydration, and QA/Editor user preferences.
  */
 export function useAppSettings({ showToast }: UseAppSettingsOptions) {
   const { themePreference, resolvedTheme, setThemePreference } = useTheme();
@@ -201,32 +183,17 @@ export function useAppSettings({ showToast }: UseAppSettingsOptions) {
     [shortcutConfig.overrides]
   );
 
-  // One-time safe migration of legacy localStorage Gemini key into OS Keychain
-  // and hydration of OS Keychain status (never loads raw secrets into JS memory).
+  // Hydrates OS Keychain status (never loads raw secrets into JS memory).
   useEffect(() => {
     if (!isTauriRuntime()) return;
     let cancelled = false;
 
     const initKeychain = async () => {
-      const migration = await migrateLegacyGeminiKeyFromLocalStorage();
-      if (cancelled) return;
-
-      if (migration.migrated && migration.status) {
-        setGeminiKeyStatus(migration.status);
-        showToast(
-          'Gemini API anahtarınız işletim sistemi anahtar kasasına güvenle taşındı.',
-          'info'
-        );
-      } else {
-        if (migration.error) {
-          showToast(migration.error, 'error');
-        }
-        try {
-          const status = await getApiKeyStatus('gemini');
-          if (!cancelled) setGeminiKeyStatus(status);
-        } catch {
-          // Graceful fallback on minimal Linux without D-Bus Secret Service
-        }
+      try {
+        const status = await getApiKeyStatus('gemini');
+        if (!cancelled) setGeminiKeyStatus(status);
+      } catch {
+        // Graceful fallback on minimal Linux without D-Bus Secret Service
       }
 
       try {
@@ -241,7 +208,7 @@ export function useAppSettings({ showToast }: UseAppSettingsOptions) {
     return () => {
       cancelled = true;
     };
-  }, [showToast]);
+  }, []);
 
   const handleSaveAiSettings = useCallback((next: AiSettings) => {
     const normalized: AiSettings = {

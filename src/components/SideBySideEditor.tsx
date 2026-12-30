@@ -767,8 +767,8 @@ export function SideBySideEditor({
     <section
       className={`bg-surface ${
         hasVisibleRows
-          ? 'flex h-[72vh] flex-col lg:h-[calc(100vh-var(--lg-shell-offset))]'
-          : 'min-h-[calc(100vh-var(--lg-shell-offset))]'
+          ? 'flex h-[72vh] flex-col lg:h-[calc(100vh-var(--hm-shell-offset))]'
+          : 'min-h-[calc(100vh-var(--hm-shell-offset))]'
       }`}
     >
       <EditorToolbar
@@ -829,17 +829,6 @@ export function SideBySideEditor({
         />
       ) : (
         <div className="flex min-h-0 flex-1 flex-col">
-          {/* Pinned Column Header — 3+1 Cockpit Spine Grid */}
-          <div className="hidden h-7 shrink-0 grid-cols-[42px_minmax(0,1fr)_32px_minmax(0,1fr)] items-center gap-2 border-b border-line-subtle bg-subtle/70 px-3 text-micro font-semibold tracking-[0.02em] text-fg-muted md:grid">
-            <div className="text-center">#</div>
-            <div className="px-1">Kaynak segment</div>
-            <div className="text-center" title="Segment durumu (onaylamak için tıklayın)">
-              <span className="sr-only">Durum</span>
-              <span aria-hidden="true">•</span>
-            </div>
-            <div className="px-2">Hedef segment</div>
-          </div>
-
           {/* Virtualized Variable-Height Viewport */}
           <div
             ref={scrollContainerRef}
@@ -878,7 +867,8 @@ export function SideBySideEditor({
                       width: '100%',
                       transform: `translateY(${virtualRow.start}px)`,
                     }}
-                    className="border-b border-line-subtle"
+                    data-active={highlightedSegmentId === segment.id || undefined}
+                    className="hm-row border-b border-line-subtle"
                   >
                     <SegmentRow
                       segment={segment}

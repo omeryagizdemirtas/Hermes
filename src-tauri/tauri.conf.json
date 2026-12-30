@@ -1,8 +1,8 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Hermes",
-  "version": "1.6.2",
-  "identifier": "com.lingoguard.qastudio",
+  "version": "1.7.0",
+  "identifier": "com.hermes.catstudio",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:5173",

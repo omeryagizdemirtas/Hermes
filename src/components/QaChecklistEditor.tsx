@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ListChecks, Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import type { QaChecklistRule, Severity } from '../types/qa';
 
 interface QaChecklistEditorProps {
@@ -103,51 +103,44 @@ export function QaChecklistEditor({
     <div className="space-y-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div className="flex items-center gap-2">
-          <ListChecks className="h-4 w-4 text-accent-icon" />
-          <h3 className="font-heading text-base font-semibold text-fg">
+          <h3 className="hm-section-title">
             Kişisel / proje kontrol listesi (Xbench Checklist)
           </h3>
         </div>
-        <span className="text-xs tabular-nums text-fg-muted">
+        <span className="text-meta tabular-nums text-fg-muted">
           Kalıtımlı: Genel ({globalRules.length}) + Proje ({projectRules.length})
         </span>
       </div>
 
       {/* Connected Scope Switcher */}
-      <div className="inline-flex overflow-hidden rounded-control border border-line bg-surface divide-x divide-line-subtle text-xs">
+      <div className="hm-seg max-w-full" role="group" aria-label="Kural kapsamı">
         <button
           type="button"
           onClick={() => setScope('global')}
-          className={`ui-transition px-3 py-1.5 font-medium tabular-nums ${
-            scope === 'global'
-              ? 'bg-accent-soft font-semibold text-accent-fg'
-              : 'text-fg-muted hover:bg-subtle hover:text-fg'
-          }`}
+          aria-pressed={scope === 'global'}
+          className="tabular-nums"
         >
           Genel Kurallar ({globalRules.length})
         </button>
         <button
           type="button"
           onClick={() => setScope('project')}
-          className={`ui-transition px-3 py-1.5 font-medium tabular-nums ${
-            scope === 'project'
-              ? 'bg-accent-soft font-semibold text-accent-fg'
-              : 'text-fg-muted hover:bg-subtle hover:text-fg'
-          }`}
+          aria-pressed={scope === 'project'}
+          className="tabular-nums"
         >
           Proje: {activeProjectName} ({projectRules.length})
         </button>
       </div>
 
       {/* Add New Rule Row */}
-      <div className="space-y-2.5 border-y border-line-subtle py-3">
+      <div className="space-y-2.5">
         <div className="grid gap-2 sm:grid-cols-2">
           <input
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Kural adı (örn. İngilizce 'okay' kullanma)"
-            className="rounded-control border border-line bg-input px-2.5 py-1.5 text-[13px] text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none"
+            className="hm-field"
           />
           <input
             type="text"
@@ -157,7 +150,7 @@ export function QaChecklistEditor({
               setRegexError(null);
             }}
             placeholder="Kaynak koşulu (opsiyonel, boşsa tüm segmentler)"
-            className="rounded-control border border-line bg-input px-2.5 py-1.5 font-mono text-xs text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none"
+            className="hm-field font-mono"
           />
         </div>
 
@@ -174,7 +167,7 @@ export function QaChecklistEditor({
                 ? 'Hedef Regex kalıbı (örn. \\bokay\\b|\\bfalan\\b)'
                 : 'Hedef metin kalıbı (örn. tıklayınız)'
             }
-            className="rounded-control border border-line bg-input px-2.5 py-1.5 font-mono text-xs text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none"
+            className="hm-field font-mono"
           />
           <select
             value={mode}
@@ -182,12 +175,12 @@ export function QaChecklistEditor({
               setMode(e.target.value as 'must_not_match' | 'must_match')
             }
             aria-label="Kural koşulu"
-            className="rounded-control border border-line bg-input px-2.5 py-1.5 text-xs text-fg focus:border-accent focus:outline-none"
+            className="hm-field"
           >
-            <option value="must_not_match" className="bg-elevated text-fg">
+            <option value="must_not_match">
               Hedefte geçmemeli
             </option>
-            <option value="must_match" className="bg-elevated text-fg">
+            <option value="must_match">
               Hedefte geçmeli
             </option>
           </select>
@@ -195,22 +188,22 @@ export function QaChecklistEditor({
             value={severity}
             onChange={(e) => setSeverity(e.target.value as Severity)}
             aria-label="Önem düzeyi"
-            className="rounded-control border border-line bg-input px-2.5 py-1.5 text-xs text-fg focus:border-accent focus:outline-none"
+            className="hm-field"
           >
-            <option value="critical" className="bg-elevated text-fg">
+            <option value="critical">
               Kritik
             </option>
-            <option value="warning" className="bg-elevated text-fg">
+            <option value="warning">
               Uyarı
             </option>
-            <option value="suggestion" className="bg-elevated text-fg">
+            <option value="suggestion">
               Öneri
             </option>
           </select>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-          <div className="flex flex-wrap items-center gap-4 text-xs text-fg-secondary">
+          <div className="flex flex-wrap items-center gap-4 text-meta text-fg-secondary">
             <label className="inline-flex cursor-pointer items-center gap-1.5">
               <input
                 type="checkbox"
@@ -219,7 +212,7 @@ export function QaChecklistEditor({
                   setIsRegex(e.target.checked);
                   setRegexError(null);
                 }}
-                className="h-3.5 w-3.5 rounded-xs border-line accent-accent"
+                className="hm-check"
               />
               <span>Regex kullan</span>
             </label>
@@ -228,7 +221,7 @@ export function QaChecklistEditor({
                 type="checkbox"
                 checked={caseSensitive}
                 onChange={(e) => setCaseSensitive(e.target.checked)}
-                className="h-3.5 w-3.5 rounded-xs border-line accent-accent"
+                className="hm-check"
               />
               <span>Büyük/küçük harf duyarlı</span>
             </label>
@@ -237,21 +230,21 @@ export function QaChecklistEditor({
           <button
             type="button"
             onClick={handleAddRule}
-            className="ui-transition inline-flex items-center gap-1 rounded-control bg-accent px-3 py-1.5 text-xs font-semibold text-on-accent hover:bg-accent-hover"
+            className="hm-btn hm-btn-tonal"
           >
-            <Plus className="h-3.5 w-3.5" />
+            <Plus aria-hidden="true" />
             <span>Kural Ekle</span>
           </button>
         </div>
 
         {regexError && (
-          <p className="text-xs font-medium text-danger-fg">{regexError}</p>
+          <p className="text-meta font-medium text-danger-fg">{regexError}</p>
         )}
       </div>
 
       {/* Existing Rules List */}
       {activeList.length === 0 ? (
-        <p className="text-xs text-fg-muted">
+        <p className="text-meta text-fg-muted">
           Bu kapsamda henüz özel kural yok. Regex veya düz metin kuralı
           ekleyerek QA çalıştırdığınızda otomatik denetlenir.
         </p>
@@ -260,28 +253,28 @@ export function QaChecklistEditor({
           {activeList.map((rule) => (
             <div
               key={rule.id}
-              className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs"
+              className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-meta"
             >
               <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-2.5">
                 <input
                   type="checkbox"
                   checked={rule.enabled}
                   onChange={() => handleToggleRule(rule.id)}
-                  className="mt-0.5 h-3.5 w-3.5 rounded-xs border-line accent-accent"
+                  className="hm-check mt-0.5"
                 />
                 <span className="min-w-0">
                   <span
-                    className={`font-semibold ${
+                    className={`text-ui font-medium ${
                       rule.enabled ? 'text-fg' : 'text-fg-subtle line-through'
                     }`}
                   >
                     {rule.name}
                   </span>
-                  <span className="ml-2 text-xs text-fg-muted">
+                  <span className="ml-2 text-meta text-fg-muted">
                     {rule.isRegex ? 'Regex' : 'Metin'} ·{' '}
                     {rule.mode === 'must_match' ? 'Geçmeli' : 'Geçmemeli'}
                   </span>
-                  <span className="mt-0.5 block truncate font-mono text-xs text-fg-muted">
+                  <span className="mt-0.5 block truncate font-mono text-meta text-fg-muted">
                     {rule.sourcePattern ? `Kaynak: ${rule.sourcePattern} → ` : ''}
                     Hedef: {rule.targetPattern}
                   </span>
@@ -292,9 +285,9 @@ export function QaChecklistEditor({
                 type="button"
                 onClick={() => handleDeleteRule(rule.id)}
                 aria-label={`${rule.name} kuralını sil`}
-                className="ui-transition rounded-xs p-1 text-fg-subtle hover:bg-danger-soft hover:text-danger-fg"
+                className="hm-btn hm-btn-icon hm-btn-sm hover:bg-danger-soft hover:text-danger-fg"
               >
-                <Trash2 className="h-3.5 w-3.5" />
+                <Trash2 aria-hidden="true" />
               </button>
             </div>
           ))}

@@ -64,8 +64,8 @@ describe('tagUtils & deterministic QA engine', () => {
       // Missing {name} and </b>
       makeSegment(
         1,
-        'Welcome <b>{name}</b> to LingoGuard.',
-        'LingoGuard uygulamasına <b> hoş geldiniz.'
+        'Welcome <b>{name}</b> to Hermes.',
+        'Hermes uygulamasına <b> hoş geldiniz.'
       ),
       // Extra %d tag
       makeSegment(2, 'Saved %s successfully.', '%s başarıyla %d kaydedildi.'),
@@ -237,7 +237,7 @@ describe('TMX, TBX, and MQM standards & __APP_VERSION__', () => {
         id: 1,
         source_text: 'Save & close <dialog>',
         target_text: 'Kaydet & kapat <pencere>',
-        project_name: 'LingoGuard UI',
+        project_name: 'Hermes UI',
         created_at: 1700000000000,
         updated_at: 1700003600000,
       },
@@ -260,7 +260,7 @@ describe('TMX, TBX, and MQM standards & __APP_VERSION__', () => {
       {
         source_text: 'Save & close <dialog>',
         target_text: 'Kaydet & kapat <pencere>',
-        project_name: 'LingoGuard UI',
+        project_name: 'Hermes UI',
         source_lang: 'EN',
         target_lang: 'TR',
       },

@@ -97,7 +97,7 @@ export const SHORTCUT_CONFIG_STORAGE_KEY = 'hermes_shortcut_config_v1';
 
 export const SHORTCUT_CATEGORY_LABELS: Record<ShortcutCategory, string> = {
   segment: 'Segment & Onaylama',
-  tm_glossary: 'Çeviri Belleği (TM) & Terimce',
+  tm_glossary: 'Çeviri Belleği (TM) & Sözlükçe',
   navigation: 'Gezinme & Arama',
   workspace: 'Kalite Kontrol & Çalışma Alanı',
 };
@@ -195,7 +195,7 @@ export const SHORTCUT_ACTIONS: ShortcutActionMeta[] = [
     id: 'ai_translate',
     label: 'Aktif segmenti AI ile ön çevir',
     description:
-      'Bağlam, terimce, TM ve yorumla birlikte seçili AI sağlayıcısından taslak çeviri üretir.',
+      'Bağlam, sözlükçe, TM ve yorumla birlikte seçili AI sağlayıcısından taslak çeviri üretir.',
     category: 'segment',
     scope: 'Editör',
   },
@@ -203,7 +203,7 @@ export const SHORTCUT_ACTIONS: ShortcutActionMeta[] = [
     id: 'auto_suggest',
     label: 'AutoSuggest önerilerini aç',
     description:
-      'Terimce, etiket ve yer tutucu önerilerini imleç altında manuel olarak listeler.',
+      'Sözlükçe, etiket ve yer tutucu önerilerini imleç altında manuel olarak listeler.',
     category: 'segment',
     scope: 'Editör (Hedef)',
   },

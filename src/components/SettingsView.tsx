@@ -6,20 +6,14 @@ import {
   Cloud,
   Eye,
   EyeOff,
-  Keyboard,
-  KeyRound,
   Loader2,
   Lock,
   Monitor,
   Moon,
-  Palette,
   RefreshCw,
-  Repeat2,
   RotateCcw,
   Server,
   ShieldCheck,
-  SlidersHorizontal,
-  Sparkles,
   Sun,
   Trash2,
 } from 'lucide-react';
@@ -341,13 +335,13 @@ export function SettingsView({
     {
       id: 'light',
       label: 'Açık',
-      description: 'Ferah, sade beyaz arayüz',
+      description: 'Kâğıt beyazı yüzey, mürekkep metin',
       icon: Sun,
     },
     {
       id: 'dark',
       label: 'Koyu',
-      description: 'Klasik siyah / koyu arayüz',
+      description: 'Kömür yüzey, yumuşak beyaz metin',
       icon: Moon,
     },
     {
@@ -365,18 +359,17 @@ export function SettingsView({
       }`}
     >
       {/* Editorial Page Header */}
-      <div className="border-b border-line-subtle pb-4">
-        <h2 className="font-heading text-xl font-bold text-fg">
-          Uygulama Ayarları
+      <div>
+        <h2 className="hm-page-title">
+          Ayarlar
         </h2>
-        <p className="mt-1 text-[13px] text-fg-muted">
-          Hermes görünüm teması, QA eşikleri, Trados/memoQ klavye kısayol
-          profilleri ve AI yapılandırması
+        <p className="hm-page-desc">
+          Görünüm, QA eşikleri, klavye kısayolları ve yapay zekâ bağlantısı.
         </p>
 
         {/* Clean Underline Tab Bar */}
         <div
-          className="mt-4 -mb-[17px] flex items-center gap-6"
+          className="mt-3 flex h-9 items-stretch gap-6 border-b border-line-subtle"
           role="tablist"
           aria-label="Ayar sekmeleri"
         >
@@ -385,21 +378,9 @@ export function SettingsView({
             role="tab"
             aria-selected={activeTab === 'qa-editor'}
             onClick={() => onTabChange('qa-editor')}
-            className={`ui-transition relative inline-flex items-center gap-2 pb-3 text-[13px] ${
-              activeTab === 'qa-editor'
-                ? 'font-semibold text-fg'
-                : 'font-medium text-fg-muted hover:text-fg'
-            }`}
+            className="hm-tab"
           >
-            <SlidersHorizontal
-              className={`h-3.5 w-3.5 ${
-                activeTab === 'qa-editor' ? 'text-accent-icon' : 'text-fg-subtle'
-              }`}
-            />
             <span>QA &amp; Editör</span>
-            {activeTab === 'qa-editor' && (
-              <span className="absolute inset-x-0 bottom-0 h-[2px] bg-accent" />
-            )}
           </button>
 
           <button
@@ -407,26 +388,14 @@ export function SettingsView({
             role="tab"
             aria-selected={activeTab === 'shortcuts'}
             onClick={() => onTabChange('shortcuts')}
-            className={`ui-transition relative inline-flex items-center gap-2 pb-3 text-[13px] ${
-              activeTab === 'shortcuts'
-                ? 'font-semibold text-fg'
-                : 'font-medium text-fg-muted hover:text-fg'
-            }`}
+            className="hm-tab"
           >
-            <Keyboard
-              className={`h-3.5 w-3.5 ${
-                activeTab === 'shortcuts' ? 'text-accent-icon' : 'text-fg-subtle'
-              }`}
-            />
             <span>Klavye Kısayolları</span>
             {shortcutConflicts.length > 0 && (
               <span
-                className="h-2 w-2 rounded-full bg-danger-icon"
+                className="h-1.5 w-1.5 rounded-full bg-danger-icon"
                 title={`${shortcutConflicts.length} kısayol çakışması`}
               />
-            )}
-            {activeTab === 'shortcuts' && (
-              <span className="absolute inset-x-0 bottom-0 h-[2px] bg-accent" />
             )}
           </button>
 
@@ -435,27 +404,15 @@ export function SettingsView({
             role="tab"
             aria-selected={activeTab === 'ai-api'}
             onClick={() => onTabChange('ai-api')}
-            className={`ui-transition relative inline-flex items-center gap-2 pb-3 text-[13px] ${
-              activeTab === 'ai-api'
-                ? 'font-semibold text-fg'
-                : 'font-medium text-fg-muted hover:text-fg'
-            }`}
+            className="hm-tab"
           >
-            <Sparkles
-              className={`h-3.5 w-3.5 ${
-                activeTab === 'ai-api' ? 'text-accent-icon' : 'text-fg-subtle'
-              }`}
-            />
             <span>AI &amp; API</span>
             {isSelectedProviderReady && (
               <span
-                className={`h-2 w-2 rounded-full ${
-                  aiEnabled ? 'bg-success-icon' : 'bg-warning-icon'
+                className={`h-1.5 w-1.5 rounded-full ${
+                  aiEnabled ? 'bg-accent-icon' : 'bg-fg-subtle'
                 }`}
               />
-            )}
-            {activeTab === 'ai-api' && (
-              <span className="absolute inset-x-0 bottom-0 h-[2px] bg-accent" />
             )}
           </button>
         </div>
@@ -470,12 +427,11 @@ export function SettingsView({
               <section className="py-5 first:pt-1">
                 <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <Palette className="h-4 w-4 text-accent-icon" />
-                    <h3 className="font-heading text-base font-semibold text-fg">
+                    <h3 className="hm-section-title">
                       Görünüm ve tema
                     </h3>
                   </div>
-                  <span className="text-xs text-fg-muted">
+                  <span className="text-meta text-fg-muted">
                     Anında uygulanır ve otomatik kaydedilir
                   </span>
                 </div>
@@ -483,7 +439,7 @@ export function SettingsView({
                 <div
                   role="radiogroup"
                   aria-label="Görünüm teması"
-                  className="grid overflow-hidden rounded-control border border-line bg-surface sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-line-subtle"
+                  className="hm-choices sm:grid-cols-3"
                 >
                   {themeOptions.map((opt) => {
                     const Icon = opt.icon;
@@ -495,11 +451,7 @@ export function SettingsView({
                         role="radio"
                         aria-checked={isSelected}
                         onClick={() => setThemePreference(opt.id)}
-                        className={`ui-transition flex items-start justify-between gap-2.5 p-3.5 text-left ${
-                          isSelected
-                            ? 'bg-accent-soft text-fg'
-                            : 'bg-surface text-fg-secondary hover:bg-subtle'
-                        }`}
+                        className="hm-choice justify-between"
                       >
                         <div className="flex items-start gap-2.5">
                           <Icon
@@ -508,10 +460,10 @@ export function SettingsView({
                             }`}
                           />
                           <div>
-                            <span className="block text-[13px] font-semibold text-fg">
+                            <span className="block text-ui font-semibold text-fg">
                               {opt.label}
                             </span>
-                            <span className="mt-0.5 block text-xs leading-snug text-fg-muted">
+                            <span className="mt-0.5 block text-meta leading-snug text-fg-muted">
                               {opt.description}
                             </span>
                           </div>
@@ -528,20 +480,20 @@ export function SettingsView({
               {/* Deterministic QA Checks */}
               <section className="py-5">
                 <div className="mb-3 flex items-center justify-between gap-2">
-                  <h3 className="font-heading text-base font-semibold text-fg">
+                  <h3 className="hm-section-title">
                     Kural tabanlı (deterministik) QA kontrolleri
                   </h3>
                   <button
                     type="button"
                     onClick={() => setQaDraft(DEFAULT_QA_EDITOR_SETTINGS)}
-                    className="ui-transition inline-flex items-center gap-1 text-xs font-medium text-fg-muted hover:text-accent-fg"
+                    className="hm-btn hm-btn-sm"
                   >
-                    <RotateCcw className="h-3.5 w-3.5" />
+                    <RotateCcw aria-hidden="true" />
                     Varsayılanlara sıfırla
                   </button>
                 </div>
 
-                <div className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2">
+                <div className="grid -mx-2 gap-x-6 sm:grid-cols-2">
                   {(
                     [
                       {
@@ -554,7 +506,7 @@ export function SettingsView({
                       },
                       {
                         key: 'checkGlossary',
-                        label: 'Terimce (TR Kök/Ek) & Yasaklı Terim',
+                        label: 'Sözlükçe (TR Kök/Ek) & Yasaklı Terim',
                       },
                       {
                         key: 'checkTags',
@@ -608,7 +560,7 @@ export function SettingsView({
                   ).map((item) => (
                     <label
                       key={item.key}
-                      className="ui-transition flex cursor-pointer items-center gap-2.5 rounded-control px-2 py-2 text-[13px] text-fg hover:bg-subtle"
+                      className="ui-transition flex cursor-pointer items-center gap-2.5 rounded-control px-2 py-1.5 text-ui text-fg hover:bg-subtle-hover"
                     >
                       <input
                         type="checkbox"
@@ -619,7 +571,7 @@ export function SettingsView({
                             [item.key]: e.target.checked,
                           }))
                         }
-                        className="h-3.5 w-3.5 rounded-xs border-line bg-input accent-accent"
+                        className="hm-check"
                       />
                       <span>{item.label}</span>
                     </label>
@@ -641,14 +593,14 @@ export function SettingsView({
 
               {/* Thresholds */}
               <section className="py-5">
-                <h3 className="mb-3 font-heading text-base font-semibold text-fg">
+                <h3 className="mb-3 hm-section-title">
                   Uzunluk ve altyazı eşikleri
                 </h3>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <label
                       htmlFor="setting-min-len"
-                      className="mb-1.5 block text-xs font-medium text-fg-secondary"
+                      className="hm-label"
                     >
                       Uzunluk alt sınırı (%)
                     </label>
@@ -664,14 +616,14 @@ export function SettingsView({
                           minLengthRatioPct: Number(e.target.value) || 45,
                         }))
                       }
-                      className="w-full rounded-control border border-line bg-input px-3 py-2 text-[13px] tabular-nums text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
+                      className="hm-field w-full tabular-nums"
                     />
                   </div>
 
                   <div>
                     <label
                       htmlFor="setting-max-len"
-                      className="mb-1.5 block text-xs font-medium text-fg-secondary"
+                      className="hm-label"
                     >
                       Uzunluk üst sınırı (%)
                     </label>
@@ -687,14 +639,14 @@ export function SettingsView({
                           maxLengthRatioPct: Number(e.target.value) || 185,
                         }))
                       }
-                      className="w-full rounded-control border border-line bg-input px-3 py-2 text-[13px] tabular-nums text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
+                      className="hm-field w-full tabular-nums"
                     />
                   </div>
 
                   <div>
                     <label
                       htmlFor="setting-max-cps"
-                      className="mb-1.5 block text-xs font-medium text-fg-secondary"
+                      className="hm-label"
                     >
                       Altyazı maks. okuma hızı (CPS)
                     </label>
@@ -710,14 +662,14 @@ export function SettingsView({
                           maxSubtitleCps: Number(e.target.value) || 20,
                         }))
                       }
-                      className="w-full rounded-control border border-line bg-input px-3 py-2 text-[13px] tabular-nums text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
+                      className="hm-field w-full tabular-nums"
                     />
                   </div>
 
                   <div>
                     <label
                       htmlFor="setting-max-line"
-                      className="mb-1.5 block text-xs font-medium text-fg-secondary"
+                      className="hm-label"
                     >
                       Altyazı maks. satır uzunluğu (krk)
                     </label>
@@ -733,7 +685,7 @@ export function SettingsView({
                           maxSubtitleLineLength: Number(e.target.value) || 42,
                         }))
                       }
-                      className="w-full rounded-control border border-line bg-input px-3 py-2 text-[13px] tabular-nums text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
+                      className="hm-field w-full tabular-nums"
                     />
                   </div>
                 </div>
@@ -741,12 +693,12 @@ export function SettingsView({
 
               {/* Auto-Save TM */}
               <section className="py-5">
-                <label className="flex cursor-pointer items-center justify-between gap-4 text-[13px] text-fg">
+                <label className="flex cursor-pointer items-center justify-between gap-4 text-ui text-fg">
                   <div>
                     <span className="font-semibold">
                       Onaylanan segmentleri otomatik TM&apos;ye kaydet
                     </span>
-                    <p className="mt-0.5 text-xs leading-relaxed text-fg-muted">
+                    <p className="mt-0.5 text-meta leading-relaxed text-fg-muted">
                       Segment <code>Ctrl+Enter</code> veya onay butonuyla
                       onaylandığında yerel Çeviri Belleğine otomatik kaydedilir.
                     </p>
@@ -760,7 +712,7 @@ export function SettingsView({
                         autoSaveToTmOnConfirm: e.target.checked,
                       }))
                     }
-                    className="h-4 w-4 shrink-0 rounded-xs border-line bg-input accent-accent"
+                    className="hm-check"
                   />
                 </label>
               </section>
@@ -768,8 +720,7 @@ export function SettingsView({
               {/* Auto-Propagation */}
               <section className="py-5">
                 <div className="mb-3 flex items-center gap-2">
-                  <Repeat2 className="h-4 w-4 text-accent-icon" />
-                  <h3 className="font-heading text-base font-semibold text-fg">
+                  <h3 className="hm-section-title">
                     Tekrar eden segmentler
                   </h3>
                 </div>
@@ -811,10 +762,10 @@ export function SettingsView({
                         } ${disabled ? 'opacity-45' : ''}`}
                       >
                         <div>
-                          <span className="text-[13px] font-semibold text-fg">
+                          <span className="text-ui font-semibold text-fg">
                             {item.label}
                           </span>
-                          <p className="mt-0.5 text-xs leading-relaxed text-fg-muted">
+                          <p className="mt-0.5 text-meta leading-relaxed text-fg-muted">
                             {item.description}
                           </p>
                         </div>
@@ -830,17 +781,9 @@ export function SettingsView({
                               [item.key]: !prev[item.key],
                             }))
                           }
-                          className={`ui-transition relative inline-flex h-6 w-11 shrink-0 items-center rounded-control border disabled:cursor-not-allowed ${
-                            checked
-                              ? 'border-accent bg-accent'
-                              : 'border-line bg-muted'
-                          }`}
+                          className="hm-switch"
                         >
-                          <span
-                            className={`ui-transition inline-block h-4 w-4 transform rounded-xs bg-on-accent ${
-                              checked ? 'translate-x-5.5' : 'translate-x-0.5'
-                            }`}
-                          />
+                          <span />
                         </button>
                       </div>
                     );
@@ -852,11 +795,11 @@ export function SettingsView({
               <section className="py-5">
                 <div className="flex items-center justify-between gap-4">
                   <div>
-                    <span className="text-[13px] font-semibold text-fg">
+                    <span className="text-ui font-semibold text-fg">
                       Otomatik Tamamlama (AutoSuggest)
                     </span>
-                    <p className="mt-0.5 text-xs leading-relaxed text-fg-muted">
-                      Yazarken terimce karşılıklarını, kaynak etiketlerini ve
+                    <p className="mt-0.5 text-meta leading-relaxed text-fg-muted">
+                      Yazarken sözlükçe karşılıklarını, kaynak etiketlerini ve
                       sayı/bağlantı yer tutucularını imleç altında önerir (
                       <code>Ctrl+Space</code> ile manuel açılabilir,{' '}
                       <code>Tab</code> / <code>Enter</code> ile eklenir).
@@ -873,19 +816,9 @@ export function SettingsView({
                         autoSuggestEnabled: !prev.autoSuggestEnabled,
                       }))
                     }
-                    className={`ui-transition relative inline-flex h-6 w-11 shrink-0 items-center rounded-control border ${
-                      qaDraft.autoSuggestEnabled
-                        ? 'border-accent bg-accent'
-                        : 'border-line bg-muted'
-                    }`}
+                    className="hm-switch"
                   >
-                    <span
-                      className={`ui-transition inline-block h-4 w-4 transform rounded-xs bg-on-accent ${
-                        qaDraft.autoSuggestEnabled
-                          ? 'translate-x-5.5'
-                          : 'translate-x-0.5'
-                      }`}
-                    />
+                    <span />
                   </button>
                 </div>
               </section>
@@ -895,14 +828,14 @@ export function SettingsView({
                 <div className="flex items-center justify-between gap-4">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[13px] font-semibold text-fg">
+                      <span className="text-ui font-semibold text-fg">
                         Tarayıcı Yazım Denetimi (Spellcheck)
                       </span>
-                      <span className="text-xs text-fg-subtle">
+                      <span className="text-meta text-fg-subtle">
                         Anında uygulanır
                       </span>
                     </div>
-                    <p className="mt-0.5 text-xs leading-relaxed text-fg-muted">
+                    <p className="mt-0.5 text-meta leading-relaxed text-fg-muted">
                       Varsayılan olarak kapalıdır (yabancı hedef dillerde
                       yanlış kırmızı alt çizgileri önler). Açıldığında hedef
                       dil koduyla birlikte etkinleşir.
@@ -922,19 +855,9 @@ export function SettingsView({
                       setQaDraft(updated);
                       onSaveQaEditor(updated);
                     }}
-                    className={`ui-transition relative inline-flex h-6 w-11 shrink-0 items-center rounded-control border ${
-                      qaDraft.spellCheckEnabled
-                        ? 'border-accent bg-accent'
-                        : 'border-line bg-muted'
-                    }`}
+                    className="hm-switch"
                   >
-                    <span
-                      className={`ui-transition inline-block h-4 w-4 transform rounded-xs bg-on-accent ${
-                        qaDraft.spellCheckEnabled
-                          ? 'translate-x-5.5'
-                          : 'translate-x-0.5'
-                      }`}
-                    />
+                    <span />
                   </button>
                 </div>
               </section>
@@ -962,8 +885,8 @@ export function SettingsView({
             <>
               {!isDesktop && (
                 <div className="py-4">
-                  <div className="flex items-start gap-2.5 border-l-2 border-warning-bar bg-warning-soft/60 px-3.5 py-2.5 text-xs leading-relaxed text-warning-fg">
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-warning-icon" />
+                  <div className="hm-note">
+                    <AlertCircle aria-hidden="true" />
                     <span>
                       Tarayıcı önizleme modundasınız. OS anahtar kasası ve Rust
                       üzerinden yürütülen Gemini / Yerel LLM çağrıları yalnızca{' '}
@@ -977,12 +900,12 @@ export function SettingsView({
               {/* AI Provider Selector — Connected 2-Segment Radiogroup */}
               <section className="py-5 first:pt-1">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="font-heading text-base font-semibold text-fg">
+                  <h3 className="hm-section-title">
                     AI sağlayıcı
                   </h3>
                   {activeProjectLocalOnly && (
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-warning-fg">
-                      <Lock className="h-3.5 w-3.5 text-warning-icon" />
+                    <span className="inline-flex items-center gap-1.5 text-meta font-semibold text-warning-fg">
+                      <Lock className="h-3.5 w-3.5" aria-hidden="true" />
                       Aktif proje NDA / Yerel Modda
                     </span>
                   )}
@@ -991,7 +914,7 @@ export function SettingsView({
                 <div
                   role="radiogroup"
                   aria-label="AI sağlayıcı seçimi"
-                  className="grid overflow-hidden rounded-control border border-line bg-surface sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-line-subtle"
+                  className="hm-choices sm:grid-cols-2"
                 >
                   {(
                     [
@@ -1023,11 +946,7 @@ export function SettingsView({
                           setProvider(opt.id);
                           setConnectionResult(null);
                         }}
-                        className={`ui-transition flex items-start justify-between gap-2.5 p-3.5 text-left ${
-                          isSelected
-                            ? 'bg-accent-soft text-fg'
-                            : 'bg-surface text-fg-secondary hover:bg-subtle'
-                        }`}
+                        className="hm-choice justify-between"
                       >
                         <div className="flex items-start gap-2.5">
                           <Icon
@@ -1036,10 +955,10 @@ export function SettingsView({
                             }`}
                           />
                           <div>
-                            <span className="block text-[13px] font-semibold text-fg">
+                            <span className="block text-ui font-semibold text-fg">
                               {opt.label}
                             </span>
-                            <span className="mt-0.5 block text-xs leading-snug text-fg-muted">
+                            <span className="mt-0.5 block text-meta leading-snug text-fg-muted">
                               {opt.description}
                             </span>
                           </div>
@@ -1056,12 +975,12 @@ export function SettingsView({
               {/* Semantic AI Enable Switch */}
               <section className="flex items-center justify-between gap-4 py-5">
                 <div>
-                  <p className="text-[13px] font-semibold text-fg">
+                  <p className="text-ui font-semibold text-fg">
                     {provider === 'local'
                       ? 'Yerel LLM Semantik Denetimi'
                       : 'Gemini Yapay Zekâ Denetimi'}
                   </p>
-                  <p className="mt-0.5 text-xs leading-relaxed text-fg-muted">
+                  <p className="mt-0.5 text-meta leading-relaxed text-fg-muted">
                     Sağlayıcı hazır olduğunda üst çubuktaki AI butonundan da
                     doğrudan açıp kapatabilirsiniz.
                   </p>
@@ -1072,17 +991,9 @@ export function SettingsView({
                   aria-checked={aiEnabled}
                   disabled={!isSelectedProviderReady}
                   onClick={() => setAiEnabled((v) => !v)}
-                  className={`ui-transition relative inline-flex h-6 w-11 shrink-0 items-center rounded-control border disabled:cursor-not-allowed disabled:opacity-40 ${
-                    aiEnabled
-                      ? 'border-success-solid bg-success-solid'
-                      : 'border-line bg-muted'
-                  }`}
+                  className="hm-switch"
                 >
-                  <span
-                    className={`ui-transition inline-block h-4 w-4 transform rounded-xs bg-on-accent ${
-                      aiEnabled ? 'translate-x-5.5' : 'translate-x-0.5'
-                    }`}
-                  />
+                  <span />
                 </button>
               </section>
 
@@ -1092,17 +1003,16 @@ export function SettingsView({
                     <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                       <label
                         htmlFor="gemini-api-key"
-                        className="flex items-center gap-1.5 text-[13px] font-semibold text-fg"
+                        className="text-meta font-medium text-fg-secondary"
                       >
-                        <KeyRound className="h-3.5 w-3.5 text-accent-icon" />
                         Gemini API Anahtarı (OS Kasası)
                       </label>
                       {geminiKeyStatus.hasKey && (
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-success-fg">
-                          <ShieldCheck className="h-3.5 w-3.5 text-success-icon" />
+                        <span className="inline-flex items-center gap-1 text-meta font-medium text-fg-secondary">
+                          <ShieldCheck className="h-3.5 w-3.5 text-fg-muted" />
                           OS Kasasında Kayıtlı
                           {geminiKeyStatus.maskedHint && (
-                            <span className="ml-0.5 font-mono text-xs opacity-85">
+                            <span className="ml-0.5 font-mono text-meta">
                               ({geminiKeyStatus.maskedHint})
                             </span>
                           )}
@@ -1111,12 +1021,12 @@ export function SettingsView({
                     </div>
 
                     {geminiKeyStatus.hasKey && !isEditingGeminiKey ? (
-                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-line-subtle bg-subtle px-3.5 py-2.5">
-                        <span className="text-xs text-fg-secondary">
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-control bg-muted px-3 py-2">
+                        <span className="text-meta text-fg-secondary">
                           Anahtar işletim sistemi kasasında şifreli tutulur;
                           önyüzde düz metin olarak gösterilmez.
                         </span>
-                        <div className="inline-flex overflow-hidden rounded-control border border-line bg-surface divide-x divide-line-subtle">
+                        <div className="inline-flex flex-wrap items-center gap-1">
                           <button
                             type="button"
                             disabled={isSavingGeminiKey}
@@ -1124,7 +1034,7 @@ export function SettingsView({
                               setIsEditingGeminiKey(true);
                               setGeminiKeyDraft('');
                             }}
-                            className="ui-transition px-2.5 py-1.5 text-xs font-medium text-fg hover:bg-subtle"
+                            className="hm-btn hm-btn-sm"
                           >
                             Değiştir
                           </button>
@@ -1132,9 +1042,9 @@ export function SettingsView({
                             type="button"
                             disabled={isSavingGeminiKey}
                             onClick={() => void handleDeleteGeminiKeyNow()}
-                            className="ui-transition inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-danger-fg hover:bg-danger-soft"
+                            className="hm-btn hm-btn-danger hm-btn-sm"
                           >
-                            <Trash2 className="h-3 w-3" />
+                            <Trash2 aria-hidden="true" />
                             Sil
                           </button>
                         </div>
@@ -1151,12 +1061,12 @@ export function SettingsView({
                             }
                             placeholder="AIzaSy..."
                             autoComplete="off"
-                            className="w-full rounded-control border border-line bg-input py-2 pl-3 pr-10 font-mono text-[13px] text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
+                            className="hm-field w-full pl-3 pr-10 font-mono"
                           />
                           <button
                             type="button"
                             onClick={() => setShowGeminiKey((v) => !v)}
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-xs p-1 text-fg-muted hover:text-fg"
+                            className="hm-btn hm-btn-icon hm-btn-sm absolute right-1 top-1/2 -translate-y-1/2"
                             aria-label={
                               showGeminiKey
                                 ? 'Anahtarı gizle'
@@ -1164,9 +1074,9 @@ export function SettingsView({
                             }
                           >
                             {showGeminiKey ? (
-                              <EyeOff className="h-4 w-4" />
+                              <EyeOff aria-hidden="true" />
                             ) : (
-                              <Eye className="h-4 w-4" />
+                              <Eye aria-hidden="true" />
                             )}
                           </button>
                         </div>
@@ -1176,12 +1086,12 @@ export function SettingsView({
                             isSavingGeminiKey || !geminiKeyDraft.trim()
                           }
                           onClick={() => void handleSaveGeminiKeyNow()}
-                          className="ui-transition inline-flex items-center gap-1.5 rounded-control bg-accent px-3 py-2 text-xs font-semibold text-on-accent hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-45"
+                          className="hm-btn hm-btn-tonal"
                         >
                           {isSavingGeminiKey ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            <Loader2 className="animate-spin" />
                           ) : (
-                            <Lock className="h-3.5 w-3.5" />
+                            <Lock aria-hidden="true" />
                           )}
                           Kasaya Kaydet
                         </button>
@@ -1192,7 +1102,7 @@ export function SettingsView({
                               setIsEditingGeminiKey(false);
                               setGeminiKeyDraft('');
                             }}
-                            className="ui-transition rounded-control border border-line bg-surface px-2.5 py-2 text-xs font-medium text-fg-secondary hover:bg-subtle"
+                            className="hm-btn"
                           >
                             İptal
                           </button>
@@ -1200,8 +1110,8 @@ export function SettingsView({
                       </div>
                     )}
 
-                    <p className="mt-2 flex items-start gap-1.5 text-xs leading-relaxed text-fg-muted">
-                      <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success-icon" />
+                    <p className="mt-2 flex items-start gap-1.5 text-meta leading-relaxed text-fg-muted">
+                      <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-fg-muted" />
                       <span>
                         API anahtarınız işletim sistemi anahtar kasasında
                         (Windows Credential Manager / macOS Keychain / Linux
@@ -1216,7 +1126,7 @@ export function SettingsView({
                     <div>
                       <label
                         htmlFor="gemini-model"
-                        className="mb-1.5 block text-[13px] font-medium text-fg"
+                        className="hm-label"
                       >
                         Gemini modeli
                       </label>
@@ -1224,13 +1134,12 @@ export function SettingsView({
                         id="gemini-model"
                         value={geminiModel}
                         onChange={(e) => setGeminiModel(e.target.value)}
-                        className="w-full rounded-control border border-line bg-input px-3 py-2 text-[13px] text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
+                        className="hm-field w-full"
                       >
                         {AVAILABLE_GEMINI_MODELS.map((m) => (
                           <option
                             key={m.id}
                             value={m.id}
-                            className="bg-elevated text-fg"
                           >
                             {m.label}
                           </option>
@@ -1242,12 +1151,12 @@ export function SettingsView({
                       type="button"
                       disabled={isTestingConnection || !geminiKeyStatus.hasKey}
                       onClick={() => void handleTestConnection()}
-                      className="ui-transition inline-flex items-center justify-center gap-1.5 rounded-control border border-line bg-surface px-3.5 py-2 text-[13px] font-medium text-fg hover:border-accent-border hover:bg-accent-soft hover:text-accent-fg disabled:cursor-not-allowed disabled:opacity-45"
+                      className="hm-btn hm-btn-tonal"
                     >
                       {isTestingConnection ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <Loader2 className="animate-spin" />
                       ) : (
-                        <RefreshCw className="h-3.5 w-3.5" />
+                        <RefreshCw aria-hidden="true" />
                       )}
                       Bağlantıyı Test Et
                     </button>
@@ -1259,33 +1168,25 @@ export function SettingsView({
                     <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
                       <label
                         htmlFor="local-llm-url"
-                        className="text-[13px] font-semibold text-fg"
+                        className="text-meta font-medium text-fg-secondary"
                       >
                         Sunucu adresi (OpenAI-uyumlu Base URL)
                       </label>
-                      <div className="inline-flex overflow-hidden rounded-control border border-line bg-surface divide-x divide-line-subtle">
+                      <div className="hm-seg">
                         <button
                           type="button"
                           onClick={() =>
                             setLocalBaseUrl(DEFAULT_LOCAL_LLM_BASE_URL)
                           }
-                          className={`ui-transition px-2.5 py-1 text-xs font-medium ${
-                            localBaseUrl.trim() ===
-                            DEFAULT_LOCAL_LLM_BASE_URL
-                              ? 'bg-accent-soft font-semibold text-accent-fg'
-                              : 'text-fg-muted hover:bg-subtle hover:text-fg'
-                          }`}
+                          aria-pressed={localBaseUrl.trim() ===
+                            DEFAULT_LOCAL_LLM_BASE_URL}
                         >
                           Ollama (11434)
                         </button>
                         <button
                           type="button"
                           onClick={() => setLocalBaseUrl(LM_STUDIO_BASE_URL)}
-                          className={`ui-transition px-2.5 py-1 text-xs font-medium ${
-                            localBaseUrl.trim() === LM_STUDIO_BASE_URL
-                              ? 'bg-accent-soft font-semibold text-accent-fg'
-                              : 'text-fg-muted hover:bg-subtle hover:text-fg'
-                          }`}
+                          aria-pressed={localBaseUrl.trim() === LM_STUDIO_BASE_URL}
                         >
                           LM Studio (1234)
                         </button>
@@ -1297,14 +1198,14 @@ export function SettingsView({
                       value={localBaseUrl}
                       onChange={(e) => setLocalBaseUrl(e.target.value)}
                       placeholder="http://localhost:11434/v1"
-                      className="w-full rounded-control border border-line bg-input px-3 py-2 font-mono text-[13px] text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
+                      className="hm-field w-full font-mono"
                     />
                   </div>
 
                   <div>
                     <label
                       htmlFor="local-llm-model"
-                      className="mb-1.5 block text-[13px] font-semibold text-fg"
+                      className="hm-label"
                     >
                       Model adı
                     </label>
@@ -1315,18 +1216,18 @@ export function SettingsView({
                         value={localModel}
                         onChange={(e) => setLocalModel(e.target.value)}
                         placeholder="qwen3:14b, gemma3:12b..."
-                        className="min-w-[200px] flex-1 rounded-control border border-line bg-input px-3 py-2 font-mono text-[13px] text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
+                        className="hm-field min-w-[200px] flex-1 font-mono"
                       />
                       <button
                         type="button"
                         disabled={isTestingConnection}
                         onClick={() => void handleTestConnection()}
-                        className="ui-transition inline-flex items-center gap-1.5 rounded-control border border-accent-border bg-accent-soft px-3 py-2 text-xs font-semibold text-accent-fg hover:bg-accent-soft-hover disabled:cursor-not-allowed disabled:opacity-45"
+                        className="hm-btn hm-btn-tonal"
                       >
                         {isTestingConnection ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          <Loader2 className="animate-spin" />
                         ) : (
-                          <RefreshCw className="h-3.5 w-3.5" />
+                          <RefreshCw aria-hidden="true" />
                         )}
                         Modelleri Getir / Bağlantıyı Test Et
                       </button>
@@ -1334,7 +1235,7 @@ export function SettingsView({
 
                     {discoveredModels.length > 0 && (
                       <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                        <span className="text-xs text-fg-muted">
+                        <span className="text-meta text-fg-muted">
                           Bulunan modeller:
                         </span>
                         {discoveredModels.map((m) => (
@@ -1342,11 +1243,8 @@ export function SettingsView({
                             key={m}
                             type="button"
                             onClick={() => setLocalModel(m)}
-                            className={`ui-transition rounded-xs border px-2 py-0.5 font-mono text-xs ${
-                              localModel.trim() === m
-                                ? 'border-accent bg-accent text-on-accent'
-                                : 'border-line bg-surface text-fg-secondary hover:border-accent-border hover:bg-accent-soft hover:text-accent-fg'
-                            }`}
+                            aria-pressed={localModel.trim() === m}
+                            className="hm-btn hm-btn-tonal hm-btn-sm font-mono"
                           >
                             {m}
                           </button>
@@ -1360,14 +1258,13 @@ export function SettingsView({
                     <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
                       <label
                         htmlFor="local-llm-token"
-                        className="flex items-center gap-1.5 text-xs font-semibold text-fg-secondary"
+                        className="text-meta font-medium text-fg-secondary"
                       >
-                        <KeyRound className="h-3.5 w-3.5 text-fg-muted" />
                         İsteğe bağlı yerel erişim token&apos;ı (OS Kasası)
                       </label>
                       {localTokenStatus.hasKey && (
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-success-fg">
-                          <ShieldCheck className="h-3 w-3 text-success-icon" />
+                        <span className="inline-flex items-center gap-1 text-meta font-medium text-fg-secondary">
+                          <ShieldCheck className="h-3.5 w-3.5 text-fg-muted" />
                           Kayıtlı{' '}
                           {localTokenStatus.maskedHint
                             ? `(${localTokenStatus.maskedHint})`
@@ -1377,14 +1274,14 @@ export function SettingsView({
                     </div>
 
                     {localTokenStatus.hasKey && !isEditingLocalToken ? (
-                      <div className="flex items-center justify-between gap-2 rounded-control border border-line-subtle bg-subtle px-3 py-2 text-xs text-fg-muted">
+                      <div className="flex items-center justify-between gap-2 rounded-control bg-muted px-3 py-2 text-meta text-fg-secondary">
                         <span>Yerel Bearer token OS kasasında saklanıyor.</span>
-                        <div className="inline-flex overflow-hidden rounded-control border border-line bg-surface divide-x divide-line-subtle">
+                        <div className="inline-flex flex-wrap items-center gap-1">
                           <button
                             type="button"
                             disabled={isSavingLocalToken}
                             onClick={() => setIsEditingLocalToken(true)}
-                            className="ui-transition px-2 py-1 text-xs font-medium text-fg hover:bg-subtle"
+                            className="hm-btn hm-btn-sm"
                           >
                             Değiştir
                           </button>
@@ -1392,7 +1289,7 @@ export function SettingsView({
                             type="button"
                             disabled={isSavingLocalToken}
                             onClick={() => void handleDeleteLocalTokenNow()}
-                            className="ui-transition px-2 py-1 text-xs font-medium text-danger-fg hover:bg-danger-soft"
+                            className="hm-btn hm-btn-danger hm-btn-sm"
                           >
                             Sil
                           </button>
@@ -1410,12 +1307,12 @@ export function SettingsView({
                             }
                             placeholder="Ollama / LM Studio için genelde boş bırakılır"
                             autoComplete="off"
-                            className="w-full rounded-control border border-line bg-input py-1.5 pl-3 pr-9 font-mono text-xs text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
+                            className="hm-field w-full pl-3 pr-9 font-mono"
                           />
                           <button
                             type="button"
                             onClick={() => setShowLocalToken((v) => !v)}
-                            className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-fg-muted hover:text-fg"
+                            className="hm-btn hm-btn-icon hm-btn-sm absolute right-1 top-1/2 -translate-y-1/2"
                             aria-label={
                               showLocalToken
                                 ? 'Token gizle'
@@ -1423,9 +1320,9 @@ export function SettingsView({
                             }
                           >
                             {showLocalToken ? (
-                              <EyeOff className="h-3.5 w-3.5" />
+                              <EyeOff aria-hidden="true" />
                             ) : (
-                              <Eye className="h-3.5 w-3.5" />
+                              <Eye aria-hidden="true" />
                             )}
                           </button>
                         </div>
@@ -1434,7 +1331,7 @@ export function SettingsView({
                             type="button"
                             disabled={isSavingLocalToken}
                             onClick={() => void handleSaveLocalTokenNow()}
-                            className="ui-transition rounded-control bg-accent px-2.5 py-1.5 text-xs font-semibold text-on-accent hover:bg-accent-hover"
+                            className="hm-btn hm-btn-tonal"
                           >
                             Kaydet
                           </button>
@@ -1446,7 +1343,7 @@ export function SettingsView({
                               setIsEditingLocalToken(false);
                               setLocalTokenDraft('');
                             }}
-                            className="ui-transition rounded-control border border-line bg-surface px-2.5 py-1.5 text-xs text-fg-secondary hover:bg-subtle"
+                            className="hm-btn"
                           >
                             İptal
                           </button>
@@ -1460,43 +1357,36 @@ export function SettingsView({
               {/* AGT Tone Profile & Ghost-Text Suggestion Mode */}
               <section className="space-y-4 py-5">
                 <div>
-                  <h3 className="font-heading text-base font-semibold text-fg">
+                  <h3 className="hm-section-title">
                     AGT ön çeviri üslubu ve öneri sunumu
                   </h3>
-                  <p className="mt-0.5 text-xs text-fg-muted">
+                  <p className="mt-0.5 text-meta text-fg-muted">
                     Her AI ön çeviri isteği otomatik olarak en yakın 5 TM
                     eşleşmesini, aktif sözlükçe terimlerini, komşu segmentleri
                     ve seçili ton profilini enjekte eder.
                   </p>
                 </div>
 
-                <div className="grid overflow-hidden rounded-control border border-line bg-surface sm:grid-cols-2 divide-y sm:divide-y-0 divide-line-subtle">
-                  {AI_TONE_PROFILES.map((opt, idx) => {
+                <div className="hm-choices sm:grid-cols-2">
+                  {AI_TONE_PROFILES.map((opt) => {
                     const isSelected = toneProfile === opt.id;
                     return (
                       <button
                         key={opt.id}
                         type="button"
                         onClick={() => setToneProfile(opt.id)}
-                        className={`ui-transition p-3 text-left ${
-                          idx >= 2 ? 'sm:border-t sm:border-line-subtle' : ''
-                        } ${
-                          idx % 2 === 1 ? 'sm:border-l sm:border-line-subtle' : ''
-                        } ${
-                          isSelected
-                            ? 'bg-accent-soft text-fg'
-                            : 'bg-surface hover:bg-subtle'
-                        }`}
+                        aria-pressed={isSelected}
+                        className="hm-choice flex-col !gap-0"
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[13px] font-semibold text-fg">
+                        <div className="flex w-full items-center justify-between gap-2">
+                          <span className="text-ui font-semibold text-fg">
                             {opt.label}
                           </span>
                           {isSelected && (
-                            <Check className="h-3.5 w-3.5 text-accent-icon" />
+                            <Check className="h-4 w-4 shrink-0 text-accent-icon" />
                           )}
                         </div>
-                        <div className="mt-0.5 text-xs text-fg-muted">
+                        <div className="mt-0.5 text-meta text-fg-muted">
                           {opt.description}
                         </div>
                       </button>
@@ -1506,10 +1396,10 @@ export function SettingsView({
 
                 <div className="flex items-center justify-between gap-4 pt-1">
                   <div>
-                    <span className="text-[13px] font-semibold text-fg">
+                    <span className="text-ui font-semibold text-fg">
                       Öneriyi yan panelde / hayalet metin olarak göster
                     </span>
-                    <p className="mt-0.5 text-xs leading-relaxed text-fg-muted">
+                    <p className="mt-0.5 text-meta leading-relaxed text-fg-muted">
                       Dilsel önyüklemeyi (MT-speak) azaltmak için hedef
                       kutusuna doğrudan yazmak yerine öneriyi hayalet metin ve
                       yan panel kartı olarak gösterir; <code>Tab</code> veya
@@ -1526,19 +1416,9 @@ export function SettingsView({
                         prev === 'ghost' ? 'direct' : 'ghost'
                       )
                     }
-                    className={`ui-transition relative inline-flex h-6 w-11 shrink-0 items-center rounded-control border ${
-                      suggestionMode === 'ghost'
-                        ? 'border-accent bg-accent'
-                        : 'border-line bg-muted'
-                    }`}
+                    className="hm-switch"
                   >
-                    <span
-                      className={`ui-transition inline-block h-4 w-4 transform rounded-xs bg-on-accent ${
-                        suggestionMode === 'ghost'
-                          ? 'translate-x-5.5'
-                          : 'translate-x-0.5'
-                      }`}
-                    />
+                    <span />
                   </button>
                 </div>
               </section>
@@ -1547,34 +1427,32 @@ export function SettingsView({
               {connectionResult && (
                 <div className="py-4">
                   <div
-                    className={`flex items-start gap-2 border-l-2 px-3.5 py-2.5 text-xs leading-relaxed ${
-                      connectionResult.ok
-                        ? 'border-success-bar bg-success-soft/60 text-success-fg'
-                        : 'border-danger-bar bg-danger-soft/60 text-danger-fg'
+                    className={`hm-note ${
+                      connectionResult.ok ? 'hm-note-success' : 'hm-note-danger'
                     }`}
                   >
                     {connectionResult.ok ? (
-                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success-icon" />
+                      <CheckCircle2 aria-hidden="true" />
                     ) : (
-                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-danger-icon" />
+                      <AlertCircle aria-hidden="true" />
                     )}
                     <span>{connectionResult.message}</span>
                   </div>
                 </div>
               )}
 
-              <section className="py-5 text-xs text-fg-muted">
+              <section className="py-5 text-meta text-fg-muted">
                 <p className="font-semibold text-fg">
                   Yapay Zekâ QA hangi başlıkları kontrol eder?
                 </p>
                 <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1">
-                  <li className="font-medium text-danger-fg">
+                  <li>
                     Anlam Kayması (Mistranslation)
                   </li>
-                  <li className="font-medium text-warning-fg">
+                  <li>
                     Üslup / Register Tutarsızlığı
                   </li>
-                  <li className="font-medium text-info-fg">
+                  <li>
                     Çeviri Kokusu (Unnatural Phrasing)
                   </li>
                 </ul>
@@ -1585,15 +1463,15 @@ export function SettingsView({
 
         <div className="mt-2 flex items-center justify-end border-t border-line-subtle pt-4">
           {activeTab === 'shortcuts' ? (
-            <span className="text-xs text-fg-muted">
+            <span className="text-meta text-fg-muted">
               Kısayol değişiklikleri anında uygulanır ve otomatik kaydedilir.
             </span>
           ) : (
             <button
               type="submit"
-              className="ui-transition inline-flex items-center gap-1.5 rounded-control bg-accent px-4 py-2 text-[13px] font-semibold text-on-accent hover:bg-accent-hover"
+              className="hm-btn hm-btn-primary"
             >
-              <Check className="h-3.5 w-3.5" />
+              <Check aria-hidden="true" />
               Ayarları Kaydet
             </button>
           )}
@@ -1602,8 +1480,8 @@ export function SettingsView({
 
       {/* Quiet Hairline Brand & Version Footer */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line-subtle pt-4">
-        <HermesLogo variant="horizontal" size={20} showBadge />
-        <span className="text-xs tabular-nums text-fg-muted">
+        <HermesLogo variant="horizontal" size={20} />
+        <span className="text-meta tabular-nums text-fg-muted">
           v{__APP_VERSION__}
         </span>
       </div>

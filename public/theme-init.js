@@ -1,5 +1,5 @@
 (function () {
-  var STORAGE_KEY = 'lingoguard_theme';
+  var STORAGE_KEY = 'hermes_theme';
   var pref = 'light';
   try {
     var stored = window.localStorage.getItem(STORAGE_KEY);

@@ -12,7 +12,7 @@ import {
 export type ThemePreference = 'light' | 'dark' | 'system';
 export type ResolvedTheme = 'light' | 'dark';
 
-export const THEME_STORAGE_KEY = 'lingoguard_theme';
+export const THEME_STORAGE_KEY = 'hermes_theme';
 
 interface ThemeContextValue {
   themePreference: ThemePreference;

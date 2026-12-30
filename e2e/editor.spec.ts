@@ -552,4 +552,27 @@ test.describe('Hermes CAT — Core UI E2E Flows', () => {
       statusBar.locator('[data-testid="statusbar-shortcut-profile"]')
     ).toContainText('Hermes');
   });
+
+  test('typing a second sentence in a plain-text project stays in its own segment', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: /Örnek/ }).first().click();
+    const target = (id: string) =>
+      page.locator(`[data-segment-target-id="${id}"]`).first();
+    const secondBefore = await target('seg-2').innerText();
+
+    await target('seg-1').click();
+    await page.locator('.cm-content[data-segment-target-id="seg-1"]').waitFor();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.type(' Kon');
+
+    await expect(target('seg-1')).toHaveText(/geldiniz\. Kon$/);
+    await expect(target('seg-2')).toHaveText(secondBefore);
+
+    // Clearing a target must not pull the next translation up
+    await page.keyboard.press('Control+A');
+    await page.keyboard.press('Delete');
+    await expect(target('seg-2')).toHaveText(secondBefore);
+  });
 });

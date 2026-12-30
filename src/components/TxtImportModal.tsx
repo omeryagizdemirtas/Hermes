@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlignLeft, Check, FileText, ListTree, X } from 'lucide-react';
+import { AlignLeft, Check, ListTree, X } from 'lucide-react';
 import type { TxtSegmentationMode } from '../types/qa';
 
 interface TxtImportModalProps {
@@ -80,30 +80,27 @@ export function TxtImportModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-xs"
+      className="hm-scrim z-[60]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="txt-import-modal-title"
       onClick={onCancel}
     >
       <div
-        className="w-full max-w-lg overflow-hidden rounded-modal border border-line bg-elevated shadow-modal"
+        className="hm-dialog max-w-lg"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-line-subtle px-5 py-4">
+        <div className="hm-dialog-head">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-card border border-accent-border bg-accent-soft text-accent-icon">
-              <FileText className="h-5 w-5" />
-            </div>
             <div>
               <h2
                 id="txt-import-modal-title"
-                className="font-heading text-[15px] font-bold text-fg"
+                className="hm-dialog-title"
               >
-                Düz Metin (.txt) İçe Aktarma Modu
+                Düz metin nasıl bölünsün?
               </h2>
-              <p className="mt-0.5 text-xs text-fg-muted">
+              <p className="hm-help">
                 {fileName}
               </p>
             </div>
@@ -112,23 +109,23 @@ export function TxtImportModal({
             type="button"
             onClick={onCancel}
             aria-label="Kapat"
-            className="rounded-control p-1.5 text-fg-muted transition hover:bg-subtle hover:text-fg"
+            className="hm-btn hm-btn-icon"
           >
-            <X className="h-4 w-4" />
+            <X aria-hidden="true" />
           </button>
         </div>
 
         {/* Mode Selection */}
-        <div className="space-y-3 p-5">
-          <p className="text-[13px] leading-relaxed text-fg-secondary">
-            Metnin segmentlere nasıl ayrılacağını seçin. Orijinal boş satırlar ve
+        <div className="hm-dialog-body space-y-3">
+          <p className="hm-dialog-desc">
+            Boş satırlar ve
             paragraf aralıkları dışa aktarımda otomatik korunur.
           </p>
 
           <div
             role="radiogroup"
             aria-label="TXT segmentasyon modu"
-            className="space-y-2.5"
+            className="hm-choices"
           >
             {options.map((opt) => {
               const Icon = opt.icon;
@@ -140,50 +137,32 @@ export function TxtImportModal({
                   role="radio"
                   aria-checked={isSelected}
                   onClick={() => setSelectedMode(opt.id)}
-                  className={`flex w-full items-start justify-between gap-3 rounded-card border p-3.5 text-left transition ${
-                    isSelected
-                      ? 'border-accent bg-accent-soft ring-1 ring-accent-border'
-                      : 'border-line-subtle bg-surface hover:border-line hover:bg-subtle'
-                  }`}
+                  className="hm-choice w-full justify-between"
                 >
                   <div className="flex items-start gap-3">
-                    <span
-                      className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-control border ${
-                        isSelected
-                          ? 'border-accent-border bg-surface text-accent-icon'
-                          : 'border-line-subtle bg-subtle text-fg-muted'
-                      }`}
-                    >
-                      <Icon className="h-4 w-4" />
-                    </span>
+                    <Icon className="mt-0.5 h-4 w-4 shrink-0 text-fg-muted" />
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[13.5px] font-semibold text-fg">
+                        <span className="text-ui font-semibold text-fg">
                           {opt.title}
                         </span>
                         {opt.badge && (
-                          <span className="rounded-badge border border-accent-border bg-surface px-1.5 py-0.5 text-[11px] font-semibold text-accent-fg">
+                          <span className="text-meta text-accent-fg">
                             {opt.badge}
                           </span>
                         )}
-                        <span className="rounded-badge bg-muted px-1.5 py-0.5 text-xs font-medium tabular-nums text-fg-secondary">
+                        <span className="text-meta tabular-nums text-fg-muted">
                           {opt.count} segment
                         </span>
                       </div>
-                      <p className="mt-1 text-xs leading-relaxed text-fg-muted">
+                      <p className="mt-1 text-meta leading-relaxed text-fg-muted">
                         {opt.description}
                       </p>
                     </div>
                   </div>
-                  <span
-                    className={`mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-xs border ${
-                      isSelected
-                        ? 'border-accent bg-accent text-on-accent'
-                        : 'border-line bg-input'
-                    }`}
-                  >
-                    {isSelected && <Check className="h-3 w-3" />}
-                  </span>
+                  {isSelected && (
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-accent-icon" />
+                  )}
                 </button>
               );
             })}
@@ -191,20 +170,19 @@ export function TxtImportModal({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-end gap-2 border-t border-line-subtle bg-subtle px-5 py-3.5">
+        <div className="hm-dialog-foot">
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-control border border-line bg-surface px-3.5 py-2 text-[13px] font-medium text-fg-secondary transition hover:bg-subtle-hover"
+            className="hm-btn hm-btn-lg hm-btn-tonal"
           >
             İptal
           </button>
           <button
             type="button"
             onClick={() => onConfirm(selectedMode)}
-            className="inline-flex items-center gap-1.5 rounded-control bg-accent px-4 py-2 text-[13px] font-semibold text-on-accent shadow-xs transition hover:bg-accent-hover"
+            className="hm-btn hm-btn-lg hm-btn-primary tabular-nums"
           >
-            <FileText className="h-3.5 w-3.5" />
             İçe Aktar ({selectedMode === 'paragraph' ? paragraphCount : sentenceCount} segment)
           </button>
         </div>

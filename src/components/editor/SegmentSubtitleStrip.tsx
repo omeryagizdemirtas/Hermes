@@ -13,23 +13,23 @@ export function SegmentSubtitleStrip({
   metrics,
 }: SegmentSubtitleStripProps) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle pb-2 text-xs tabular-nums">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pl-[54px] text-micro tabular-nums text-fg-subtle">
       <div className="flex flex-wrap items-center gap-3">
-        <span className="inline-flex items-center gap-1.5 font-medium text-fuchsia-fg">
-          <Clock className="h-3.5 w-3.5" />
+        <span className="inline-flex items-center gap-1">
+          <Clock className="h-3 w-3" />
           {meta.startTime} → {meta.endTime}
         </span>
-        <span className="text-fg-muted">
+        <span>
           {metrics.durationSec} sn
         </span>
       </div>
 
       <div className="flex flex-wrap items-center gap-2.5 tabular-nums">
         <span
-          className={`inline-flex items-center gap-1 rounded-xs px-1.5 py-0.5 font-semibold ${
+          className={`inline-flex items-center gap-1  ${
             metrics.cpsExceeded
-              ? 'bg-danger-soft text-danger-fg'
-              : 'text-fg-secondary'
+              ? 'font-semibold text-danger-fg'
+              : ''
           }`}
         >
           {metrics.cpsExceeded && (
@@ -39,10 +39,10 @@ export function SegmentSubtitleStrip({
         </span>
 
         <span
-          className={`inline-flex items-center gap-1 rounded-xs px-1.5 py-0.5 font-semibold ${
+          className={`inline-flex items-center gap-1  ${
             metrics.lineLengthExceeded
-              ? 'bg-warning-soft text-warning-fg'
-              : 'text-fg-secondary'
+              ? 'font-semibold text-warning-fg'
+              : ''
           }`}
         >
           {metrics.lineLengthExceeded && (

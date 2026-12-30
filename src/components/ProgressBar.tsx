@@ -66,7 +66,7 @@ export function ProgressBar({
           </span>
           <span className="hidden text-fg-subtle xl:inline">
             Kısayol: Hedef kutusunda{' '}
-            <kbd className="rounded-xs border border-line bg-subtle px-1 py-0.5 font-mono text-micro text-fg-secondary">
+            <kbd className="hm-kbd">
               Ctrl+Enter
             </kbd>{' '}
             ile onayla &amp; sonrakine geç

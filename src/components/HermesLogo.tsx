@@ -136,7 +136,7 @@ export function HermesLogo({
       {markSvg}
       <span className="inline-flex items-baseline gap-2">
         <WordmarkTag
-          className={`font-heading text-[16px] font-semibold leading-none tracking-[-0.02em] ${wordmarkColorClass}`}
+          className={`text-[16px] font-semibold leading-none tracking-[-0.02em] ${wordmarkColorClass}`}
         >
           Hermes
         </WordmarkTag>

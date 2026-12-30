@@ -59,7 +59,7 @@ export function FindReplaceBar({
 
   return (
     <div
-      className="border-b border-line-subtle bg-subtle px-4 py-3"
+      className="border-b border-line-subtle bg-surface px-2 py-1.5"
       role="region"
       aria-label="Bul ve Değiştir"
     >
@@ -73,13 +73,9 @@ export function FindReplaceBar({
             showReplace ? 'Değiştir satırını gizle' : 'Değiştir satırını göster'
           }
           title="Bul & Değiştir (Ctrl+H)"
-          className={`inline-flex h-8 w-8 items-center justify-center rounded-control border transition ${
-            showReplace
-              ? 'border-accent-border bg-accent-soft text-accent-fg'
-              : 'border-line bg-surface text-fg-secondary hover:bg-subtle-hover'
-          }`}
+          className="hm-btn hm-btn-icon"
         >
-          <Replace className="h-3.5 w-3.5" />
+          <Replace aria-hidden="true" />
         </button>
 
         <div className="relative min-w-[200px] flex-1">
@@ -102,9 +98,9 @@ export function FindReplaceBar({
               }
             }}
             placeholder="Kaynak veya hedef metinde ara..."
-            className="w-full rounded-control border border-line bg-input py-1.5 pl-8 pr-24 text-[13px] text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
+            className="hm-field h-7 w-full pl-8 pr-24"
           />
-          <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs tabular-nums text-fg-muted">
+          <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-meta tabular-nums text-fg-muted">
             {findQuery
               ? totalMatches > 0
                 ? `${currentMatchIndex + 1} / ${totalMatches}`
@@ -115,7 +111,7 @@ export function FindReplaceBar({
 
         {/* Scope Selector */}
         <div
-          className="inline-flex rounded-control border border-line-subtle bg-surface p-0.5 text-[13px]"
+          className="hm-seg"
           role="group"
           aria-label="Arama kapsamı"
         >
@@ -130,11 +126,7 @@ export function FindReplaceBar({
               key={item.id}
               type="button"
               onClick={() => onScopeChange(item.id)}
-              className={`ui-transition rounded-badge px-2.5 py-1 font-medium ${
-                scope === item.id
-                  ? 'bg-accent-soft font-semibold text-accent-fg'
-                  : 'text-fg-muted hover:text-fg'
-              }`}
+              aria-pressed={scope === item.id}
             >
               {item.label}
             </button>
@@ -142,17 +134,13 @@ export function FindReplaceBar({
         </div>
 
         {/* Connected Case + Prev / Next Controls */}
-        <div className="inline-flex items-stretch overflow-hidden rounded-control border border-line bg-surface divide-x divide-line-subtle">
+        <div className="inline-flex items-center gap-0.5">
           <button
             type="button"
             onClick={onToggleCaseSensitive}
             aria-pressed={caseSensitive}
             title="Büyük/küçük harf duyarlı"
-            className={`ui-transition px-2.5 py-1.5 text-[13px] font-semibold ${
-              caseSensitive
-                ? 'bg-accent-soft text-accent-fg'
-                : 'text-fg-muted hover:bg-subtle hover:text-fg'
-            }`}
+            className="hm-btn hm-btn-icon"
           >
             Aa
           </button>
@@ -162,7 +150,7 @@ export function FindReplaceBar({
             onClick={onPrevMatch}
             aria-label="Önceki eşleşme"
             title="Önceki eşleşme (Shift+Enter)"
-            className="ui-transition p-1.5 text-fg-secondary hover:bg-subtle disabled:opacity-40"
+            className="hm-btn hm-btn-icon"
           >
             <ChevronUp className="h-3.5 w-3.5" />
           </button>
@@ -172,7 +160,7 @@ export function FindReplaceBar({
             onClick={onNextMatch}
             aria-label="Sonraki eşleşme"
             title="Sonraki eşleşme (Enter)"
-            className="ui-transition p-1.5 text-fg-secondary hover:bg-subtle disabled:opacity-40"
+            className="hm-btn hm-btn-icon"
           >
             <ChevronDown className="h-3.5 w-3.5" />
           </button>
@@ -183,7 +171,7 @@ export function FindReplaceBar({
           onClick={onClose}
           aria-label="Arama çubuğunu kapat"
           title="Kapat (Esc)"
-          className="rounded-control p-1.5 text-fg-muted transition hover:bg-subtle-hover hover:text-fg"
+          className="hm-btn hm-btn-icon"
         >
           <X className="h-4 w-4" />
         </button>
@@ -191,7 +179,7 @@ export function FindReplaceBar({
 
       {/* Replace Row (Ctrl+H) */}
       {showReplace && (
-        <div className="mt-2.5 flex flex-wrap items-center gap-2 pl-10">
+        <div className="mt-1.5 flex flex-wrap items-center gap-2 pl-9">
           <input
             id="editor-replace-input"
             type="text"
@@ -208,14 +196,14 @@ export function FindReplaceBar({
               }
             }}
             placeholder="Hedef segmentlerde bununla değiştir..."
-            className="min-w-[200px] flex-1 rounded-control border border-line bg-input px-3 py-1.5 text-[13px] text-fg placeholder:text-fg-subtle focus:border-success-solid focus:outline-none focus:ring-2 focus:ring-success-ring"
+            className="hm-field h-7 min-w-[200px] flex-1"
           />
 
           <button
             type="button"
             disabled={!findQuery || targetMatchCount === 0}
             onClick={onReplaceCurrent}
-            className="inline-flex items-center gap-1.5 rounded-control border border-success-border bg-success-soft px-3 py-1.5 text-xs font-semibold text-success-fg transition hover:bg-success-soft-hover disabled:cursor-not-allowed disabled:opacity-40"
+            className="hm-btn hm-btn-tonal"
           >
             <Replace className="h-3.5 w-3.5" />
             Değiştir
@@ -225,14 +213,14 @@ export function FindReplaceBar({
             type="button"
             disabled={!findQuery || targetMatchCount === 0}
             onClick={onReplaceAll}
-            className="inline-flex items-center gap-1.5 rounded-control bg-success-solid px-3 py-1.5 text-xs font-semibold text-success-on-solid transition hover:bg-success-solid-hover disabled:cursor-not-allowed disabled:opacity-40"
+            className="hm-btn hm-btn-tonal tabular-nums"
           >
             <ReplaceAll className="h-3.5 w-3.5" />
             Tümünü Değiştir ({targetMatchCount})
           </button>
 
-          <span className="inline-flex items-center gap-1 text-xs text-fg-muted">
-            <ShieldCheck className="h-3.5 w-3.5 text-cyan-icon" />
+          <span className="inline-flex items-center gap-1 text-meta text-fg-muted">
+            <ShieldCheck className="h-3.5 w-3.5" />
             Etiketler korunur
           </span>
         </div>

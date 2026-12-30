@@ -1,127 +1,86 @@
-# Hermes Design System — "Precision Studio" (v2.0.0)
+# Hermes Design System: "Editorial Studio" (v3.0.0)
 
-> Global source of truth for Hermes Desktop CAT & QA Studio (Tauri + React 19 + Tailwind CSS v4 + CodeMirror 6).
-> Token implementation: [src/styles/tokens.css](../../src/styles/tokens.css) and [src/index.css](../../src/index.css).
-> Grounded in `ui-ux-pro-max` (`Minimalism & Swiss Style`, `Data-Dense Dashboard`, `variance=2`, `motion=2`, `density=9`, plus verified WCAG 2.2 AA & Tailwind 4.3 rules).
+> Source of truth for the Hermes CAT & QA Studio interface.
+> Tokens: [src/styles/tokens.css](../../src/styles/tokens.css) · Components: [src/styles/components.css](../../src/styles/components.css) · Base and CodeMirror: [src/index.css](../../src/index.css)
 
----
+A translator reads this screen for 6 to 8 hours a day. Source and target text are the interface; everything else stays quiet until it is needed.
 
-## 1. Visual Direction & Principles
+## 1. Principles
 
-- **Style:** Swiss minimalism + high-density desktop workbench. Studio Light (`[data-theme="light"]` / `:root`) is the default; Classic Dark (`[data-theme="dark"]`) maintains full semantic and contrast parity.
-- **Information first:** Maximize visible segment rows and QA data; zero marketing padding or decorative chrome.
-- **Single deliberate accent:** Architectural Cobalt (`#1849C6` light / `#265AD6` dark; `#8BB4FA` dark fg). No purple/pink gradients or competing accent hues.
-- **Status never by color alone:** Every severity, QA flag, and segment state pairs color with an icon, border/rail, and explicit text or `aria-label`.
-- **Hairlines over boxes:** Separate regions with 1px `border-line-subtle` hairlines rather than nested cards or drop shadows.
-- **No shadows on in-flow surfaces:** `shadow-popover` and `shadow-modal` are reserved strictly for floating menus, popovers, toasts, and dialogs.
+1. **Text first.** Segment text is the largest and highest-contrast thing in the cockpit. Controls are smaller and lighter.
+2. **Tone, then hairline, then nothing.** Separate regions by surface tone, then by a 1px hairline. Never put a card inside a card.
+3. **One accent.** Cobalt marks the primary action, focus, selection and links.
+4. **Colour means state.** Green, amber and red are only for real CAT/QA states (or a destructive action), always with an icon, shape or text.
+5. **Sentence case.** No all-caps micro labels and no decorative badges.
+6. **Shadows float.** Only menus, popovers, toasts and dialogs cast one.
 
----
+## 2. Colour
 
-## 2. Typography
-
-Single-family UI + heading stack (**Inter**, offline-bundled via `@fontsource/inter`, Latin + Latin-Extended for full Turkish diacritics) with OpenType features `cv11` and `ss01`. System monospace (`Consolas`, `SFMono-Regular`, `Menlo`, `Monaco`) is reserved strictly for inline tags, regex, key paths, unit IDs, and keyboard shortcuts.
-
-| Role | Utility / Token | Size / Line-Height | Weight | Usage |
-|---|---|---|---|---|
-| Page title | `text-page` | 18px / 24px | 600 (`-0.01em`) | Top-level view titles (`AnalysisView`, `SettingsView`, etc.) |
-| Section / panel title | `text-section` | 14px / 20px | 600 | Panel headers, modal titles, settings groups |
-| Segment text (source & target) | `--lg-editor-font-size` / `text-body` | 14–14.5px / 1.57–1.62 | 400 | Source column & CodeMirror 6 `.cm-editor` (always linked to same token) |
-| UI base | `text-ui` | 13px / 18px | 400–500 | Buttons, selects, menus, inputs, nav items |
-| Meta / table / issue list | `text-meta` | 12px / 16px | 400–500 (`tabular-nums`) | Data tables, project tabs, counts, issue feed metadata |
-| Micro label | `text-micro` | 11px / 14px | 600 (`+0.02em`) | Sticky column headers, menu group labels, compact chips |
-| Monospace | `font-mono` | 11–12px / 14px | 500–600 | Atomic inline tags, `<kbd>`, regex, key paths, unit IDs |
-
-**Rule:** Use `tabular-nums` on every numeric counter, segment `#`, percentage, CQS/RQS/NPT/APT/EWC metric, CPS/char counter, and CAT Grid cell. Avoid arbitrary `text-[Npx]` utilities.
-
----
-
-## 3. Density, Spacing & Shell Geometry (4px Base Grid)
-
-| Region / Component | Spec | Token / Utility |
-|---|---|---|
-| Top header | **44px** solid surface + 1px bottom hairline (no backdrop blur) | `h-11` / `--lg-header-height: 44px` |
-| Project tab strip | **32px** + 2px progress hairline | `h-8` + `h-[2px]` (`--lg-shell-offset: 78px`) |
-| Sidebar rail | **48px** collapsed / **200px** expanded; 32px (`h-8`) nav rows | `sticky top-[var(--lg-header-height)]` |
-| Editor toolbar | **36px** compact row with hairline-divided segmented groups | `min-h-9` |
-| Grid / table column header | **28px** sticky header, `text-micro` | `h-7` |
-| Control heights | `xs` 22px (`h-5.5`) · `sm` 24px (`h-6`) · **`md` 28px (`h-7`, default)** · `lg` 32px (`h-8`) | Uniform across header, toolbars, filters |
-| Data table rows | **32px** standard (dense 28px) | CAT Grid, TM, Glossary, issue list |
-| Non-editor views | Full-width `px-5 py-4 sm:px-6`, `space-y-4` (tables capped ~1280px where needed) | `src/App.tsx` |
-| Icons | `lucide-react`: **14px** (`h-3.5 w-3.5`) inline/controls, **16px** (`h-4 w-4`) nav/headers; `aria-hidden="true"` beside visible text | — |
-
----
-
-## 4. Color System & Contrast
-
-All normal body and secondary text maintains **>= 4.5:1** contrast against both `bg-surface` and `bg-subtle`. Interactive control borders and focus rings maintain **>= 3:1** non-text contrast.
-
-### Neutrals & Accent
-| Role | Light (`[data-theme="light"]`) | Dark (`[data-theme="dark"]`) | Token |
+| Role | Token | Light | Dark |
 |---|---|---|---|
-| Canvas | `#F7F8FA` | `#121418` | `--lg-bg-canvas` / `bg-canvas` |
-| Surface | `#FFFFFF` | `#171A21` | `--lg-bg-surface` / `bg-surface` |
-| Subtle | `#F2F4F7` | `#14171D` | `--lg-bg-subtle` / `bg-subtle` |
-| Muted | `#E4E7EC` | `#232834` | `--lg-bg-muted` / `bg-muted` |
-| Hairline subtle / default / strong | `#E4E7EC` / `#D0D5DD` / `#8A94A6` | `#626C7E` / `#747F94` / `#8D98AC` | `--lg-border-*` / `border-line*` |
-| Text primary / secondary / muted / subtle | `#0F172A` / `#344054` / `#475467` / `#5D6B82` | `#EAECEF` / `#CDD4DF` / `#9CA7B9` / `#8894A8` | `--lg-fg-*` / `text-fg*` |
-| Primary Accent (Cobalt) | `#1849C6` (hover `#133BA3`, soft `#EEF4FF`) | `#265AD6` (fg `#8BB4FA`, soft `rgba(75,131,245,0.14)`) | `--lg-accent*` / `*-accent*` |
-| Keyboard Focus Ring | `2px solid #1849C6` (`offset: 1px`) | `2px solid #8BB4FA` (`offset: 1px`) | `--lg-focus-ring` |
+| Frame (header, sidebar, status bar) | `--hm-bg-canvas` | `#f3f3f0` | `#111318` |
+| Working surface | `--hm-bg-surface` | `#ffffff` | `#16191f` |
+| Side panel, hover | `--hm-bg-subtle` | `#f7f7f5` | `#1a1d24` |
+| Tonal control | `--hm-bg-muted` | `#e8e8e4` | `#252932` |
+| Floating layer | `--hm-bg-elevated` | `#ffffff` | `#1d2028` |
+| Hairline | `--hm-border-subtle` | `#dfdfda` | `#69707d` |
+| Field border | `--hm-border-default` | `#85878c` | `#7d8593` |
+| Text | `--hm-fg-primary` | `#1a1c20` | `#e6e9ef` |
+| Secondary / muted / subtle text | `--hm-fg-*` | `#3a3d44` / `#555962` / `#5f636c` | `#c8cdd7` / `#a4abb8` / `#959dab` |
+| Accent (solid / text) | `--hm-accent` / `--hm-accent-fg` | `#1849c6` / `#1849c6` | `#2f62d9` / `#94b5f7` |
+| Success / warning / danger text | `--hm-*-fg` | `#0b6b47` / `#844706` / `#a81d36` | `#7bd3a6` / `#ebc278` / `#f5a7b2` |
 
-### MQM 2.0 / ISO 5060 Severity Ramp
-Always pair color with its icon and label/weight (`×25`, `×5`, `×1`):
+- Text is at least 4.5:1 and field borders at least 3:1 in both themes. Dark hairlines are also at least 3:1. Light hairlines are deliberately softer: they only separate rows and never carry meaning alone.
+- Dark avoids pure black and pure white in the default palette to prevent halation.
+- `prefers-contrast: more` strengthens text, hairlines and tag borders in both themes.
+- CAT match bands use one ordinal blue ramp (`--hm-band-*`), not traffic-light colours.
 
-| Severity | Light Solid / Text | Dark Solid / Text | Icon | Token Alias |
-|---|---|---|---|---|
-| Critical (`×25`) | `#C81940` / `#B41338` | `#D91C48` / `#FDA4AF` | `AlertCircle` | `sev-critical` / `danger-*` |
-| Major (`×5`) | `#B45309` / `#92400E` | `#C96A08` / `#FCD34D` | `AlertTriangle` | `sev-major` / `warning-*` |
-| Minor (`×1`) | `#0284C7` / `#0369A1` | `#0EA5E9` / `#7DD3FC` | `Info` | `sev-minor` / `info-*` |
-| Pass / Confirmed | `#047857` / `#047857` | `#0F9D72` / `#6EE7B7` | `CheckCircle2` | `sev-pass` / `success-*` |
+## 3. Typography
 
-### Segment Status (Left 3px Rail + Gutter Icon + Accessible Label)
-- **Active / Selected:** `bg-active-row-bar` (cobalt) + `bg-accent-row`
-- **Confirmed:** `bg-status-confirmed` (emerald) + confirmed gutter badge
-- **MT Draft (`machine_draft`):** dashed cobalt `MT` badge + `bg-status-draft`
-- **Locked (read-only):** `bg-status-locked` + `Lock` icon + `bg-row-locked`
-- **QA-flagged / Critical / Overflow:** `bg-sev-critical` / `bg-sev-major` rail + severity count chip
-- **Untranslated:** neutral gutter `#` (no alarming red unless QA explicitly flags it)
+Inter for everything readable, system monospace for tags, regex, keys and paths. Numbers use `tabular-nums`.
 
-### 9-Band CAT Grid Match Palette (Ordinal, Color-Blind Safe)
-Render as **8×8 squares (`rounded-xs`)** next to band text labels and reuse in distribution bars:
-- Key Match (%103): `bg-band-key` (`#3730A3` / `#A5B4FC`)
-- Context Match (%101–102): `bg-band-context` (`#4F46E5` / `#818CF8`)
-- Exact (%100): `bg-band-exact` (`#047857` / `#34D399`)
-- Repetitions: `bg-band-repetition` (`#0D9488` / `#2DD4BF`)
-- Fuzzy 95–99 / 85–94 / 75–84 / 50–74: 4-step blue ramp (`bg-band-fuzzy-95` → `bg-band-fuzzy-50`)
-- No Match: `bg-band-none` (`#98A2B3` / `#64748B`)
+| Role | Utility / token | Size |
+|---|---|---|
+| Segment text (source, target, CodeMirror) | `--hm-editor-font-size`, `--hm-editor-line-height` | 15px, 1.6 light / 1.7 dark |
+| Page title | `hm-page-title` | 20 / 28, 600 |
+| Dialog title | `hm-dialog-title` | 15 / 28, 600 |
+| Section title | `hm-section-title` | 14 / 20, 600 |
+| Interface | `text-ui` | 13 / 18 |
+| Metadata | `text-meta` | 12 / 16 |
+| Smallest label | `text-micro` | 11 |
 
----
+## 4. Shell
 
-## 5. Shape, Motion, Z-Index & Accessibility
+| Region | Size |
+|---|---|
+| Header with project tabs | 40px |
+| Editor toolbar, panel tabs | 36px |
+| Status bar | 26px |
+| Sidebar | 48px collapsed, 196px expanded |
 
-- **Radii:** tag chip / swatch `2px` (`rounded-xs`) · controls / badges `4px` (`rounded-control` / `rounded-badge`) · popovers / cards `6px` (`rounded-card`) · modals `8px` (`rounded-modal`). **No pill shapes or `rounded-full` status dots.**
-- **Motion:** `120ms` (`--lg-duration-fast`) hover/press, `160ms` (`--lg-duration-base`) panels/drawers, `cubic-bezier(0.22, 1, 0.36, 1)` (`--lg-ease-out`). Explicit properties only (`.ui-transition`, never `transition-all`). Zero transforms on segment rows. Honor `prefers-reduced-motion: reduce`.
-- **Z-Index Scale:** base `0` · sticky headers `10` · sidebar `20` · top header `30` · menus/popovers/tooltips `40` · modals & drag overlay `50` · toasts `60` · inline editor autocomplete `70`.
-- **Keyboard & Focus (WCAG 2.2 AA):**
-  - Global `:focus-visible` 2px solid ring (`--lg-focus-ring`, 1px offset); `.cm-content` uses its target container border instead.
-  - `scroll-padding-top: var(--lg-header-height)` on `:root` so sticky headers never obscure keyboard focus.
-  - Compact flex rows use `min-w-0 whitespace-nowrap truncate` for labels and `shrink-0` for icons/dismiss buttons (never clip fixed-height rows with `overflow-hidden`).
+- At most two strips above the grid. The grid keeps at least 70% of the viewport height at 1280×720, also with find and replace open.
+- Grid order: `Kaynak | status spine | Hedef`. The spine is a 1px line with one glyph per state; shape alone identifies the state.
+- Only the active row draws a target box. It also gets a soft tint and a 2px accent edge.
+- The row action strip is opaque and sits on the row's bottom hairline, so it changes no row height and covers no text.
+- The right panel opens on `Bağlam` (glossary, contextual AI, active segment QA, TM). `Proje QA & MQM` is the second tab.
 
----
+## 5. Components
 
-## 6. Anti-Patterns to Avoid
+| Class | Use |
+|---|---|
+| `hm-btn` | Ghost by default. `-tonal` secondary, `-primary` one per view, `-danger`, `-icon`, `-sm`, `-lg` |
+| `hm-field`, `hm-label`, `hm-check` | Form controls. Only fields have a resting border |
+| `hm-seg` | Short exclusive modes, `aria-pressed` |
+| `hm-choices` / `hm-choice` | Options that need a sentence, `aria-checked` or `aria-pressed` |
+| `hm-switch`, `hm-tab`, `hm-menu`, `hm-table`, `hm-note`, `hm-kbd` | As named |
+| `hm-scrim`, `hm-dialog-*` | Every modal: title, body, right-aligned actions |
+| `hm-page-*` | Every secondary screen |
+| `hm-tag` | The single inline tag chip, shared by source, target and CodeMirror |
 
-- Glass / `backdrop-blur` on top bars, toasts, or in-flow containers.
-- Marketing-scale padding (`p-6`/`py-6`/`space-y-6`) inside the desktop workbench.
-- `rounded-full` status dots or pill chips.
-- Color-only status indicators (faint row tints without a rail + icon/label).
-- Arbitrary `text-[Npx]` sizes outside the defined scale.
-- Decorative gradients, card-in-card nesting, or emojis as UI icons.
+Component state is styled from the ARIA attribute, so the visual and the accessible state cannot drift apart.
 
----
+## 6. Motion and guards
 
-## 7. Protected Selectors & Invariants (Playwright E2E & Accessibility)
-
-Never remove or rename:
-- `[data-segment-source-id]`, `[data-segment-target-id]`, `[data-atomic-tag]`, `.cm-content`, `.cm-editor` (strictly 1 mounted at a time), `#goto-segment-input`, `html[data-theme]`
-- Landmarks: single `<header>`, QA panel as the last `<aside>`
-- Accessible names & roles: `"Dışa Aktar"`, `"Denetle"`, `"Ayarlar"`, export `menuitem`s, `"Görünüm teması"` `radiogroup`, `dialog` / `alertdialog`, `"Git"`, `"Boş bırak"`, and all `aria-*` / `role` / `id` / `title` / `tabIndex` / keyboard shortcut bindings.
+- 100 to 140ms on named properties only; never `transition: all`. `prefers-reduced-motion` removes it.
+- `src/styles/__tests__/tokens.test.ts` fails on an undefined `--hm-*` variable or an "all" transition.
+- Tailwind scans `src` only (`source(none)` plus explicit `@source`).

@@ -139,8 +139,8 @@ async function createMinimalDocxBytes(
 describe('segmentSplitMerge — 1. Plain text split & merge', () => {
   it('splits a plain-text segment keeping target in Part 1 and merges it back cleanly', () => {
     const { segments } = makePlainProject(
-      'Zero line.\nWelcome to LingoGuard. Please check your settings.\nThird line.',
-      'Sıfırıncı satır.\nLingoGuard uygulamasına hoş geldiniz. Lütfen ayarlarınızı kontrol edin.\nÜçüncü satır.'
+      'Zero line.\nWelcome to Hermes. Please check your settings.\nThird line.',
+      'Sıfırıncı satır.\nHermes uygulamasına hoş geldiniz. Lütfen ayarlarınızı kontrol edin.\nÜçüncü satır.'
     );
 
     expect(segments).toHaveLength(3);
@@ -148,7 +148,7 @@ describe('segmentSplitMerge — 1. Plain text split & merge', () => {
 
     const smartPos = findSmartSplitPosition(segments[1].source);
     expect(segments[1].source.slice(0, smartPos).trim()).toBe(
-      'Welcome to LingoGuard.'
+      'Welcome to Hermes.'
     );
     expect(segments[1].source.slice(smartPos).trim()).toBe(
       'Please check your settings.'
@@ -165,7 +165,7 @@ describe('segmentSplitMerge — 1. Plain text split & merge', () => {
     expect(new Set(afterSplit.map((s) => s.id)).size).toBe(4);
     expect(afterSplit.map((s) => s.index)).toEqual([1, 2, 3, 4]);
 
-    expect(afterSplit[1].source).toBe('Welcome to LingoGuard.');
+    expect(afterSplit[1].source).toBe('Welcome to Hermes.');
     expect(afterSplit[2].source).toBe('Please check your settings.');
     expect(afterSplit[1].target).toBe(segments[1].target);
     expect(afterSplit[2].target).toBe('');
@@ -176,7 +176,7 @@ describe('segmentSplitMerge — 1. Plain text split & merge', () => {
     expect(remerged[0]).toBe(untouchedFirstRef);
     expect(remerged.map((s) => s.index)).toEqual([1, 2, 3]);
     expect(remerged[1].source).toBe(
-      'Welcome to LingoGuard. Please check your settings.'
+      'Welcome to Hermes. Please check your settings.'
     );
     expect(remerged[1].target).toBe(segments[1].target);
   });

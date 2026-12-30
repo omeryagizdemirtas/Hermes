@@ -2,8 +2,6 @@ import { invoke } from '@tauri-apps/api/core';
 import type { AiProvider, ApiKeyStatus } from '../types/qa';
 import { isTauriRuntime } from './tmService';
 
-export const LEGACY_GEMINI_KEY_STORAGE = 'lingoguard_gemini_api_key';
-
 const BROWSER_PREVIEW_AI_NOTICE =
   'AI çağrıları ve OS anahtar kasası güvenlik nedeniyle yalnızca Hermes masaüstü (Tauri) uygulamasında çalışır. Tarayıcı önizleme modunda devre dışıdır.';
 
@@ -110,51 +108,6 @@ export async function hasApiKey(provider: AiProvider): Promise<boolean> {
     return await invoke<boolean>('has_api_key', { provider });
   } catch (err) {
     throw toError(err, 'OS anahtar kasası kontrol edilemedi.');
-  }
-}
-
-/**
- * One-time safe migration: moves any legacy plaintext Gemini API key stored
- * in localStorage (<= v1.2.x) into the OS Keychain and removes it from
- * localStorage ONLY after the OS Keychain write succeeds.
- */
-export async function migrateLegacyGeminiKeyFromLocalStorage(): Promise<{
-  migrated: boolean;
-  status: ApiKeyStatus | null;
-  error?: string;
-}> {
-  if (!isTauriRuntime()) {
-    return { migrated: false, status: null };
-  }
-
-  let legacyKey = '';
-  try {
-    legacyKey = (localStorage.getItem(LEGACY_GEMINI_KEY_STORAGE) ?? '').trim();
-  } catch {
-    return { migrated: false, status: null };
-  }
-
-  if (!legacyKey) {
-    return { migrated: false, status: null };
-  }
-
-  try {
-    const status = await saveApiKey('gemini', legacyKey);
-    try {
-      localStorage.removeItem(LEGACY_GEMINI_KEY_STORAGE);
-    } catch {
-      // ignore storage cleanup errors
-    }
-    return { migrated: true, status };
-  } catch (err) {
-    return {
-      migrated: false,
-      status: null,
-      error:
-        err instanceof Error
-          ? err.message
-          : 'Eski API anahtarı OS kasasına taşınamadı.',
-    };
   }
 }
 

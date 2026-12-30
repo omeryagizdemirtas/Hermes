@@ -9,6 +9,9 @@ import {
 } from 'lucide-react';
 import type { SegmentRowProps } from './types';
 
+const ACTION_CLASS =
+  'ui-transition inline-flex h-[22px] w-7 items-center justify-center rounded-badge text-fg-muted hover:bg-subtle-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-fg-muted';
+
 interface SegmentRowActionsProps
   extends Pick<
     SegmentRowProps,
@@ -30,7 +33,12 @@ interface SegmentRowActionsProps
   onToggleComment: () => void;
 }
 
-/** Floating action strip: AI translate, lock, note, split, merge (no effect on row height). */
+/**
+ * Floating action strip: AI translate, lock, note, split, merge.
+ * Centred on the row's bottom hairline at the start of the target column, where
+ * both neighbouring rows only have padding: it never covers text and never
+ * changes the row height.
+ */
 export function SegmentRowActions({
   segment,
   isVisible,
@@ -55,7 +63,7 @@ export function SegmentRowActions({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className={`absolute right-2 top-0.5 z-20 inline-flex items-center gap-0.5 rounded-control border border-line bg-[var(--lg-surface)] px-1 py-0.5 shadow-sm transition-opacity duration-150 ${
+      className={`absolute bottom-0 left-3 z-20 inline-flex h-6 translate-y-1/2 items-center rounded-control border border-line-subtle bg-elevated shadow-xs transition-opacity duration-100 md:left-[calc(50%+49px)] ${
         isVisible
           ? 'opacity-100'
           : 'pointer-events-none opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 group-focus-within/row:pointer-events-auto group-focus-within/row:opacity-100'
@@ -83,15 +91,15 @@ export function SegmentRowActions({
                   : ''
               }`
         }
-        className="inline-flex h-[22px] w-[22px] items-center justify-center rounded-xs text-ai-btn-fg transition hover:bg-ai-btn-bg-hover disabled:cursor-not-allowed disabled:opacity-35"
+        className={ACTION_CLASS}
       >
         {isTranslatingThis ? (
           <Loader2
-            className="h-3.5 w-3.5 animate-spin text-ai-btn-icon"
+            className="h-3.5 w-3.5 animate-spin"
             aria-hidden="true"
           />
         ) : (
-          <Sparkles className="h-3.5 w-3.5 text-ai-btn-icon" aria-hidden="true" />
+          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
         )}
       </button>
 
@@ -120,10 +128,8 @@ export function SegmentRowActions({
                   : ''
               }`
         }
-        className={`inline-flex h-[22px] w-[22px] items-center justify-center rounded-xs transition ${
-          isLocked
-            ? 'bg-warning-soft text-warning-fg hover:bg-warning-soft-hover'
-            : 'text-fg-muted hover:bg-subtle-hover hover:text-fg'
+        className={`${ACTION_CLASS} ${
+          isLocked ? 'bg-warning-soft text-warning-fg' : ''
         }`}
       >
         {isLocked ? (
@@ -142,16 +148,11 @@ export function SegmentRowActions({
         aria-expanded={commentOpen}
         aria-label={`Segment ${segment.index} notu`}
         title={hasComment ? `Not: ${comment}` : 'Not / yorum ekle'}
-        className={`relative inline-flex h-[22px] w-[22px] items-center justify-center rounded-xs transition ${
-          commentOpen || hasComment
-            ? 'bg-ai-soft text-ai-fg hover:bg-ai-soft-hover'
-            : 'text-fg-muted hover:bg-subtle-hover hover:text-fg'
+        className={`${ACTION_CLASS} ${
+          commentOpen || hasComment ? 'bg-accent-soft text-accent-fg' : ''
         }`}
       >
         <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
-        {hasComment && (
-          <span className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-xs bg-ai-icon" />
-        )}
       </button>
 
       <span
@@ -175,7 +176,7 @@ export function SegmentRowActions({
             onOpenSplitModal(segment.id);
           }}
           aria-label={`Segment ${segment.index} böl`}
-          className="inline-flex h-[22px] w-[22px] items-center justify-center rounded-xs text-fg-muted transition hover:bg-accent-soft hover:text-accent-fg disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-fg-muted"
+          className={ACTION_CLASS}
         >
           <Scissors className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
@@ -202,7 +203,7 @@ export function SegmentRowActions({
             onMergeWithNext(segment.id);
           }}
           aria-label={`Segment ${segment.index} sonrakiyle birleştir`}
-          className="inline-flex h-[22px] w-[22px] items-center justify-center rounded-xs text-fg-muted transition hover:bg-cyan-soft hover:text-cyan-fg disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-fg-muted"
+          className={ACTION_CLASS}
         >
           <Merge className="h-3.5 w-3.5" aria-hidden="true" />
         </button>

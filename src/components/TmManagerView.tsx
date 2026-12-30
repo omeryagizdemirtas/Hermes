@@ -42,7 +42,7 @@ function HighlightMatch({
         chunk.matched ? (
           <mark
             key={idx}
-            className="rounded-xs bg-mark-bg px-0.5 font-semibold text-warning-fg"
+            className="rounded-xs bg-mark-bg text-fg"
           >
             {chunk.text}
           </mark>
@@ -129,7 +129,7 @@ export function TmManagerView({
   );
 
   return (
-    <div className="space-y-6">
+    <div className="hm-page space-y-5">
       <input
         ref={fileInputRef}
         type="file"
@@ -144,19 +144,19 @@ export function TmManagerView({
       />
 
       {/* Editorial Header + Connected Action Group */}
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line-subtle pb-4">
+      <div className="hm-page-head">
         <div>
           <div className="flex flex-wrap items-baseline gap-2.5">
-            <h2 className="font-heading text-xl font-bold text-fg">
-              Çeviri Belleği (TM) Yönetimi
+            <h2 className="hm-page-title">
+              Çeviri Belleği
             </h2>
-            <span className="text-[13px] font-medium tabular-nums text-fg-muted">
+            <span className="text-ui font-medium tabular-nums text-fg-muted">
               {entries.length} kayıt ·{' '}
               <span
-                className={isSqlite ? 'text-success-fg' : 'text-fg-subtle'}
+                className="text-fg-subtle"
                 title={
                   isSqlite
-                    ? 'Yerel SQLite WAL (1W/4R) + FTS5 Trigram motoru aktif (lingoguard_tm.db)'
+                    ? 'Yerel SQLite WAL (1W/4R) + FTS5 Trigram motoru aktif (hermes_tm.db)'
                     : 'Tarayıcı geliştirme modu (localStorage yedeği)'
                 }
               >
@@ -164,9 +164,9 @@ export function TmManagerView({
               </span>
             </span>
           </div>
-          <p className="mt-1 text-[13px] text-fg-muted">
-            Onayladığınız tüm segment çiftlerini arayın, yönetin veya standart
-            .tmx olarak içe ve dışa aktarın.
+          <p className="hm-page-desc">
+            Onayladığınız segment çiftleri. Arayın, silin veya TMX olarak
+            taşıyın.
           </p>
         </div>
 
@@ -174,28 +174,31 @@ export function TmManagerView({
           <button
             type="button"
             onClick={() => void loadEntries()}
-            className="ui-transition inline-flex items-center gap-1.5 rounded-control border border-line bg-surface px-3 py-1.5 text-[13px] font-medium text-fg-secondary hover:bg-subtle hover:text-fg"
+            className="hm-btn"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+            <RefreshCw
+              className={isLoading ? 'animate-spin' : undefined}
+              aria-hidden="true"
+            />
             Yenile
           </button>
 
-          <div className="inline-flex overflow-hidden rounded-control border border-line bg-surface divide-x divide-line-subtle">
+          <div className="inline-flex flex-wrap items-center gap-1">
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="ui-transition inline-flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-semibold text-accent-fg hover:bg-accent-soft"
+              className="hm-btn"
             >
-              <Upload className="h-3.5 w-3.5 text-accent-icon" />
+              <Upload aria-hidden="true" />
               TMX İçe Aktar
             </button>
             <button
               type="button"
               disabled={entries.length === 0}
               onClick={onExportTmx}
-              className="ui-transition inline-flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium text-fg-secondary hover:bg-subtle hover:text-fg disabled:opacity-40"
+              className="hm-btn"
             >
-              <Download className="h-3.5 w-3.5 text-fg-muted" />
+              <Download aria-hidden="true" />
               TMX Dışa Aktar
             </button>
           </div>
@@ -211,87 +214,87 @@ export function TmManagerView({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Kaynak metin, hedef çeviri veya proje adına göre ara..."
-          className="w-full rounded-control border border-line bg-input py-2 pl-9 pr-9 text-[13px] text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
+          className="hm-field w-full pl-9 pr-9"
         />
         {query && (
           <button
             type="button"
             onClick={() => setQuery('')}
             aria-label="Aramayı temizle"
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-xs p-1 text-fg-muted hover:bg-subtle-hover hover:text-fg"
+            className="hm-btn hm-btn-icon hm-btn-sm absolute right-2.5 top-1/2 -translate-y-1/2"
           >
-            <X className="h-4 w-4" />
+            <X aria-hidden="true" />
           </button>
         )}
       </div>
 
       {/* Hairline-Divided Data Table (Zero Card Cage) */}
-      <div className="overflow-x-auto border-y border-line-subtle bg-surface">
+      <div className="overflow-x-auto">
         {isLoading ? (
-          <div className="py-14 text-center text-[13px] text-fg-muted">
+          <div className="py-14 text-center text-ui text-fg-muted">
             Çeviri belleği yükleniyor...
           </div>
         ) : filtered.length === 0 ? (
           <div className="px-6 py-14 text-center">
-            <p className="font-heading text-[15px] font-semibold text-fg">
+            <p className="text-body font-semibold text-fg">
               {entries.length === 0
                 ? 'Çeviri belleğinde henüz kayıt yok'
                 : 'Arama kriterine uyan kayıt bulunamadı'}
             </p>
-            <p className="mt-1 text-[13px] text-fg-muted">
+            <p className="hm-page-desc">
               {entries.length === 0
                 ? 'Editörde segmentleri Ctrl+Enter ile onayladığınızda otomatik kaydedilir veya üstten .tmx dosyası içe aktarabilirsiniz.'
                 : 'Farklı bir kelime deneyebilir veya aramayı temizleyebilirsiniz.'}
             </p>
           </div>
         ) : (
-          <table className="w-full border-collapse text-left text-[13px]">
+          <table className="hm-table">
             <thead>
-              <tr className="border-b border-line bg-subtle/60 text-xs font-semibold text-fg-muted">
-                <th className="w-12 px-4 py-3 font-semibold">#</th>
-                <th className="px-4 py-3 font-semibold">Kaynak metin</th>
-                <th className="px-4 py-3 font-semibold">Hedef çeviri</th>
-                <th className="w-36 px-3.5 py-3 font-semibold">Proje</th>
-                <th className="w-40 px-3.5 py-3 font-semibold">Güncellenme</th>
-                <th className="w-14 px-3.5 py-3 text-center font-semibold">
+              <tr>
+                <th className="w-12">#</th>
+                <th>Kaynak metin</th>
+                <th>Hedef çeviri</th>
+                <th className="w-36">Proje</th>
+                <th className="w-40">Güncellenme</th>
+                <th className="w-14 text-center">
                   Sil
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-line-subtle">
+            <tbody>
               {visibleEntries.map((entry, idx) => (
                 <tr
                   key={entry.id}
-                  className="ui-transition align-top hover:bg-subtle/60"
+                  className="align-baseline"
                 >
-                  <td className="px-4 py-3 text-xs tabular-nums text-fg-subtle">
+                  <td className="text-meta tabular-nums text-fg-subtle">
                     {idx + 1}
                   </td>
-                  <td className="px-4 py-3 text-sm leading-relaxed text-fg">
+                  <td className="text-body text-fg-secondary">
                     <HighlightMatch text={entry.source_text} query={query} />
                   </td>
-                  <td className="px-4 py-3 text-sm leading-relaxed text-success-fg">
+                  <td className="text-body text-fg">
                     <HighlightMatch
                       text={entry.target_text}
                       query={query}
                       lang="tr"
                     />
                   </td>
-                  <td className="px-3.5 py-3 text-xs text-fg-muted">
+                  <td className="text-meta text-fg-muted">
                     {entry.project_name || '—'}
                   </td>
-                  <td className="px-3.5 py-3 text-xs tabular-nums text-fg-subtle">
+                  <td className="text-meta tabular-nums text-fg-subtle">
                     {formatTimestamp(entry.updated_at)}
                   </td>
-                  <td className="px-3.5 py-3 text-center">
+                  <td className="text-center">
                     <button
                       type="button"
                       onClick={() => onDeleteTmEntry(entry.id)}
                       aria-label="TM kaydını sil"
                       title="Kaydı Sil"
-                      className="ui-transition rounded-control p-1.5 text-fg-subtle hover:bg-danger-soft hover:text-danger-fg"
+                      className="hm-btn hm-btn-icon hm-btn-sm hover:bg-danger-soft hover:text-danger-fg"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash2 aria-hidden="true" />
                     </button>
                   </td>
                 </tr>
@@ -301,7 +304,7 @@ export function TmManagerView({
         )}
 
         {!isLoading && filtered.length > visibleLimit && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line-subtle bg-subtle/60 px-4 py-3 text-[13px] text-fg-muted">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1 py-3 text-ui text-fg-muted">
             <span className="tabular-nums">
               Toplam <strong className="font-semibold text-fg">{filtered.length}</strong>{' '}
               kayıttan ilk{' '}
@@ -313,7 +316,7 @@ export function TmManagerView({
               onClick={() =>
                 setVisibleLimit((prev) => prev + INITIAL_VISIBLE_ROWS)
               }
-              className="ui-transition rounded-control border border-accent-border bg-accent-soft px-3 py-1.5 text-[13px] font-semibold text-accent-fg hover:bg-accent-soft-hover"
+              className="hm-btn hm-btn-tonal tabular-nums"
             >
               +{Math.min(INITIAL_VISIBLE_ROWS, filtered.length - visibleLimit)}{' '}
               Kayıt Daha Göster

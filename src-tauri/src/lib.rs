@@ -80,7 +80,7 @@ pub fn run() {
                 .path()
                 .app_data_dir()
                 .map_err(|e| format!("app_data_dir çözümlenemedi: {e}"))?;
-            let db_path = app_data_dir.join("lingoguard_tm.db");
+            let db_path = app_data_dir.join("hermes_tm.db");
 
             let pool = DbPool::open_with_init(&db_path, |conn| {
                 init_tm_schema_and_migrate(conn)?;

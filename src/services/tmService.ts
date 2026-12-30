@@ -12,7 +12,7 @@ import {
 } from '../utils/textNorm';
 import { computeTmDiffParts } from '../utils/wordDiff';
 
-const TM_STORAGE_KEY = 'lingoguard_tm_fallback_v1';
+const TM_STORAGE_KEY = 'hermes_tm_fallback_v1';
 
 interface StoredTmEntry extends TmEntry {
   source_norm: string;

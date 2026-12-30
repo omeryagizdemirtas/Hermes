@@ -1,12 +1,17 @@
 @import "./styles/fonts.css";
-@import "tailwindcss";
+/* Scan only the application source: skills, build output and test files must
+ * never add utilities to the bundle. */
+@import "tailwindcss" source(none);
+@source "./**/*.{ts,tsx}";
+@source not "./**/__tests__/**";
 @import "./styles/tokens.css";
+@import "./styles/components.css";
 
 @layer base {
   :root {
     font-family: var(--font-ui);
     font-feature-settings: 'cv11', 'ss01';
-    scroll-padding-top: var(--lg-header-height);
+    scroll-padding-top: var(--hm-header-height);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
@@ -14,8 +19,8 @@
 
   body {
     font-family: var(--font-ui);
-    background-color: var(--lg-bg-canvas);
-    color: var(--lg-fg-primary);
+    background-color: var(--hm-bg-canvas);
+    color: var(--hm-fg-primary);
   }
 
   h1,
@@ -40,14 +45,19 @@
   textarea,
   [role="tab"],
   [role="button"] {
-    transition-timing-function: var(--lg-ease-out);
-    transition-duration: var(--lg-duration-base);
+    transition-timing-function: var(--hm-ease-out);
+    transition-duration: var(--hm-duration-base);
+  }
+
+  button:not(:disabled),
+  [role='button'] {
+    cursor: pointer;
   }
 
   /* Universal keyboard focus indicator (zero-specificity so component rings win).
    * CodeMirror content is excluded: its target surface draws its own focus border. */
   :where(a, button, select, input, textarea, summary, [role], [tabindex]):focus-visible {
-    outline: 2px solid var(--lg-focus-ring);
+    outline: 2px solid var(--hm-focus-ring);
     outline-offset: 1px;
   }
 
@@ -56,17 +66,36 @@
   }
 }
 
+/* Segment text: identical metrics in source, passive target and CodeMirror */
+.hm-text {
+  font-size: var(--hm-editor-font-size);
+  line-height: var(--hm-editor-line-height);
+}
+
+/* Virtual rows are separate stacking contexts. The action strip sits on a row's
+ * bottom hairline, so the row that shows it must paint above its neighbour. */
+.hm-row:hover,
+.hm-row:focus-within {
+  z-index: 20;
+}
+.hm-row[data-active] {
+  z-index: 30;
+}
+.hm-row:hover:has(+ .hm-row[data-active]) {
+  z-index: 40;
+}
+
 /* Explicit motion utility for interactive surfaces */
 .ui-transition {
   transition-property: background-color, border-color, color, opacity, transform;
-  transition-duration: var(--lg-duration-base);
-  transition-timing-function: var(--lg-ease-out);
+  transition-duration: var(--hm-duration-base);
+  transition-timing-function: var(--hm-ease-out);
 }
 
 .ui-bar-transition {
   transition-property: width, background-color;
   transition-duration: 200ms;
-  transition-timing-function: var(--lg-ease-out);
+  transition-timing-function: var(--hm-ease-out);
 }
 
 /* Theme-aware custom scrollbars (10px hit area, 6px visual thumb) */
@@ -76,34 +105,28 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: var(--lg-scrollbar-track);
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--lg-scrollbar-thumb);
+  background: var(--hm-scrollbar-thumb);
   background-clip: padding-box;
-  border: 2px solid transparent;
+  border: 3px solid transparent;
   border-radius: 6px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--lg-scrollbar-thumb-hover);
+  background: var(--hm-scrollbar-thumb-hover);
 }
 
 @keyframes segmentPulse {
-  0% {
-    box-shadow: 0 0 0 0 var(--lg-pulse-ring);
-  }
-  70% {
-    box-shadow: 0 0 0 8px transparent;
-  }
-  100% {
-    box-shadow: 0 0 0 0 transparent;
+  from {
+    background-color: var(--hm-accent-soft-hover);
   }
 }
 
 .segment-highlight-pulse {
-  animation: segmentPulse 0.85s var(--lg-ease-out);
+  animation: segmentPulse 0.6s var(--hm-ease-out);
 }
 
 /* Respect user motion preferences across transitions & animations */
@@ -127,10 +150,10 @@
  * ============================================================================ */
 .hermes-cm-root .cm-editor {
   background: transparent;
-  color: var(--lg-fg-primary);
+  color: var(--hm-fg-primary);
   font-family: var(--font-ui);
-  font-size: var(--lg-editor-font-size);
-  line-height: var(--lg-editor-line-height);
+  font-size: var(--hm-editor-font-size);
+  line-height: var(--hm-editor-line-height);
   outline: none;
 }
 
@@ -147,7 +170,7 @@
 .hermes-cm-root .cm-content {
   min-height: 24px;
   padding: 0;
-  caret-color: var(--lg-accent);
+  caret-color: var(--hm-accent-icon);
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -158,42 +181,23 @@
 
 .hermes-cm-root .cm-cursor,
 .hermes-cm-root .cm-dropCursor {
-  border-left: 2px solid var(--lg-accent);
+  border-left: 2px solid var(--hm-accent-icon);
 }
 
 .hermes-cm-root .cm-selectionBackground,
 .hermes-cm-root .cm-content ::selection {
-  background-color: var(--lg-selection-bg) !important;
+  background-color: var(--hm-selection-bg) !important;
 }
 
 .hermes-cm-root .cm-placeholder {
-  color: var(--lg-fg-subtle);
-  opacity: 0.85;
-}
-
-/* Atomic inline tag chips inside CodeMirror */
-.hermes-cm-tag {
-  display: inline-flex;
-  align-items: center;
-  vertical-align: baseline;
-  margin: 0 1.5px;
-  padding: 1px 5px;
-  border-radius: var(--lg-radius-xs);
-  border-width: 1px;
-  border-style: solid;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.25;
-  user-select: none;
-  cursor: default;
+  color: var(--hm-fg-subtle);
 }
 
 /* Subtle invisible character cues inside CodeMirror (¶ toggle) */
 .hermes-cm-inv-space {
   background-image: radial-gradient(
     circle,
-    var(--lg-fg-subtle) 1px,
+    var(--hm-fg-subtle) 1px,
     transparent 1.2px
   );
   background-position: center;
@@ -202,8 +206,8 @@
 }
 
 .hermes-cm-inv-dblspace {
-  background-color: var(--lg-warning-soft);
-  border-bottom: 1.5px solid var(--lg-warning-bar);
+  background-color: var(--hm-warning-soft);
+  border-bottom: 1.5px solid var(--hm-warning-bar);
   border-radius: 2px;
 }
 
@@ -219,30 +223,28 @@
 .hermes-cm-inv-nbsp {
   padding: 0 2px;
   border-radius: 3px;
-  background-color: var(--lg-warning-soft);
-  color: var(--lg-warning-fg);
+  background-color: var(--hm-warning-soft);
+  color: var(--hm-warning-fg);
   font-weight: 700;
 }
 
 .hermes-cm-inv-tab {
   padding: 0 2px;
-  color: var(--lg-info-fg);
-  opacity: 0.85;
+  color: var(--hm-fg-subtle);
 }
 
 .hermes-cm-inv-zw {
   padding: 1px 3px;
   margin: 0 1px;
   border-radius: 3px;
-  border: 1px solid var(--lg-danger-border);
-  background-color: var(--lg-danger-soft);
-  color: var(--lg-danger-fg);
+  border: 1px solid var(--hm-danger-border);
+  background-color: var(--hm-danger-soft);
+  color: var(--hm-danger-fg);
   font-size: 10px;
   font-weight: 700;
 }
 
 .hermes-cm-inv-eol {
   margin-left: 1px;
-  color: var(--lg-fg-subtle);
-  opacity: 0.65;
+  color: var(--hm-fg-subtle);
 }
