@@ -288,6 +288,10 @@ function buildGuideSections(bindings: ShortcutBindings): GuideSectionConfig[] {
           body: 'Ayarlar → AI & API sekmesinden Yerel LLM seçip Ollama (http://localhost:11434/v1) veya LM Studio (http://localhost:1234/v1) sunucunuza bağlanabilir, kurulu modelleri (qwen3:14b, gemma3:12b vb.) tek tıkla listeleyebilirsiniz.',
         },
         {
+          title: 'Dil Çifti ve Sağdan Sola Yazım',
+          body: 'Dil çiftini üst çubuktan 24 dil arasından seçin. Cümle bölme, terim eşleme, sayı ve tarih denetimleri seçilen dilin kurallarına uyar. Arapça sağdan sola yazılır; Word ve PowerPoint dışa aktarımında çevrilen paragrafların yönü de değişir, ancak tablo sütunlarının sırası değişmez. Yazım denetimi sözlüğü yalnızca Türkçe ve İngilizce için vardır.',
+        },
+        {
           title: 'DeepL ile Ön Çeviri',
           body: 'Ayarlar → AI & API altında ön çeviri motoru olarak DeepL’i seçip kendi API anahtarınızı kaydedin. Etiketler korunur, resmi ve samimi üslup destekleyen dillerde uygulanır. DeepL belleğinizi ve terimcenizi kullanmaz; yapay zekâ denetimi yine seçili AI sağlayıcıyla yapılır.',
         },
