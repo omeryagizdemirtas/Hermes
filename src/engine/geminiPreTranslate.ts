@@ -22,6 +22,8 @@ export interface AgtTmExample {
 export interface PreTranslateContextOptions {
   segments: Segment[];
   segmentIndexInList: number;
+  /** Memories whose sentences may be sent to the model as examples. */
+  memoryIds: readonly number[];
   glossaryTerms: GlossaryTerm[];
   settings: AiSettings;
   sourceLang: LanguageCode;
@@ -231,6 +233,7 @@ ${current.source}
 export async function preTranslateSegmentWithContext({
   segments,
   segmentIndexInList,
+  memoryIds,
   glossaryTerms,
   settings,
   sourceLang,
@@ -281,6 +284,7 @@ export async function preTranslateSegmentWithContext({
   let tmMatches: TmMatch[] = [];
   try {
     tmMatches = await searchTmFuzzy(
+      memoryIds,
       current.source,
       50,
       5,

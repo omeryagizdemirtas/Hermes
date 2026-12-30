@@ -3,7 +3,7 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { DEFAULT_QA_EDITOR_SETTINGS, type Segment } from '../../types/qa';
-import { useTmAndGlossary } from '../useTmAndGlossary';
+import { useTranslationMemory } from '../useTranslationMemory';
 
 it('reports when a confirmed segment cannot be saved to the memory', async () => {
   (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
@@ -24,24 +24,24 @@ it('reports when a confirmed segment cannot be saved to the memory', async () =>
     target: 'Merhaba',
   };
   const showToast = vi.fn();
-  let api!: ReturnType<typeof useTmAndGlossary>;
+  let api!: ReturnType<typeof useTranslationMemory>;
   const options = {
+    projects: [],
     activeProject: { id: 'p', name: 'P' },
     segments: [segment],
     activeSegment: segment,
     sourceLang: 'EN',
     targetLang: 'TR',
     qaEditorSettings: { ...DEFAULT_QA_EDITOR_SETTINGS, autoSaveToTmOnConfirm: true },
-    glossaryTerms: [],
     onSegmentTargetChange: vi.fn(),
     updateActiveProject: vi.fn(),
     showToast,
-  } as unknown as Parameters<typeof useTmAndGlossary>[0];
+  } as unknown as Parameters<typeof useTranslationMemory>[0];
   const root = createRoot(document.createElement('div'));
   await act(async () =>
     root.render(
       createElement(() => {
-        api = useTmAndGlossary(options);
+        api = useTranslationMemory(options);
         return null;
       })
     )

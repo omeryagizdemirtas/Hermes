@@ -2,7 +2,7 @@
 
 **Çevirmenler için ücretsiz, hızlı ve tamamen yerel çalışan masaüstü çeviri (CAT) ve kalite kontrol (QA) aracı.**
 
-👉 **[Windows için İndir (v2.0.0)](https://github.com/omeryagizdemirtas/Hermes/releases/latest)**
+👉 **[Windows için İndir (v2.1.0)](https://github.com/omeryagizdemirtas/Hermes/releases/latest)**
 
 > *Not: Açık kaynaklı ve imzasız bir uygulama olduğu için Windows kurulumda uyarı gösterebilir — devam etmek için **Ek bilgi → Yine de çalıştır** adımlarını izleyin.*
 
@@ -24,6 +24,9 @@
 * **Geniş format yelpazesi, kayıpsız round-trip & SRX 2.0:** `.docx`, `.xlsx`, `.pptx`, `.resx`, `.sdlxliff`, `.mqxliff`, `.xliff`, `.po/.pot`, `.yaml`, `.json`, `.md`, `.srt` ve `.txt` dosyalarını dipnotları, formülleri, yorumları, kod bloklarını ve bağlantıları bozmadan çevirin. Yerleşik Türkçe/İngilizce kısaltma duyarlı **SRX 2.0** segmentasyon motoru (özel `.srx` yükleme destekli) cümleleri doğru böler.
 * **Atomik etiket editörü & Trados / memoQ kısayol profilleri:** CodeMirror 6 tabanlı bölünmez satır içi etiket çipleri (`<1>` kısa mod + ICU MessageFormat koruması) etiketlerin bozulmasını önler. Trados Studio, memoQ veya Hermes kısayol düzenini tek tıkla seçip 10.000+ satırlık dosyalarda akıcı sanallaştırma ve görünmez karakter (`¶`) görünümüyle çalışın.
 * **Hızlı Çeviri Belleği (TM), Türkçe Kök/Ek Uyumu & CAT Grid:** Yerel SQLite (WAL + FTS5) çeviri belleği on binlerce kayıt arasında anında benzer öneriler sunar; ünsüz yumuşaması (`kitap` ↔ `kitabın`) ve `İ/i/I/ı` ayrımıyla terimleri doğru eşleştirir. 9 bantlı **CAT Grid** (`%103`, `%101–102` bağlam eşleşmesi, bulanık bantlar) ile ağırlıklı kelime ve bütçe özeti çıkarın.
+* **Müşteriye göre ayrı bellekler:** Her projenin bir ana belleği vardır; onaylanan çeviriler yalnızca oraya yazılır. Başka bellekler salt okunur referans olarak eklenip sıralanabilir. Öneriler, `F3` araması, öngörülü yazım, analiz ve AI örnekleri yalnızca projeye bağlı bellekleri görür. Eski kayıtlar `Genel` bellekte kalır, projeye göre başka belleğe taşınabilir.
+* **Ortak terimceler:** Müşteriye veya alana göre terimce açıp birden çok projeye bağlayın; bir düzeltme hepsinde geçerli olur. Çakışmada önce projenin kendi terimi, sonra listede üstte olan terimce kullanılır.
+* **Otomatik yedekleme ve geri yükleme:** Projeler, bellekler, terimceler, ekran görüntüleri, LiveDocs ve ayarlar her gün tarihli bir klasöre kopyalanır (varsayılan `Belgeler\Hermes Yedekleri`). Son 7 gün ve önceki 4 haftanın birer yedeği tutulur. **Ayarlar → Yedekleme** sekmesinden geri yüklersiniz; önce şu anki durumun yedeği alınır. Yedekler şifrelenmez, API anahtarları yedeğe girmez.
 * **ISO 17100 çalışma modları:** `Çeviri | Revizyon | Son Okuma`. Revizyon değişiklikleri izler, tek tek ya da toplu kabul/ret sunar ve revizyon onayını çevirmen onayından ayrı tutar. Son Okuma hedef metni kesintisiz bir belge olarak gösterir; düzeltmeler aynı segmentlere ve belleğe yazılır.
 * **LiveDocs ve LiveAlign:** Eski çevirilerinizi (`.docx`, `.txt`, `.md`, `.srt`, yapıştırılan metin, `.tmx`, `.xliff`) çevrimdışı hizalayıp ana belleği kirletmeden ayrı bir SQLite deposunda saklayın. Benzer cümleler **Bağlam** panelinde ve `F3` aramasında, komşu cümleleriyle görünür.
 * **Canlı önizleme penceresi:** Çeviriyi ikinci monitörde salt okunur bir belge olarak izleyin; yazdıkça güncellenir ve etkin cümleyi takip eder.
@@ -36,7 +39,7 @@
 
 ## Kurulum
 
-1. [Son sürüm sayfasından](https://github.com/omeryagizdemirtas/Hermes/releases/latest) **`Hermes_2.0.0_x64-setup.exe`** dosyasını indirip kurun.
+1. [Son sürüm sayfasından](https://github.com/omeryagizdemirtas/Hermes/releases/latest) **`Hermes_2.1.0_x64-setup.exe`** dosyasını indirip kurun.
 2. Kurulum yapmadan kullanmak isterseniz taşınabilir **`hermes.exe`** dosyasını indirip doğrudan çalıştırabilirsiniz.
 
 ---

@@ -24,6 +24,8 @@ import {
 import { AVAILABLE_GEMINI_MODELS } from '../engine/geminiQa';
 import { invokeLlmTestConnection } from '../services/llmService';
 import { isTauriRuntime } from '../services/tmService';
+import type { BackupApi } from '../hooks/useBackup';
+import { BackupPanel } from './BackupPanel';
 import { HermesLogo } from './HermesLogo';
 import { QaChecklistEditor } from './QaChecklistEditor';
 import { ShortcutSettingsPanel } from './ShortcutSettingsPanel';
@@ -55,6 +57,7 @@ import type {
 import type { WebLookupSettings } from '../utils/webLookup';
 
 interface SettingsViewProps {
+  backup: BackupApi;
   webLookup: WebLookupSettings;
   onSaveWebLookup: (next: WebLookupSettings) => void;
   activeTab: SettingsTab;
@@ -89,6 +92,7 @@ interface SettingsViewProps {
 }
 
 export function SettingsView({
+  backup,
   webLookup,
   onSaveWebLookup,
   activeTab,
@@ -385,7 +389,8 @@ export function SettingsView({
           Ayarlar
         </h2>
         <p className="hm-page-desc">
-          Görünüm, QA eşikleri, klavye kısayolları ve yapay zekâ bağlantısı.
+          Görünüm, QA eşikleri, klavye kısayolları, yapay zekâ bağlantısı ve
+          yedekleme.
         </p>
 
         {/* Clean Underline Tab Bar */}
@@ -436,13 +441,38 @@ export function SettingsView({
               />
             )}
           </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'backup'}
+            onClick={() => onTabChange('backup')}
+            className="hm-tab"
+          >
+            <span>Yedekleme</span>
+            {(backup.autoError ||
+              (backup.overview?.enabled && backup.overview.needs_choice)) && (
+              <span
+                role="img"
+                className="h-1.5 w-1.5 rounded-full bg-danger-icon"
+                aria-label="İlgilenmeniz gerekiyor"
+                title={
+                  backup.autoError
+                    ? 'Son otomatik yedek alınamadı'
+                    : 'Yedek klasörü seçilmedi'
+                }
+              />
+            )}
+          </button>
         </div>
       </div>
 
       {/* Hairline-Separated Settings Surface (Zero Card-in-Card) */}
       <form onSubmit={(e) => void handleSubmit(e)}>
         <div className="divide-y divide-line-subtle">
-          {activeTab === 'qa-editor' ? (
+          {activeTab === 'backup' ? (
+            <BackupPanel backup={backup} />
+          ) : activeTab === 'qa-editor' ? (
             <>
               {/* Appearance / Theme Selector — Connected 3-Segment Radiogroup */}
               <section className="py-5 first:pt-1">
@@ -1561,9 +1591,10 @@ export function SettingsView({
         </div>
 
         <div className="mt-2 flex items-center justify-end border-t border-line-subtle pt-4">
-          {activeTab === 'shortcuts' ? (
+          {activeTab === 'shortcuts' || activeTab === 'backup' ? (
             <span className="text-meta text-fg-muted">
-              Kısayol değişiklikleri anında uygulanır ve otomatik kaydedilir.
+              {activeTab === 'shortcuts' ? 'Kısayol değişiklikleri' : 'Değişiklikler'}{' '}
+              anında uygulanır ve otomatik kaydedilir.
             </span>
           ) : (
             <button

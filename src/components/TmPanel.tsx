@@ -19,9 +19,12 @@ import {
 import { computeTmDiffParts } from '../utils/wordDiff';
 import { LiveDocsMatches } from './LiveDocsMatches';
 import { HighlightQueryText, MatchDiff } from './MatchText';
+import { TmMemoryLinks, type TmMemoryLinksProps } from './TmMemoryLinks';
+import { GENERAL_MEMORY_ID } from '../utils/tmMemories';
 
 interface TmPanelProps {
   tmCount: number;
+  tmMemories: TmMemoryLinksProps;
   activeSegment: Segment | null;
   sourceLang?: LanguageCode;
   targetLang?: LanguageCode;
@@ -57,6 +60,7 @@ function formatDateShort(ts: number): string {
 
 export function TmPanel({
   tmCount,
+  tmMemories,
   activeSegment,
   sourceLang,
   targetLang,
@@ -81,6 +85,19 @@ export function TmPanel({
   const concordanceHint = shortcutBindings?.concordance || 'F3';
   const confirmHint =
     shortcutBindings?.confirm_next_unconfirmed || 'Ctrl+Enter';
+
+  const [mainMemory] = tmMemories.linkedIds;
+  const memoryIdOf = (entry: TmEntry) => entry.memory_id ?? GENERAL_MEMORY_ID;
+  const mainCount =
+    tmMemories.memories.find((m) => m.id === mainMemory)?.entry_count ?? 0;
+  /** Where an entry comes from; the memory only matters once there are several. */
+  const originOf = (entry: TmEntry) => {
+    const memory =
+      tmMemories.memories.length > 1
+        ? tmMemories.memories.find((m) => m.id === memoryIdOf(entry))?.name
+        : undefined;
+    return [memory, entry.project_name].filter(Boolean).join(' · ');
+  };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -122,22 +139,24 @@ export function TmPanel({
               onClick={() => fileInputRef.current?.click()}
               className="hm-btn hm-btn-icon hm-btn-sm"
               aria-label="TMX içe aktar"
-              title="Standart TMX (.tmx) dosyasından çeviri belleği içe aktar"
+              title="Bir TMX dosyasını projenin ana belleğine aktar"
             >
               <Upload aria-hidden="true" />
             </button>
             <button
               type="button"
-              disabled={tmCount === 0}
+              disabled={mainCount === 0}
               onClick={onExportTmx}
               className="hm-btn hm-btn-icon hm-btn-sm"
               aria-label="TMX dışa aktar"
-              title="Çeviri belleğini standart TMX (.tmx) formatında indir"
+              title="Projenin ana belleğini TMX olarak dışa aktar"
             >
               <Download aria-hidden="true" />
             </button>
           </div>
         </div>
+
+        <TmMemoryLinks {...tmMemories} />
 
         {/* Concordance Search Input (F3) */}
         <div className="relative mt-1.5">
@@ -195,20 +214,23 @@ export function TmPanel({
                         {formatDateShort(entry.updated_at)}
                       </span>
                       <div className="flex items-center gap-2">
-                        {entry.project_name && (
-                          <span className="max-w-[130px] truncate text-meta text-fg-subtle">
-                            {entry.project_name}
-                          </span>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => onDeleteTmEntry(entry.id)}
-                          aria-label="TM kaydını sil"
-                          title="Bu TM kaydını sil"
-                          className="hm-btn hm-btn-icon hm-btn-sm hover:bg-danger-soft hover:text-danger-fg"
+                        <span
+                          className="max-w-[170px] truncate text-meta text-fg-subtle"
+                          title={originOf(entry)}
                         >
-                          <Trash2 aria-hidden="true" />
-                        </button>
+                          {originOf(entry)}
+                        </span>
+                        {memoryIdOf(entry) === mainMemory && (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteTmEntry(entry.id)}
+                            aria-label="TM kaydını sil"
+                            title="Bu TM kaydını sil"
+                            className="hm-btn hm-btn-icon hm-btn-sm hover:bg-danger-soft hover:text-danger-fg"
+                          >
+                            <Trash2 aria-hidden="true" />
+                          </button>
+                        )}
                       </div>
                     </div>
 
@@ -336,23 +358,23 @@ export function TmPanel({
                             </div>
 
                             <div className="flex items-center gap-1.5">
-                              {match.project_name && (
-                                <span
-                                  className="max-w-[115px] truncate text-meta text-fg-subtle"
-                                  title={match.project_name}
-                                >
-                                  {match.project_name}
-                                </span>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => onDeleteTmEntry(match.id)}
-                                aria-label="TM kaydını sil"
-                                title="Bu TM kaydını sil"
-                                className="hm-btn hm-btn-icon hm-btn-sm hover:bg-danger-soft hover:text-danger-fg"
+                              <span
+                                className="max-w-[170px] truncate text-meta text-fg-subtle"
+                                title={originOf(match)}
                               >
-                                <Trash2 aria-hidden="true" />
-                              </button>
+                                {originOf(match)}
+                              </span>
+                              {memoryIdOf(match) === mainMemory && (
+                                <button
+                                  type="button"
+                                  onClick={() => onDeleteTmEntry(match.id)}
+                                  aria-label="TM kaydını sil"
+                                  title="Bu TM kaydını sil"
+                                  className="hm-btn hm-btn-icon hm-btn-sm hover:bg-danger-soft hover:text-danger-fg"
+                                >
+                                  <Trash2 aria-hidden="true" />
+                                </button>
+                              )}
                             </div>
                           </div>
 

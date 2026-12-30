@@ -9,7 +9,7 @@ import {
   searchLiveDocs,
   searchLiveDocsConcordance,
 } from '../liveDocsService';
-import { getTmCount } from '../tmService';
+import { listTmMemories } from '../tmService';
 
 const pair = (source_text: string, target_text: string) => ({ source_text, target_text });
 
@@ -33,7 +33,7 @@ describe('LiveDocs browser store', () => {
     const doc = await contract();
     expect(doc).toMatchObject({ name: 'Sözleşme', pair_count: 3, source_lang: 'EN' });
     expect(await getLiveDocPairs(doc.id)).toHaveLength(3);
-    expect(await getTmCount()).toBe(0);
+    expect((await listTmMemories())[0].entry_count).toBe(0);
     expect(await deleteLiveDoc(doc.id)).toBe(true);
     expect(await listLiveDocs()).toEqual([]);
   });

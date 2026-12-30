@@ -3,7 +3,7 @@ import { AnalysisView } from './components/AnalysisView';
 import { AppOverlays } from './components/AppOverlays';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { EmptySegmentsExportModal } from './components/EmptySegmentsExportModal';
-import { GlossaryPanel } from './components/GlossaryPanel';
+import { GlossaryView } from './components/GlossaryView';
 import { GuideView } from './components/GuideView';
 import { Header } from './components/Header';
 import { ImportExportView } from './components/ImportExportView';
@@ -26,8 +26,12 @@ import { useExportWorkflow } from './hooks/useExportWorkflow';
 import { useFileImport } from './hooks/useFileImport';
 import { useProjects } from './hooks/useProjects';
 import { getLangIso } from './utils/projectModel';
+import { useBackup } from './hooks/useBackup';
 import { useQaAndAi, useToast } from './hooks/useQaAndAi';
-import { useTmAndGlossary } from './hooks/useTmAndGlossary';
+import { useGlossary } from './hooks/useGlossary';
+import { useTermbases } from './hooks/useTermbases';
+import { useTranslationMemory } from './hooks/useTranslationMemory';
+import { mainMemoryId } from './utils/tmMemories';
 import type { SegmentationMode, SettingsTab } from './types/qa';
 import {
   buildContextRecordsFromSegments,
@@ -65,7 +69,9 @@ export default function App() {
 
   const { toastState, showToast, dismissToast } = useToast();
   const settings = useAppSettings({ showToast });
+  const termbases = useTermbases(showToast);
   const proj = useProjects({
+    termbases: termbases.termbases,
     qaEditorSettings: settings.qaEditorSettings,
     showToast,
   });
@@ -85,6 +91,16 @@ export default function App() {
     },
     [settings.setSettingsTab]
   );
+
+  const openBackupSettings = useCallback(
+    () => openSettingsAtTab('backup'),
+    [openSettingsAtTab]
+  );
+  const backup = useBackup({
+    saveProjects: proj.saveNow,
+    onOpenSettings: openBackupSettings,
+    showToast,
+  });
 
   const openQaPanel = useCallback(() => {
     setActiveSection('editor');
@@ -113,12 +129,24 @@ export default function App() {
     showToast,
   });
 
-  const tm = useTmAndGlossary({
+  const glossary = useGlossary({
+    projects: proj.projects,
     activeProject: proj.activeProject,
+    projectTerms: proj.projectTerms,
+    updateProjectTerms: proj.updateProjectTerms,
+    updateActiveProject: proj.updateActiveProject,
+    termbasesApi: termbases,
+    sourceLang: proj.sourceLang,
+    targetLang: proj.targetLang,
+    showToast,
+  });
+
+  const tm = useTranslationMemory({
+    projects: proj.projects,
+    activeProject: proj.activeProject,
+    updateActiveProject: proj.updateActiveProject,
     segments: proj.segments,
     activeSegment: proj.activeSegment,
-    glossaryTerms: proj.glossaryTerms,
-    setProjectGlossaryTerms: proj.setProjectGlossaryTerms,
     sourceLang: proj.sourceLang,
     targetLang: proj.targetLang,
     qaEditorSettings: settings.qaEditorSettings,
@@ -174,7 +202,6 @@ export default function App() {
 
   const fileImport = useFileImport({
     activeProject: proj.activeProject,
-    glossaryTerms: proj.glossaryTerms,
     sourceLang: proj.sourceLang,
     targetLang: proj.targetLang,
     updateActiveProject: proj.updateActiveProject,
@@ -338,7 +365,7 @@ export default function App() {
 
   // Overwrites the active project's texts and termbase, so ask first
   const handleLoadSample = useEventCallback(() => {
-    if (hasContent || proj.glossaryTerms.length > 0) setPendingReset('sample');
+    if (hasContent || proj.projectTerms.length > 0) setPendingReset('sample');
     else loadSampleNow();
   });
 
@@ -427,6 +454,7 @@ export default function App() {
     proj.segments.some((s) => s.target.trim().length > 0);
 
   // Build context/key reference records from sibling workspace projects for CAT Grid %103 & %101–102 matching
+  const linkedMemoryIds = tm.tmMemories.memoryIds;
   const siblingContextRecords = useMemo<TmContextRecord[]>(() => {
     if (activeSection !== 'analysis') return [];
     const records: TmContextRecord[] = [];
@@ -436,6 +464,8 @@ export default function App() {
         (p.sourceLang ?? 'EN') === proj.sourceLang &&
         (p.targetLang ?? 'TR') === proj.targetLang;
       if (!samePair) continue;
+      // A project of another client is no more visible than its memory
+      if (!linkedMemoryIds.includes(mainMemoryId(p))) continue;
       const segs = Array.isArray(p.structuredSegments)
         ? p.structuredSegments
         : buildSegments(p.sourceText, p.targetText, p.segmentationMode);
@@ -446,6 +476,7 @@ export default function App() {
     activeSection,
     proj.projects,
     proj.activeProject.id,
+    linkedMemoryIds,
     proj.sourceLang,
     proj.targetLang,
   ]);
@@ -510,7 +541,7 @@ export default function App() {
           isExpanded={isSidebarExpanded}
           onToggleExpand={() => setIsSidebarExpanded((prev) => !prev)}
           glossaryCount={proj.glossaryTerms.length}
-          tmCount={tm.tmCount}
+          tmCount={tm.tmTotalCount}
           liveDocCount={liveDocs.documents.length}
           segmentCount={proj.segments.length}
         />
@@ -595,7 +626,8 @@ export default function App() {
                     onToggleConfirmSegment={handleToggleConfirmSegment}
                     onConfirmSegment={handleConfirmSegment}
                     onConfirmSegmentWithoutTm={handleConfirmSegmentWithoutTm}
-                    onAddGlossaryTerm={tm.handleAddTerm}
+                    termLists={glossary.editableLists}
+                    onAddGlossaryTerm={glossary.addTerm}
                     onSegmentTargetChange={proj.handleSegmentTargetChange}
                     onBulkUpdateTargets={proj.handleBulkUpdateTargets}
                     onToggleLockSegment={proj.handleToggleLockSegment}
@@ -690,6 +722,11 @@ export default function App() {
                       );
                     }}
                     tmCount={tm.tmCount}
+                    tmMemories={{
+                      memories: tm.tmMemories.memories,
+                      linkedIds: tm.tmMemories.memoryIds,
+                      onLink: tm.tmMemories.linkMemories,
+                    }}
                     activeSegment={proj.activeSegment}
                     sourceLang={proj.sourceLang}
                     targetLang={proj.targetLang}
@@ -768,27 +805,21 @@ export default function App() {
             )}
 
             {activeSection === 'glossary' && (
-              <GlossaryPanel
-                fullPage
-                terms={proj.glossaryTerms}
-                onAddTerm={tm.handleAddTerm}
-                onDeleteTerm={tm.handleDeleteTerm}
-                onToggleForbidden={tm.handleToggleForbiddenTerm}
-                onClearTerms={tm.handleClearTerms}
-                onBulkAddTerms={tm.handleBulkAddTerms}
-                onImportCsv={(file) => void tm.handleImportGlossaryCsv(file)}
-                onExportCsv={() => void tm.handleExportGlossaryCsv()}
-                onImportTbx={(file) => void tm.handleImportGlossaryTbx(file)}
-                onExportTbx={() => void tm.handleExportGlossaryTbx()}
+              <GlossaryView
+                key={proj.activeProject.id}
+                glossary={glossary}
+                sourceLang={proj.sourceLang}
+                targetLang={proj.targetLang}
               />
             )}
 
             {activeSection === 'tm' && (
               <TmManagerView
+                tmMemories={tm.tmMemories}
                 tmVersion={tm.tmVersion}
                 onDeleteTmEntry={(id) => void tm.handleDeleteTmEntry(id)}
-                onImportTmxFile={(file) => void tm.handleImportTmxFile(file)}
-                onExportTmx={() => void tm.handleExportTmx()}
+                onImportTmxFile={(file, id) => void tm.handleImportTmxFile(file, id)}
+                onExportTmx={(id) => void tm.handleExportTmx(id)}
               />
             )}
 
@@ -802,6 +833,7 @@ export default function App() {
 
             {activeSection === 'analysis' && (
               <AnalysisView
+                memoryIds={tm.tmMemories.memoryIds}
                 projectName={proj.activeProject.name}
                 sourceLang={proj.sourceLang}
                 targetLang={proj.targetLang}
@@ -825,6 +857,7 @@ export default function App() {
 
             {activeSection === 'settings' && (
               <SettingsView
+                backup={backup}
                 webLookup={settings.webLookup}
                 onSaveWebLookup={settings.handleSaveWebLookup}
                 activeTab={settings.settingsTab}

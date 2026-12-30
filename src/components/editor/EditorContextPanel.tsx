@@ -29,6 +29,7 @@ import type { LiveDocMatch } from '../../services/liveDocsService';
 import type { ShortcutBindings } from '../../utils/shortcutProfiles';
 import { normalizeForSearch } from '../../utils/textNorm';
 import { QaReportPanel, type DictionaryScope } from '../QaReportPanel';
+import type { TmMemoryLinksProps } from '../TmMemoryLinks';
 import { TmPanel } from '../TmPanel';
 import {
   SegmentImagesSection,
@@ -77,6 +78,7 @@ export interface EditorContextPanelProps {
   onDismissPendingSuggestion?: (segmentId: string) => void;
   // TM & Concordance props
   tmCount: number;
+  tmMemories: TmMemoryLinksProps;
   activeSegment: Segment | null;
   sourceLang: LanguageCode;
   targetLang: LanguageCode;
@@ -143,6 +145,7 @@ export function EditorContextPanel({
   onAcceptPendingSuggestion,
   onDismissPendingSuggestion,
   tmCount,
+  tmMemories,
   activeSegment,
   sourceLang,
   targetLang,
@@ -163,28 +166,32 @@ export function EditorContextPanel({
 }: EditorContextPanelProps) {
   const effectiveSegment = activeSegment ?? segments[0] ?? null;
 
+  // Prepared once per list: a shared termbase is too long to normalize on every key
+  const searchableTerms = useMemo(
+    () =>
+      glossaryTerms.map((term) => ({
+        term,
+        source: normalizeForSearch(term.source, sourceLang),
+        target: normalizeForSearch(term.target, targetLang),
+      })),
+    [glossaryTerms, sourceLang, targetLang]
+  );
+
   // Read-only matching glossary terms for the active segment
   const matchedTerms = useMemo(() => {
-    if (!effectiveSegment || glossaryTerms.length === 0) return [];
+    if (!effectiveSegment || searchableTerms.length === 0) return [];
     const srcNorm = normalizeForSearch(effectiveSegment.source, sourceLang);
     const tgtNorm = normalizeForSearch(effectiveSegment.target, targetLang);
     if (!srcNorm && !tgtNorm) return [];
 
-    return glossaryTerms.filter((term) => {
-      if (term.forbidden) {
-        const forbTarget = normalizeForSearch(term.target, targetLang);
-        const forbSource = term.source
-          ? normalizeForSearch(term.source, sourceLang)
-          : '';
-        return (
-          (forbTarget.length > 0 && tgtNorm.includes(forbTarget)) ||
-          (forbSource.length > 0 && srcNorm.includes(forbSource))
-        );
-      }
-      const termSrc = normalizeForSearch(term.source, sourceLang);
-      return termSrc.length > 0 && srcNorm.includes(termSrc);
-    });
-  }, [effectiveSegment, glossaryTerms, sourceLang, targetLang]);
+    return searchableTerms
+      .filter(
+        ({ term, source, target }) =>
+          (source.length > 0 && srcNorm.includes(source)) ||
+          (term.forbidden && target.length > 0 && tgtNorm.includes(target))
+      )
+      .map(({ term }) => term);
+  }, [effectiveSegment, searchableTerms, sourceLang, targetLang]);
 
   const activeSegmentIssues = useMemo(() => {
     if (!effectiveSegment) return [];
@@ -332,11 +339,12 @@ export function EditorContextPanel({
                           </>
                         )}
                       </div>
-                      {term.domain && (
-                        <span className="shrink-0 text-meta text-fg-subtle">
-                          {term.domain}
-                        </span>
-                      )}
+                      <span
+                        className="max-w-[45%] shrink-0 truncate text-meta text-fg-subtle"
+                        title={[term.termbase, term.domain].filter(Boolean).join(' · ')}
+                      >
+                        {[term.termbase, term.domain].filter(Boolean).join(' · ')}
+                      </span>
                     </div>
                   ))}
                 </div>
@@ -594,6 +602,7 @@ export function EditorContextPanel({
             <div className="mt-1 flex min-h-[260px] flex-1 flex-col border-t border-line-subtle">
               <TmPanel
                 tmCount={tmCount}
+                tmMemories={tmMemories}
                 activeSegment={effectiveSegment}
                 sourceLang={sourceLang}
                 targetLang={targetLang}

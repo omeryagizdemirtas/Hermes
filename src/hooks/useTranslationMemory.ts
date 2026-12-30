@@ -2,15 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   bulkUpsertTmEntries,
   deleteTmEntry,
-  getTmCount,
-  listAllTmEntries,
+  listTmEntries,
   searchTmConcordance,
   searchTmFuzzy,
   searchTmSubsegments,
   upsertTmEntry,
 } from '../services/tmService';
 import type {
-  GlossaryTerm,
   LanguageCode,
   Project,
   QaEditorSettings,
@@ -18,23 +16,19 @@ import type {
   TmEntry,
   TmMatch,
 } from '../types/qa';
-import {
-  exportGlossaryAsCsv,
-  exportGlossaryAsTbx,
-  parseGlossaryCsv,
-  parseGlossaryTbx,
-} from '../utils/tbxUtils';
 import { extractTmPhrases, type TmPhrase } from '../utils/predictiveTyping';
 import { downloadTmxFile, parseTmxXml } from '../utils/tmxUtils';
 import type { NotifyFn } from './useAppSettings';
 import { getLangIso } from '../utils/projectModel';
+import { mainMemoryId } from '../utils/tmMemories';
+import { useTmMemories } from './useTmMemories';
 
-export interface UseTmAndGlossaryOptions {
+export interface UseTranslationMemoryOptions {
+  projects: Project[];
   activeProject: Project;
+  updateActiveProject: (updater: (project: Project) => Project) => void;
   segments: Segment[];
   activeSegment: Segment | null;
-  glossaryTerms: GlossaryTerm[];
-  setProjectGlossaryTerms: (terms: GlossaryTerm[]) => void;
   sourceLang: LanguageCode;
   targetLang: LanguageCode;
   qaEditorSettings: QaEditorSettings;
@@ -43,54 +37,72 @@ export interface UseTmAndGlossaryOptions {
   showToast: NotifyFn;
 }
 
+/** Search results together with the memories they were found in. */
+interface Found<T> {
+  memoryIds: readonly number[];
+  items: T[];
+}
+
+const NOTHING_FOUND: Found<never> = { memoryIds: [], items: [] };
+const NO_MATCHES: TmMatch[] = [];
+const NO_ENTRIES: TmEntry[] = [];
+
 /**
  * Manages Translation Memory (SQLite WAL + FTS5 fuzzy/concordance search,
- * TMX import/export, confirm auto-save) and Termbase (CRUD, CSV/TBX I/O).
+ * TMX import/export, confirm auto-save).
  */
-export function useTmAndGlossary({
+export function useTranslationMemory({
+  projects,
   activeProject,
+  updateActiveProject,
   segments,
   activeSegment,
-  glossaryTerms,
-  setProjectGlossaryTerms,
   sourceLang,
   targetLang,
   qaEditorSettings,
   onSegmentTargetChange,
   onFocusSegment,
   showToast,
-}: UseTmAndGlossaryOptions) {
-  const [tmCount, setTmCount] = useState(0);
+}: UseTranslationMemoryOptions) {
   const [tmVersion, setTmVersion] = useState(0);
-  const [fuzzyMatches, setFuzzyMatches] = useState<TmMatch[]>([]);
+  const [fuzzyFound, setFuzzyMatches] = useState<Found<TmMatch>>(NOTHING_FOUND);
   const [isSearchingFuzzy, setIsSearchingFuzzy] = useState(false);
   const [tmPhrases, setTmPhrases] = useState<{
     segmentId: string;
     phrases: TmPhrase[];
   } | null>(null);
   const [concordanceQuery, setConcordanceQuery] = useState('');
-  const [concordanceResults, setConcordanceResults] = useState<TmEntry[]>([]);
+  const [concordanceFound, setConcordanceResults] =
+    useState<Found<TmEntry>>(NOTHING_FOUND);
   const [isSearchingConcordance, setIsSearchingConcordance] = useState(false);
   const tmSearchInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Load total TM entry count
-  useEffect(() => {
-    let cancelled = false;
-    void getTmCount()
-      .then((count) => {
-        if (!cancelled) setTmCount(count);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [tmVersion]);
+  const bumpTmVersion = useCallback(() => setTmVersion((v) => v + 1), []);
+  const tmMemories = useTmMemories({
+    projects,
+    activeProject,
+    updateActiveProject,
+    tmVersion,
+    onChanged: bumpTmVersion,
+    showToast,
+  });
+  const { memories, memoryIds } = tmMemories;
+  const mainMemory = mainMemoryId(activeProject);
+  const tmCount = memories
+    .filter((m) => memoryIds.includes(m.id))
+    .reduce((sum, m) => sum + m.entry_count, 0);
+  const tmTotalCount = memories.reduce((sum, m) => sum + m.entry_count, 0);
+
+  // Results of another project's memories are never shown, not even until the next search
+  const fuzzyMatches = fuzzyFound.memoryIds === memoryIds ? fuzzyFound.items : NO_MATCHES;
+  const concordanceResults =
+    concordanceFound.memoryIds === memoryIds ? concordanceFound.items : NO_ENTRIES;
 
   // Debounced Fuzzy TM search whenever active segment source or TM contents change
   useEffect(() => {
     const querySource = activeSegment?.source.trim() ?? '';
     if (!activeSegment || !querySource) {
-      setFuzzyMatches([]);
+      setFuzzyMatches(NOTHING_FOUND);
       setIsSearchingFuzzy(false);
       return;
     }
@@ -99,16 +111,16 @@ export function useTmAndGlossary({
     setIsSearchingFuzzy(true);
 
     const timer = setTimeout(() => {
-      void searchTmFuzzy(querySource, 50, 10, sourceLang, targetLang)
+      void searchTmFuzzy(memoryIds, querySource, 50, 10, sourceLang, targetLang)
         .then((matches) => {
           if (!cancelled) {
-            setFuzzyMatches(matches);
+            setFuzzyMatches({ memoryIds, items: matches });
             setIsSearchingFuzzy(false);
           }
         })
         .catch(() => {
           if (!cancelled) {
-            setFuzzyMatches([]);
+            setFuzzyMatches(NOTHING_FOUND);
             setIsSearchingFuzzy(false);
           }
         });
@@ -123,6 +135,7 @@ export function useTmAndGlossary({
     activeSegment?.source,
     sourceLang,
     targetLang,
+    memoryIds,
     tmVersion,
   ]);
 
@@ -136,7 +149,7 @@ export function useTmAndGlossary({
     let cancelled = false;
     const segmentId = activeSegment.id;
     const timer = setTimeout(() => {
-      searchTmSubsegments(source, 30, sourceLang, targetLang)
+      searchTmSubsegments(memoryIds, source, 30, sourceLang, targetLang)
         .then((entries) => {
           if (cancelled) return;
           setTmPhrases({
@@ -156,6 +169,7 @@ export function useTmAndGlossary({
     activeSegment?.source,
     sourceLang,
     targetLang,
+    memoryIds,
     tmVersion,
   ]);
 
@@ -163,7 +177,7 @@ export function useTmAndGlossary({
   useEffect(() => {
     const trimmed = concordanceQuery.trim();
     if (!trimmed) {
-      setConcordanceResults([]);
+      setConcordanceResults(NOTHING_FOUND);
       setIsSearchingConcordance(false);
       return;
     }
@@ -172,16 +186,16 @@ export function useTmAndGlossary({
     setIsSearchingConcordance(true);
 
     const timer = setTimeout(() => {
-      void searchTmConcordance(trimmed, 50, sourceLang, targetLang)
+      void searchTmConcordance(memoryIds, trimmed, 50, sourceLang, targetLang)
         .then((results) => {
           if (!cancelled) {
-            setConcordanceResults(results);
+            setConcordanceResults({ memoryIds, items: results });
             setIsSearchingConcordance(false);
           }
         })
         .catch(() => {
           if (!cancelled) {
-            setConcordanceResults([]);
+            setConcordanceResults(NOTHING_FOUND);
             setIsSearchingConcordance(false);
           }
         });
@@ -191,7 +205,7 @@ export function useTmAndGlossary({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [concordanceQuery, sourceLang, targetLang, tmVersion]);
+  }, [concordanceQuery, sourceLang, targetLang, memoryIds, tmVersion]);
 
   const saveSegmentToTm = useCallback(
     (segmentId: string, text?: string) => {
@@ -201,6 +215,7 @@ export function useTmAndGlossary({
       if (!seg || !seg.source.trim() || !target.trim()) return;
 
       void upsertTmEntry(
+        mainMemory,
         seg.source,
         target,
         activeProject.name,
@@ -223,6 +238,7 @@ export function useTmAndGlossary({
     [
       segments,
       activeProject.name,
+      mainMemory,
       sourceLang,
       targetLang,
       qaEditorSettings.autoSaveToTmOnConfirm,
@@ -265,7 +281,7 @@ export function useTmAndGlossary({
   );
 
   const handleImportTmxFile = useCallback(
-    async (file: File) => {
+    async (file: File, memoryId = mainMemory) => {
       try {
         if (file.size === 0) {
           showToast('Yüklenen TMX dosyası boş (0 bayt).', 'error');
@@ -281,6 +297,7 @@ export function useTmAndGlossary({
           return;
         }
         const importedCount = await bulkUpsertTmEntries(
+          memoryId,
           parsed,
           sourceLang,
           targetLang
@@ -296,18 +313,19 @@ export function useTmAndGlossary({
         );
       }
     },
-    [activeProject.name, sourceLang, targetLang, showToast]
+    [activeProject.name, mainMemory, sourceLang, targetLang, showToast]
   );
 
-  const handleExportTmx = useCallback(async () => {
+  const handleExportTmx = useCallback(async (memoryId = mainMemory) => {
     try {
-      const allEntries = await listAllTmEntries();
+      const allEntries = await listTmEntries([memoryId]);
       if (allEntries.length === 0) {
         showToast('Dışa aktarılacak TM kaydı yok.', 'info');
         return;
       }
       const res = await downloadTmxFile(
         allEntries,
+        memories.find((m) => m.id === memoryId)?.name ?? '',
         getLangIso(sourceLang),
         getLangIso(targetLang)
       );
@@ -324,150 +342,12 @@ export function useTmAndGlossary({
         'error'
       );
     }
-  }, [sourceLang, targetLang, showToast]);
-
-  // Termbase (MultiTerm) CRUD & CSV / TBX Import-Export
-  const handleAddTerm = useCallback(
-    (newTerm: Omit<GlossaryTerm, 'id'>) => {
-      const entry: GlossaryTerm = {
-        ...newTerm,
-        id: `term-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      };
-      setProjectGlossaryTerms([entry, ...glossaryTerms]);
-      showToast(
-        entry.forbidden
-          ? `Yasaklı terim eklendi: "${entry.target}"`
-          : `Terim eklendi: "${entry.source}" → "${entry.target}"`
-      );
-    },
-    [glossaryTerms, setProjectGlossaryTerms, showToast]
-  );
-
-  const handleDeleteTerm = useCallback(
-    (id: string) => {
-      setProjectGlossaryTerms(glossaryTerms.filter((t) => t.id !== id));
-    },
-    [glossaryTerms, setProjectGlossaryTerms]
-  );
-
-  const handleToggleForbiddenTerm = useCallback(
-    (id: string) => {
-      setProjectGlossaryTerms(
-        glossaryTerms.map((t) =>
-          t.id === id ? { ...t, forbidden: !t.forbidden } : t
-        )
-      );
-    },
-    [glossaryTerms, setProjectGlossaryTerms]
-  );
-
-  const handleClearTerms = useCallback(() => {
-    setProjectGlossaryTerms([]);
-  }, [setProjectGlossaryTerms]);
-
-  const handleBulkAddTerms = useCallback(
-    (incoming: GlossaryTerm[]) => {
-      setProjectGlossaryTerms([...incoming, ...glossaryTerms]);
-      showToast(`${incoming.length} terim terimceye eklendi.`);
-    },
-    [glossaryTerms, setProjectGlossaryTerms, showToast]
-  );
-
-  const handleImportGlossaryCsv = useCallback(
-    async (file: File) => {
-      try {
-        if (file.size === 0) {
-          showToast('Yüklenen CSV dosyası boş (0 bayt).', 'error');
-          return;
-        }
-        const text = await file.text();
-        const parsed = parseGlossaryCsv(text);
-        if (parsed.length === 0) {
-          showToast(
-            'CSV dosyasında geçerli kaynak/hedef terim çifti bulunamadı.',
-            'error'
-          );
-          return;
-        }
-        setProjectGlossaryTerms([...parsed, ...glossaryTerms]);
-        showToast(`${parsed.length} terim CSV dosyasından içe aktarıldı.`);
-      } catch (err) {
-        showToast(
-          err instanceof Error ? err.message : 'CSV terimce dosyası okunamadı.',
-          'error'
-        );
-      }
-    },
-    [glossaryTerms, setProjectGlossaryTerms, showToast]
-  );
-
-  const handleExportGlossaryCsv = useCallback(async () => {
-    try {
-      const res = await exportGlossaryAsCsv(activeProject.name, glossaryTerms);
-      if (res.saved) {
-        showToast(`${glossaryTerms.length} terim (.csv) olarak dışa aktarıldı.`);
-      }
-    } catch (err) {
-      showToast(
-        err instanceof Error
-          ? err.message
-          : 'CSV terimce dışa aktarma başarısız oldu.',
-        'error'
-      );
-    }
-  }, [activeProject.name, glossaryTerms, showToast]);
-
-  const handleImportGlossaryTbx = useCallback(
-    async (file: File) => {
-      try {
-        if (file.size === 0) {
-          showToast('Yüklenen TBX dosyası boş (0 bayt).', 'error');
-          return;
-        }
-        const text = await file.text();
-        const parsed = parseGlossaryTbx(text, getLangIso(sourceLang));
-        if (parsed.length === 0) {
-          showToast(
-            'TBX dosyasında geçerli <termEntry> veya <conceptEntry> kaydı bulunamadı.',
-            'error'
-          );
-          return;
-        }
-        setProjectGlossaryTerms([...parsed, ...glossaryTerms]);
-        showToast(`${parsed.length} terim TBX dosyasından içe aktarıldı.`);
-      } catch (err) {
-        showToast(
-          err instanceof Error ? err.message : 'TBX dosyası içe aktarılamadı.',
-          'error'
-        );
-      }
-    },
-    [sourceLang, glossaryTerms, setProjectGlossaryTerms, showToast]
-  );
-
-  const handleExportGlossaryTbx = useCallback(async () => {
-    try {
-      const res = await exportGlossaryAsTbx(
-        activeProject.name,
-        glossaryTerms,
-        getLangIso(sourceLang),
-        getLangIso(targetLang)
-      );
-      if (res.saved) {
-        showToast(`${glossaryTerms.length} terim (.tbx) olarak dışa aktarıldı.`);
-      }
-    } catch (err) {
-      showToast(
-        err instanceof Error
-          ? err.message
-          : 'TBX terimce dışa aktarma başarısız oldu.',
-        'error'
-      );
-    }
-  }, [activeProject.name, glossaryTerms, sourceLang, targetLang, showToast]);
+  }, [mainMemory, memories, sourceLang, targetLang, showToast]);
 
   return {
+    tmMemories,
     tmCount,
+    tmTotalCount,
     tmVersion,
     tmPhrases,
     fuzzyMatches,
@@ -482,14 +362,5 @@ export function useTmAndGlossary({
     handleDeleteTmEntry,
     handleImportTmxFile,
     handleExportTmx,
-    handleAddTerm,
-    handleDeleteTerm,
-    handleToggleForbiddenTerm,
-    handleClearTerms,
-    handleBulkAddTerms,
-    handleImportGlossaryCsv,
-    handleExportGlossaryCsv,
-    handleImportGlossaryTbx,
-    handleExportGlossaryTbx,
   };
 }

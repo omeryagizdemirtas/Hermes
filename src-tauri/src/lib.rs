@@ -1,3 +1,4 @@
+mod backup;
 mod db;
 mod export;
 mod images;
@@ -6,10 +7,16 @@ mod llm;
 mod preview;
 mod projects;
 mod secrets;
+mod termbases;
 mod text_norm;
 mod tm;
 mod weblookup;
 
+use backup::{
+    BackupState, apply_pending_restore, backup_choose_folder, backup_if_due, backup_now,
+    backup_overview, backup_pick, backup_restore, backup_restore_finished,
+    backup_restore_outcome, backup_set_enabled,
+};
 use db::DbPool;
 use export::save_export_file;
 use images::{init_image_tables, load_project_image, prune_project_images, save_project_image};
@@ -28,12 +35,14 @@ use projects::{
 use secrets::{delete_api_key, get_api_key_status, has_api_key, save_api_key};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
+use termbases::{delete_termbase, init_termbase_tables, list_termbases, save_termbase};
 use tauri::{Emitter, Manager, WebviewWindow, WindowEvent};
 use weblookup::open_web_lookup;
 use tm::{
     init_tm_schema_and_migrate, tm_batch_best_scores, tm_bulk_upsert, tm_concordance_search,
-    tm_count, tm_delete, tm_fuzzy_search, tm_list_all, tm_search_concordance, tm_search_fuzzy,
-    tm_subsegment_search, tm_upsert,
+    backup_before_memories, tm_create_memory, tm_delete, tm_delete_memory, tm_fuzzy_search,
+    tm_list_all, tm_list_memories, tm_move_entries, tm_rename_memory, tm_search_concordance,
+    tm_search_fuzzy, tm_subsegment_search, tm_upsert,
 };
 
 /// How long the page may take to answer a close request before it counts as frozen.
@@ -99,10 +108,36 @@ pub fn run() {
                 .map_err(|e| format!("app_data_dir çözümlenemedi: {e}"))?;
             let db_path = app_data_dir.join("hermes_tm.db");
 
+            let restore_error = match apply_pending_restore(&app_data_dir, Duration::from_secs(10)) {
+                Ok(()) => None,
+                Err((message, false)) => Some(message),
+                Err((message, true)) => {
+                    // Opening the databases now would start an empty workspace
+                    let text = format!(
+                        "Yedek geri yüklenirken bir sorun oluştu. Verileriniz şu klasörde duruyor:\n{}\n\nDiğer Hermes pencerelerini kapatıp yeniden açın.\n\n{message}",
+                        app_data_dir.display()
+                    );
+                    rfd::MessageDialog::new()
+                        .set_level(rfd::MessageLevel::Error)
+                        .set_title("Hermes açılamadı")
+                        .set_description(text)
+                        .show();
+                    return Err(message.into());
+                }
+            };
+            let documents = app.path().document_dir().unwrap_or_else(|_| app_data_dir.clone());
+            app.manage(BackupState::new(app_data_dir.clone(), documents, restore_error));
+
+            // The change only adds to the database, so a failed copy does not block the start
+            if let Err(e) = backup_before_memories(&db_path) {
+                log::warn!("{e}");
+            }
+
             let pool = DbPool::open_with_init(&db_path, |conn| {
                 init_tm_schema_and_migrate(conn)?;
                 init_project_tables(conn)?;
                 init_image_tables(conn)?;
+                init_termbase_tables(conn)?;
                 Ok(())
             })?;
 
@@ -161,7 +196,23 @@ pub fn run() {
             tm_search_concordance,
             tm_subsegment_search,
             tm_list_all,
-            tm_count,
+            backup_overview,
+            backup_set_enabled,
+            backup_choose_folder,
+            backup_now,
+            backup_if_due,
+            backup_pick,
+            backup_restore,
+            backup_restore_outcome,
+            backup_restore_finished,
+            list_termbases,
+            save_termbase,
+            delete_termbase,
+            tm_list_memories,
+            tm_create_memory,
+            tm_rename_memory,
+            tm_delete_memory,
+            tm_move_entries,
             tm_delete,
             livedocs_add_document,
             livedocs_list_documents,

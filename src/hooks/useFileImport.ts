@@ -1,6 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
 import type {
-  GlossaryTerm,
   LanguageCode,
   Project,
   TxtSegmentationMode,
@@ -31,7 +30,6 @@ export interface PendingXlsxImport {
 
 export interface UseFileImportOptions {
   activeProject: Project;
-  glossaryTerms: GlossaryTerm[];
   sourceLang: LanguageCode;
   targetLang: LanguageCode;
   updateActiveProject: (updater: (proj: Project) => Project) => void;
@@ -50,7 +48,6 @@ export interface UseFileImportOptions {
  */
 export function useFileImport({
   activeProject,
-  glossaryTerms,
   sourceLang,
   targetLang,
   updateActiveProject,
@@ -113,8 +110,9 @@ export function useFileImport({
           const newProj: Project = {
             ...createProject(
               payload.projectName,
-              activeProject.glossaryText,
-              glossaryTerms,
+              // Another client's terms must not follow into this project
+              '',
+              [],
               sourceLang,
               targetLang
             ),
@@ -144,8 +142,6 @@ export function useFileImport({
       activeProject.importedFile,
       activeProject.sourceText,
       activeProject.targetText,
-      activeProject.glossaryText,
-      glossaryTerms,
       sourceLang,
       targetLang,
       updateActiveProject,

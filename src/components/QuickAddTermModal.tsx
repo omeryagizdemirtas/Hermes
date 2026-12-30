@@ -6,6 +6,7 @@ import {
   type LanguageCode,
   type TermDomain,
 } from '../types/qa';
+import { PROJECT_LIST, type TermList } from '../hooks/useGlossary';
 
 interface QuickAddTermModalProps {
   isOpen: boolean;
@@ -13,7 +14,9 @@ interface QuickAddTermModalProps {
   initialTarget: string;
   sourceLang: LanguageCode;
   targetLang: LanguageCode;
-  onConfirm: (term: Omit<GlossaryTerm, 'id'>) => void;
+  /** The project's own terms first, then its linked termbases. */
+  lists: TermList[];
+  onConfirm: (term: Omit<GlossaryTerm, 'id'>, listId: string) => void;
   onCancel: () => void;
 }
 
@@ -28,6 +31,7 @@ export function QuickAddTermModal({
   initialTarget,
   sourceLang,
   targetLang,
+  lists,
   onConfirm,
   onCancel,
 }: QuickAddTermModalProps) {
@@ -35,6 +39,7 @@ export function QuickAddTermModal({
   const [target, setTarget] = useState(initialTarget);
   const [domain, setDomain] = useState<TermDomain>('Genel');
   const [forbidden, setForbidden] = useState(false);
+  const [listId, setListId] = useState(PROJECT_LIST);
 
   const sourceInputRef = useRef<HTMLInputElement | null>(null);
   const targetInputRef = useRef<HTMLInputElement | null>(null);
@@ -45,6 +50,7 @@ export function QuickAddTermModal({
     setTarget(initialTarget);
     setDomain('Genel');
     setForbidden(false);
+    setListId(PROJECT_LIST);
 
     requestAnimationFrame(() => {
       if (initialSource.trim() && !initialTarget.trim()) {
@@ -82,7 +88,7 @@ export function QuickAddTermModal({
       target: target.trim(),
       domain,
       forbidden,
-    });
+    }, listId);
   };
 
   return (
@@ -199,6 +205,26 @@ export function QuickAddTermModal({
               <span>Yasaklı terim</span>
             </label>
           </div>
+
+          {lists.length > 1 && (
+            <div>
+              <label htmlFor="quick-term-list" className="hm-label">
+                Nereye eklensin?
+              </label>
+              <select
+                id="quick-term-list"
+                value={listId}
+                onChange={(e) => setListId(e.target.value)}
+                className="hm-field w-full"
+              >
+                {lists.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           <div className="flex items-center justify-end gap-2 pt-2">
             <button

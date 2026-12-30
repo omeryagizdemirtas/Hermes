@@ -2,6 +2,8 @@ import { StrictMode, lazy, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ThemeProvider } from './context/ThemeContext';
+import { finishRestore } from './services/backupService';
+import { isTauriRuntime } from './services/tmService';
 import './index.css';
 
 const App = lazy(() => import('./App'));
@@ -13,7 +15,7 @@ const PreviewApp = lazy(() =>
 const isPreview =
   new URLSearchParams(window.location.search).get('view') === 'preview';
 
-createRoot(document.getElementById('root')!).render(
+const render = () => createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
       <Suspense fallback={null}>
@@ -28,3 +30,6 @@ createRoot(document.getElementById('root')!).render(
     </ErrorBoundary>
   </StrictMode>
 );
+
+if (isTauriRuntime() && !isPreview) void finishRestore().then(render);
+else render();

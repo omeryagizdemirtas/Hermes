@@ -1,6 +1,6 @@
 export type SegmentationMode = 'auto' | 'line';
 
-export type SettingsTab = 'qa-editor' | 'shortcuts' | 'ai-api';
+export type SettingsTab = 'qa-editor' | 'shortcuts' | 'ai-api' | 'backup';
 
 export type Severity = 'critical' | 'warning' | 'suggestion';
 
@@ -315,6 +315,17 @@ export interface GlossaryTerm {
   note?: string;
   forbidden?: boolean;
   lineNumber?: number;
+  /** Name of the shared termbase it comes from; only set on terms merged for use. */
+  termbase?: string;
+}
+
+/** v2.1.0 — terms several projects share. It only applies to its own language pair. */
+export interface Termbase {
+  id: string;
+  name: string;
+  sourceLang: LanguageCode;
+  targetLang: LanguageCode;
+  terms: GlossaryTerm[];
 }
 
 export interface GlossaryInvalidLine {
@@ -469,6 +480,11 @@ export interface Project {
   targetText: string;
   glossaryText: string;
   glossaryEntries?: GlossaryTerm[];
+  /** v2.1.0 — memory the project saves to, and the ones it only reads (`utils/tmMemories.ts`). */
+  tmMemoryId?: number;
+  tmReferenceIds?: number[];
+  /** v2.1.0 — linked shared termbases, the most important first (`utils/termbases.ts`). */
+  termbaseIds?: string[];
   segmentationMode: SegmentationMode;
   confirmedSegmentIds: Record<string, boolean>;
   aiTranslatedSegmentIds?: Record<string, boolean>;
@@ -504,8 +520,16 @@ export interface Project {
   updatedAt: number;
 }
 
+export interface TmMemory {
+  id: number;
+  name: string;
+  entry_count: number;
+}
+
 export interface TmEntry {
   id: number;
+  /** Missing on browser entries saved before 2.1: the general memory. */
+  memory_id?: number;
   source_text: string;
   target_text: string;
   project_name: string;

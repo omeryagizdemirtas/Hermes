@@ -3,6 +3,7 @@ import {
   matchesTmLangPair,
   toTmLang,
   type TmEntry,
+  type TmMemory,
   type TmMatch,
   type TmUpsertInput,
 } from '../types/qa';
@@ -10,9 +11,11 @@ import {
   containsTurkishSpecificChars,
   normalizeForSearch,
 } from '../utils/textNorm';
+import { GENERAL_MEMORY_ID } from '../utils/tmMemories';
 import { computeTmDiffParts } from '../utils/wordDiff';
 
 const TM_STORAGE_KEY = 'hermes_tm_fallback_v1';
+const TM_MEMORIES_KEY = 'hermes_tm_memories_v1';
 
 interface StoredTmEntry extends TmEntry {
   source_norm: string;
@@ -41,17 +44,27 @@ export function normalizeTmText(text: string, lang?: string, fallback = 'en'): s
   return normalizeForSearch(text, resolveFallbackLang(text, lang, fallback));
 }
 
-/** One entry per sentence AND language pair. */
+/** One entry per memory, sentence AND language pair. */
 function tmUniqueKey(
+  memoryId: number,
   sourceNorm: string,
   sourceLang?: string,
   targetLang?: string
 ): string {
-  return [sourceNorm, toTmLang(sourceLang), toTmLang(targetLang)].join('\u001f');
+  return [memoryId, sourceNorm, toTmLang(sourceLang), toTmLang(targetLang)].join('\u001f');
+}
+
+function memoryOf(entry: TmEntry): number {
+  return entry.memory_id ?? GENERAL_MEMORY_ID;
+}
+
+/** Entries the given memories hold. There is no "all": a caller must name them. */
+function loadScope(memoryIds: readonly number[]): StoredTmEntry[] {
+  return loadLocalEntries().filter((e) => memoryIds.includes(memoryOf(e)));
 }
 
 function entryKey(entry: StoredTmEntry): string {
-  return tmUniqueKey(entry.source_norm, entry.source_lang, entry.target_lang);
+  return tmUniqueKey(memoryOf(entry), entry.source_norm, entry.source_lang, entry.target_lang);
 }
 
 function loadLocalEntries(): StoredTmEntry[] {
@@ -176,6 +189,7 @@ export function computeSimilarityScore(
 function stripNorm(entry: StoredTmEntry): TmEntry {
   return {
     id: entry.id,
+    memory_id: memoryOf(entry),
     source_text: entry.source_text,
     target_text: entry.target_text,
     project_name: entry.project_name,
@@ -187,6 +201,7 @@ function stripNorm(entry: StoredTmEntry): TmEntry {
 }
 
 export async function upsertTmEntry(
+  memoryId: number,
   sourceText: string,
   targetText: string,
   projectName: string,
@@ -199,6 +214,7 @@ export async function upsertTmEntry(
 
   if (isTauriRuntime()) {
     return invoke<TmEntry>('tm_upsert', {
+      memoryId,
       sourceText: src,
       targetText: tgt,
       projectName,
@@ -212,7 +228,7 @@ export async function upsertTmEntry(
   const tgtNorm = normalizeTmText(tgt, targetLang, 'tr');
   const now = Date.now();
   const existingIdx = entries.findIndex(
-    (e) => entryKey(e) === tmUniqueKey(norm, sourceLang, targetLang)
+    (e) => entryKey(e) === tmUniqueKey(memoryId, norm, sourceLang, targetLang)
   );
 
   if (existingIdx !== -1) {
@@ -234,6 +250,7 @@ export async function upsertTmEntry(
     entries.length > 0 ? entries.reduce((mx, e) => Math.max(mx, e.id), 0) + 1 : 1;
   const created: StoredTmEntry = {
     id: nextId,
+    memory_id: memoryId,
     source_text: src,
     source_norm: norm,
     target_text: tgt,
@@ -250,6 +267,7 @@ export async function upsertTmEntry(
 }
 
 export async function bulkUpsertTmEntries(
+  memoryId: number,
   items: TmUpsertInput[],
   sourceLang?: string,
   targetLang?: string
@@ -270,6 +288,7 @@ export async function bulkUpsertTmEntries(
 
   if (isTauriRuntime()) {
     return invoke<number>('tm_bulk_upsert', {
+      memoryId,
       entries: valid,
       sourceLang: sourceLang ?? null,
       targetLang: targetLang ?? null,
@@ -286,7 +305,7 @@ export async function bulkUpsertTmEntries(
   for (const item of valid) {
     const norm = normalizeTmText(item.source_text, item.source_lang, 'en');
     const tgtNorm = normalizeTmText(item.target_text, item.target_lang, 'tr');
-    const key = tmUniqueKey(norm, item.source_lang, item.target_lang);
+    const key = tmUniqueKey(memoryId, norm, item.source_lang, item.target_lang);
     const existingIdx = byKey.get(key);
     if (existingIdx !== undefined) {
       entries[existingIdx] = {
@@ -302,6 +321,7 @@ export async function bulkUpsertTmEntries(
       byKey.set(key, entries.length);
       entries.push({
         id: nextId++,
+        memory_id: memoryId,
         source_text: item.source_text,
         source_norm: norm,
         target_text: item.target_text,
@@ -320,6 +340,7 @@ export async function bulkUpsertTmEntries(
 }
 
 export async function searchTmFuzzy(
+  memoryIds: readonly number[],
   query: string,
   minScore = 50,
   limit = 10,
@@ -332,6 +353,7 @@ export async function searchTmFuzzy(
 
   if (isTauriRuntime()) {
     return invoke<TmMatch[]>('tm_fuzzy_search', {
+      memoryIds,
       query,
       minScore,
       limit,
@@ -340,7 +362,7 @@ export async function searchTmFuzzy(
     });
   }
 
-  const entries = loadLocalEntries().filter((e) =>
+  const entries = loadScope(memoryIds).filter((e) =>
     matchesTmLangPair(e, sourceLang, targetLang)
   );
   const qChars = Array.from(queryNorm);
@@ -365,11 +387,25 @@ export async function searchTmFuzzy(
     }
   }
 
-  matches.sort((a, b) => b.score - a.score || b.updated_at - a.updated_at);
-  return matches.slice(0, limit);
+  // At equal scores the project's own memory comes first, then its references in order
+  matches.sort(
+    (a, b) =>
+      b.score - a.score ||
+      memoryIds.indexOf(memoryOf(a)) - memoryIds.indexOf(memoryOf(b)) ||
+      b.updated_at - a.updated_at
+  );
+  // The same pair in two memories is one suggestion
+  const seen = new Set<string>();
+  return matches
+    .filter((m) => {
+      const pair = `${m.source_text}\u001f${m.target_text}`;
+      return !seen.has(pair) && Boolean(seen.add(pair));
+    })
+    .slice(0, limit);
 }
 
 export async function batchBestTmScores(
+  memoryIds: readonly number[],
   queries: string[],
   minScore = 60,
   sourceLang?: string,
@@ -379,6 +415,7 @@ export async function batchBestTmScores(
 
   if (isTauriRuntime()) {
     return invoke<number[]>('tm_batch_best_scores', {
+      memoryIds,
       queries,
       minScore,
       sourceLang: sourceLang ?? null,
@@ -386,7 +423,7 @@ export async function batchBestTmScores(
     });
   }
 
-  const entries = loadLocalEntries().filter((e) =>
+  const entries = loadScope(memoryIds).filter((e) =>
     matchesTmLangPair(e, sourceLang, targetLang)
   );
   if (entries.length === 0) {
@@ -446,6 +483,7 @@ function sharedWords(a: string[], b: string[]): { run: number; count: number } {
 
 /** TM entries that share a phrase with the source, however different the rest is. */
 export async function searchTmSubsegments(
+  memoryIds: readonly number[],
   source: string,
   limit = 30,
   sourceLang?: string,
@@ -454,6 +492,7 @@ export async function searchTmSubsegments(
   if (!source.trim()) return [];
   if (isTauriRuntime()) {
     return invoke<TmEntry[]>('tm_subsegment_search', {
+      memoryIds,
       source,
       limit,
       sourceLang: sourceLang ?? null,
@@ -463,7 +502,7 @@ export async function searchTmSubsegments(
 
   const effLang = resolveFallbackLang(source, sourceLang, 'en');
   const words = tokenizeWords(normalizeForSearch(source, effLang));
-  return loadLocalEntries()
+  return loadScope(memoryIds)
     .filter((e) => matchesTmLangPair(e, sourceLang, targetLang))
     .map((entry) => ({
       entry,
@@ -481,6 +520,7 @@ export async function searchTmSubsegments(
 }
 
 export async function searchTmConcordance(
+  memoryIds: readonly number[],
   query: string,
   limit = 50,
   sourceLang?: string,
@@ -491,6 +531,7 @@ export async function searchTmConcordance(
 
   if (isTauriRuntime()) {
     return invoke<TmEntry[]>('tm_concordance_search', {
+      memoryIds,
       query: trimmed,
       limit,
       sourceLang: sourceLang ?? null,
@@ -502,7 +543,7 @@ export async function searchTmConcordance(
   const tgtNeedle = normalizeTmText(trimmed, targetLang, 'tr');
   if (!srcNeedle && !tgtNeedle) return [];
 
-  const entries = loadLocalEntries()
+  const entries = loadScope(memoryIds)
     .filter((e) => matchesTmLangPair(e, sourceLang, targetLang))
     .sort((a, b) => b.updated_at - a.updated_at);
 
@@ -521,21 +562,13 @@ export async function searchTmConcordance(
   return results;
 }
 
-export async function listAllTmEntries(): Promise<TmEntry[]> {
+export async function listTmEntries(memoryIds: readonly number[]): Promise<TmEntry[]> {
   if (isTauriRuntime()) {
-    return invoke<TmEntry[]>('tm_list_all');
+    return invoke<TmEntry[]>('tm_list_all', { memoryIds });
   }
-  return loadLocalEntries()
-    .slice()
+  return loadScope(memoryIds)
     .sort((a, b) => b.updated_at - a.updated_at)
     .map(stripNorm);
-}
-
-export async function getTmCount(): Promise<number> {
-  if (isTauriRuntime()) {
-    return invoke<number>('tm_count');
-  }
-  return loadLocalEntries().length;
 }
 
 export async function deleteTmEntry(id: number): Promise<boolean> {
@@ -547,4 +580,97 @@ export async function deleteTmEntry(id: number): Promise<boolean> {
   if (next.length === entries.length) return false;
   saveLocalEntries(next);
   return true;
+}
+
+// --- Memories ---------------------------------------------------------------
+
+type StoredMemory = Pick<TmMemory, 'id' | 'name'>;
+
+function loadLocalMemories(): StoredMemory[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(TM_MEMORIES_KEY) ?? '');
+    if (Array.isArray(parsed) && parsed.length > 0) return parsed as StoredMemory[];
+  } catch {
+    // Nothing stored yet
+  }
+  return [{ id: GENERAL_MEMORY_ID, name: 'Genel' }];
+}
+
+function saveLocalMemories(memories: StoredMemory[]): void {
+  localStorage.setItem(TM_MEMORIES_KEY, JSON.stringify(memories));
+}
+
+function checkMemoryName(raw: string, ownId?: number): string {
+  const name = raw.trim().replace(/\s+/g, ' ');
+  if (!name || Array.from(name).length > 80) {
+    throw new Error('Bellek adı 1–80 karakter olmalı.');
+  }
+  const wanted = normalizeForSearch(name, 'tr');
+  if (
+    loadLocalMemories().some(
+      (m) => m.id !== ownId && normalizeForSearch(m.name, 'tr') === wanted
+    )
+  ) {
+    throw new Error(`“${name}” adında bir bellek zaten var.`);
+  }
+  return name;
+}
+
+export async function listTmMemories(): Promise<TmMemory[]> {
+  if (isTauriRuntime()) return invoke<TmMemory[]>('tm_list_memories');
+  const entries = loadLocalEntries();
+  return loadLocalMemories().map((m) => ({
+    ...m,
+    entry_count: entries.filter((e) => memoryOf(e) === m.id).length,
+  }));
+}
+
+export async function createTmMemory(name: string): Promise<TmMemory> {
+  if (isTauriRuntime()) return invoke<TmMemory>('tm_create_memory', { name });
+  // Never reuses the ID of a deleted memory that a project may still refer to
+  const memory = { id: Date.now(), name: checkMemoryName(name) };
+  saveLocalMemories([...loadLocalMemories(), memory]);
+  return { ...memory, entry_count: 0 };
+}
+
+export async function renameTmMemory(id: number, name: string): Promise<void> {
+  if (isTauriRuntime()) return invoke('tm_rename_memory', { id, name });
+  const checked = checkMemoryName(name, id);
+  saveLocalMemories(
+    loadLocalMemories().map((m) => (m.id === id ? { ...m, name: checked } : m))
+  );
+}
+
+/** Deletes the memory with all its entries. */
+export async function deleteTmMemory(id: number): Promise<void> {
+  if (isTauriRuntime()) return invoke('tm_delete_memory', { id });
+  if (id === GENERAL_MEMORY_ID) throw new Error('Genel bellek silinemez.');
+  saveLocalEntries(loadLocalEntries().filter((e) => memoryOf(e) !== id));
+  saveLocalMemories(loadLocalMemories().filter((m) => m.id !== id));
+}
+
+/**
+ * Moves the entries that came from the given projects. Where the other memory already
+ * has the sentence, the most recent translation stays.
+ */
+export async function moveTmEntries(
+  from: number,
+  to: number,
+  projectNames: readonly string[]
+): Promise<number> {
+  if (isTauriRuntime()) {
+    return invoke<number>('tm_move_entries', { from, to, projectNames });
+  }
+  if (from === to) return 0;
+  const byKey = new Map<string, StoredTmEntry>();
+  let moved = 0;
+  for (const entry of loadLocalEntries()) {
+    const isMoving = memoryOf(entry) === from && projectNames.includes(entry.project_name);
+    if (isMoving) moved++;
+    const next = isMoving ? { ...entry, memory_id: to } : entry;
+    const other = byKey.get(entryKey(next));
+    if (!other || next.updated_at >= other.updated_at) byKey.set(entryKey(next), next);
+  }
+  saveLocalEntries([...byKey.values()]);
+  return moved;
 }
