@@ -42,14 +42,13 @@ export function EditorEmptyState({
           Bu projede henüz segment yok
         </h2>
         <p className="mt-1.5 max-w-lg text-ui leading-relaxed text-fg-muted">
-          Bir <strong className="font-medium text-fg">.docx</strong>,{' '}
-          <strong className="font-medium text-fg">.txt</strong>,{' '}
-          <strong className="font-medium text-fg">.srt</strong>,{' '}
-          <strong className="font-medium text-fg">.json</strong> veya{' '}
-          <strong className="font-medium text-fg">.xliff</strong> dosyasını
-          pencereye sürükleyip bırakın, soldaki{' '}
+          Çeviri dosyanızı pencereye sürükleyip bırakın, soldaki{' '}
           <strong className="font-medium text-fg">İçe / Dışa Aktar</strong>{' '}
           sekmesinden metin yapıştırın ya da hazır örneği yükleyin.
+        </p>
+        <p className="mx-auto mt-2 max-w-lg text-meta leading-relaxed text-fg-subtle">
+          .docx, .xlsx, .pptx, .resx, .txt, .md, .srt, .json, .yaml / .yml, .po
+          / .pot, .xliff / .sdlxliff / .mqxliff
         </p>
       </div>
       <div className="mt-1 flex flex-wrap items-center justify-center gap-2">

@@ -506,7 +506,7 @@ export function SettingsView({
                       },
                       {
                         key: 'checkGlossary',
-                        label: 'Terimce (TR Kök/Ek) & Yasaklı Terim',
+                        label: 'Sözlükçe (TR Kök/Ek) & Yasaklı Terim',
                       },
                       {
                         key: 'checkTags',
@@ -799,7 +799,7 @@ export function SettingsView({
                       Otomatik Tamamlama (AutoSuggest)
                     </span>
                     <p className="mt-0.5 text-meta leading-relaxed text-fg-muted">
-                      Yazarken terimce karşılıklarını, kaynak etiketlerini ve
+                      Yazarken sözlükçe karşılıklarını, kaynak etiketlerini ve
                       sayı/bağlantı yer tutucularını imleç altında önerir (
                       <code>Ctrl+Space</code> ile manuel açılabilir,{' '}
                       <code>Tab</code> / <code>Enter</code> ile eklenir).

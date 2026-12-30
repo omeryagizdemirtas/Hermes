@@ -152,24 +152,24 @@ function buildGuideSections(bindings: ShortcutBindings): GuideSectionConfig[] {
     },
     {
       id: 'autosuggest',
-      title: 'AutoSuggest & Terimce',
+      title: 'AutoSuggest & Sözlükçe',
       subtitle: 'Anlık tamamlama, hızlı terim ekleme, Türkçe ek/yumuşama uyumu',
       icon: Wand2,
       badge: '3. Terminoloji',
       items: [
         {
           title: 'Otomatik ve Manuel Öneri Penceresi',
-          body: `Hedef kutusunda yazarken terimce karşılıkları, kaynak metindeki etiketler (<b>, {1}, [1]) ve sayı/URL yer tutucuları imleç altında önerilir. ${autoSuggestKey} ile metin boşken bile manuel açabilir, Tab veya Enter ile ekleyebilirsiniz.`,
+          body: `Hedef kutusunda yazarken sözlükçe karşılıkları, kaynak metindeki etiketler (<b>, {1}, [1]) ve sayı/URL yer tutucuları imleç altında önerilir. ${autoSuggestKey} ile metin boşken bile manuel açabilir, Tab veya Enter ile ekleyebilirsiniz.`,
           keys: comboToKeys(bindings.auto_suggest),
         },
         {
           title: 'Hızlı Terim Ekleme (Fare-Bağımsız)',
-          body: `Kaynak veya hedef metinde bir terimi seçip ${quickTermKey} tuşuna bastığınızda seçimle ön doldurulmuş mini pencere açılır; Enter ile terimceye ekleyip odağı anında aktif segmente geri alırsınız.`,
+          body: `Kaynak veya hedef metinde bir terimi seçip ${quickTermKey} tuşuna bastığınızda seçimle ön doldurulmuş mini pencere açılır; Enter ile sözlükçeye ekleyip odağı anında aktif segmente geri alırsınız.`,
           keys: comboToKeys(bindings.quick_add_term),
         },
         {
           title: 'Türkçe Ek ve Ünsüz Yumuşaması Uyumu',
-          body: 'Terimce denetleyici ve vurgulayıcı Türkçe sondan eklemeli yapıyı (örn. kitap → kitabı, ağaç → ağacı, kayıt → kaydı) ve İ/ı büyük-küçük harf dönüşümlerini tanır; çekimlenmiş terimleri hatalı olarak işaretlemez.',
+          body: 'Sözlükçe denetleyici ve vurgulayıcı Türkçe sondan eklemeli yapıyı (örn. kitap → kitabı, ağaç → ağacı, kayıt → kaydı) ve İ/ı büyük-küçük harf dönüşümlerini tanır; çekimlenmiş terimleri hatalı olarak işaretlemez.',
         },
       ],
     },
@@ -210,7 +210,7 @@ function buildGuideSections(bindings: ShortcutBindings): GuideSectionConfig[] {
       items: [
         {
           title: 'Deterministik Kural Denetimi',
-          body: `Üst çubuktaki Denetle butonu veya ${runQaKey} ile eksik çeviri, sayı/tarih uyuşmazlığı, uzunluk anomalisi, terimce ve yasaklı terim ihlalleri, etiket uyuşmazlığı, altyazı CPS/satır limiti ve kaynak↔hedef tutarsızlıkları taranır.`,
+          body: `Üst çubuktaki Denetle butonu veya ${runQaKey} ile eksik çeviri, sayı/tarih uyuşmazlığı, uzunluk anomalisi, sözlükçe ve yasaklı terim ihlalleri, etiket uyuşmazlığı, altyazı CPS/satır limiti ve kaynak↔hedef tutarsızlıkları taranır.`,
           keys: comboToKeys(bindings.run_qa),
         },
         {
@@ -236,7 +236,7 @@ function buildGuideSections(bindings: ShortcutBindings): GuideSectionConfig[] {
       items: [
         {
           title: 'Tekil & Toplu Bağlamlı Ön Çeviri',
-          body: `Satırdaki AI Çevir düğmesi (${aiTranslateKey}) veya üst araç çubuğundaki Boşları Ön Çevir düğmesi; komşu segmentleri, terimceyi, TM eşleşmesini ve çevirmen notunu dikkate alarak seçili sağlayıcıyla (Gemini veya Yerel LLM) taslak çeviri üretir.`,
+          body: `Satırdaki AI Çevir düğmesi (${aiTranslateKey}) veya üst araç çubuğundaki Boşları Ön Çevir düğmesi; komşu segmentleri, sözlükçeyi, TM eşleşmesini ve çevirmen notunu dikkate alarak seçili sağlayıcıyla (Gemini veya Yerel LLM) taslak çeviri üretir.`,
           keys: comboToKeys(bindings.ai_translate),
         },
         {
@@ -277,8 +277,8 @@ function buildGuideSections(bindings: ShortcutBindings): GuideSectionConfig[] {
           body: 'JSON dosyalarında iç içe anahtarlar, diziler, noktalı anahtarlar ve sayı/boolean değerler bozulmadan güncellenir. XLIFF 1.2 ve 2.0 dosyalarında <g>, <x/>, <ph>, <pc> gibi satır içi XML etiketleri kayıpsız korunur.',
         },
         {
-          title: 'Çeviri Belleği (.tmx) & Terimce (.tbx / .csv)',
-          body: 'TMX 1.4 ile çeviri belleği aktarımı, TBX ve CSV ile alan/not/yasaklı terim bilgilerini koruyan terimce paylaşımı desteklenir.',
+          title: 'Çeviri Belleği (.tmx) & Sözlükçe (.tbx / .csv)',
+          body: 'TMX 1.4 ile çeviri belleği aktarımı, TBX ve CSV ile alan/not/yasaklı terim bilgilerini koruyan sözlükçe paylaşımı desteklenir.',
         },
       ],
     },
@@ -351,7 +351,7 @@ const CATEGORY_PILLS: Array<{ id: GuideCategoryId; label: string }> = [
   { id: 'all', label: 'Tümü' },
   { id: 'editor', label: 'Editör Akışı' },
   { id: 'split-merge', label: 'Böl / Birleştir' },
-  { id: 'autosuggest', label: 'AutoSuggest & Terimce' },
+  { id: 'autosuggest', label: 'AutoSuggest & Sözlükçe' },
   { id: 'tm', label: 'TM & Yayılım' },
   { id: 'qa', label: 'MQM & QA' },
   { id: 'ai', label: 'AI & Yerel LLM' },
