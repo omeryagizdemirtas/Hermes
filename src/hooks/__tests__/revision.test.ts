@@ -53,6 +53,21 @@ beforeEach(async () => {
 });
 afterEach(() => act(async () => root.unmount()));
 
+describe('Son Okuma', () => {
+  it('writes an edit to the project segment and confirms only that one', () => {
+    type(2, 'Kaydet');
+    mode('proofreading');
+    type(1, 'Sakla');
+    expect(status(1)).toBe('draft');
+    act(() => api.confirmSegmentOnly(id(1)));
+    expect([target(1), status(1)]).toEqual(['Sakla', 'confirmed']);
+    expect(status(2)).not.toBe('confirmed');
+    mode('translation');
+    expect(target(1)).toBe('Sakla');
+    expect(api.activeProject.targetText.split('\n')[0]).toBe('Sakla');
+  });
+});
+
 describe('tracking', () => {
   it('does not track while translating', () => {
     type(1, 'Sakla');

@@ -108,6 +108,11 @@ function buildGuideSections(bindings: ShortcutBindings): GuideSectionConfig[] {
           keys: comboToKeys(bindings.confirm_next_unconfirmed),
         },
         {
+          title: 'Çalışma Modları: Çeviri, Revizyon, Son Okuma',
+          body: `Araç çubuğunun solundan geçin. Revizyon’da değişiklikler eklenen ve silinen metin olarak izlenir; tek tek ya da toplu kabul veya reddedersiniz, ${confirmKey} ise revizyon onayı verir. Bir segmenti bölmek veya birleştirmek o segmentin izlenen değişikliğini kapatır. Son Okuma’da cümleye tıklayıp yerinde düzeltirsiniz; cümleden çıkınca segment onaylanır ve belleğe yazılır, ${comboDisplay(bindings.peek_source)} kaynağını gösterir.`,
+          keys: comboToKeys(bindings.peek_source),
+        },
+        {
           title: 'Kaynağı Hedefe Kopyala, Sıradaki Etiket & Segmente Git',
           body: `${copySourceKey} aktif kaynağın tamamını kilitsiz hedefe kopyalar; ${nextTagKey} kaynakta olup hedefte eksik kalan ilk etiketi (<g>, {0}, %s, [1] vb.) imleç konumuna yerleştirir. ${goToKey} ile herhangi bir segment numarasına anında atlayabilirsiniz.`,
           keys: comboToKeys(bindings.insert_next_tag),
@@ -194,6 +199,10 @@ function buildGuideSections(bindings: ShortcutBindings): GuideSectionConfig[] {
         {
           title: 'Otomatik Yayılım (Auto-Propagation)',
           body: 'Bir segment onaylandığında aynı kaynak metne sahip diğer kilitsiz tekrarların hedefi otomatik doldurulur ve "Tekrardan yayıldı" olarak işaretlenir. Yayılmış bir çeviriyi sonradan değiştirip onayladığınızda yalnızca o segmente mi (1) yoksa tüm tekrarlara mı (2) uygulanacağını seçersiniz; kilitli segmentler hiç değişmez. Onaylı tekrarların üzerine yazma ve yayılanları doğrudan onaylama seçeneklerini Ayarlar → QA & Editör altından yönetebilirsiniz.',
+        },
+        {
+          title: 'LiveDocs: Referans Belgeler',
+          body: `Sol menüdeki LiveDocs sayfasında eski bir belgeyi çevirisiyle birlikte ekleyin; cümleler otomatik hizalanır ve kaydetmeden önce kayan satırları kaydırıp bölebilir, birleştirebilir veya çıkarabilirsiniz. Benzer cümleler Bağlam panelinde önceki ve sonraki cümlesiyle listelenir, ${concordanceKey} araması da bu belgelere bakar. Kayıtlar çeviri belleğine karışmaz.`,
         },
         {
           title: 'Standart TMX 1.4 İçe ve Dışa Aktarma',
