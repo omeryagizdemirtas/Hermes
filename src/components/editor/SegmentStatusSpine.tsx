@@ -6,7 +6,6 @@ import {
   Circle,
   CircleDashed,
   Lock,
-  MessageSquare,
 } from 'lucide-react';
 import type { SegmentRowProps } from './types';
 
@@ -17,7 +16,6 @@ interface SegmentStatusSpineProps
   > {
   segmentId: string;
   segmentIndex: number;
-  comment: string;
   /** Critical QA finding, exceeded character limit or subtitle alert. */
   hasError: boolean;
   hasWarning: boolean;
@@ -30,7 +28,6 @@ interface SegmentStatusSpineProps
 export function SegmentStatusSpine({
   segmentId,
   segmentIndex,
-  comment,
   hasError,
   hasWarning,
   isConfirmed,
@@ -41,19 +38,17 @@ export function SegmentStatusSpine({
   onToggleConfirmSegment,
 }: SegmentStatusSpineProps) {
   return (
-    <div className="relative flex flex-row items-center justify-start gap-1.5 md:flex-col md:items-center md:justify-start md:pt-1">
+    <div className="relative flex flex-row items-center justify-start gap-1.5 md:flex-col md:items-center md:justify-start md:pt-[5px]">
       <span
         aria-hidden="true"
-        className={`pointer-events-none hidden md:block absolute bottom-0 top-0 left-1/2 w-[2px] -translate-x-1/2 rounded-xs ${
+        className={`pointer-events-none absolute -bottom-1.5 -top-1.5 left-1/2 hidden w-px -translate-x-1/2 md:block ${
           hasError
             ? 'bg-danger-bar'
             : isConfirmed
               ? 'bg-success-bar'
               : isLocked || hasWarning
                 ? 'bg-warning-bar'
-                : isMachineDraft
-                  ? 'bg-ai-icon'
-                  : 'bg-line-subtle'
+                : 'bg-line-subtle'
         }`}
       />
 
@@ -98,18 +93,14 @@ export function SegmentStatusSpine({
                   : ''
               }`
         }
-        className={`ui-transition relative z-[1] inline-flex h-6 w-6 items-center justify-center rounded-badge border ${
+        className={`ui-transition relative z-[1] inline-flex h-6 w-6 items-center justify-center rounded-full ${
           hasError
-            ? 'border-danger-border bg-danger-soft text-danger-icon hover:bg-danger-soft-hover'
+            ? 'bg-danger-soft text-danger-icon hover:bg-danger-soft-hover'
             : isConfirmed
-              ? 'border-success-border bg-success-soft text-success-icon hover:bg-success-soft-hover'
-              : isLocked
-                ? 'border-warning-border bg-warning-soft text-warning-icon hover:bg-warning-soft-hover'
-                : isMachineDraft
-                  ? 'border-dashed border-ai-border bg-ai-soft text-ai-icon hover:bg-ai-soft-hover'
-                  : hasWarning
-                    ? 'border-warning-border bg-warning-soft text-warning-icon hover:bg-warning-soft-hover'
-                    : 'border-line-subtle bg-surface text-fg-subtle hover:border-line hover:bg-subtle hover:text-fg'
+              ? 'bg-success-soft text-success-icon hover:bg-success-soft-hover'
+              : isLocked || hasWarning
+                ? 'bg-warning-soft text-warning-icon hover:bg-warning-soft-hover'
+                : 'bg-surface text-fg-subtle hover:bg-accent-soft hover:text-accent-fg'
         }`}
       >
         {hasError ? (
@@ -129,14 +120,6 @@ export function SegmentStatusSpine({
         )}
       </button>
 
-      {comment.trim().length > 0 && (
-        <span
-          className="relative z-[1] inline-flex h-4 w-4 items-center justify-center rounded-xs bg-surface text-accent-icon"
-          title={`Not: ${comment}`}
-        >
-          <MessageSquare className="h-3 w-3" aria-hidden="true" />
-        </span>
-      )}
     </div>
   );
 }

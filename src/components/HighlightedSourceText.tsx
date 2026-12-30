@@ -214,7 +214,7 @@ export const HighlightedSourceText = memo(function HighlightedSourceText({
         if (part.type === 'tag') {
           const displayLabel = compactTags ? part.compactLabel : part.raw;
           return (
-            <span key={idx} className="group/tag relative mx-0.5 inline-block">
+            <span key={idx} className="group/tag relative inline-block">
               <button
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
@@ -227,7 +227,7 @@ export const HighlightedSourceText = memo(function HighlightedSourceText({
                     ? `Eksik etiket: ${part.raw} (Hedef imlece eklemek için tıklayın)`
                     : `Etiket: ${part.raw} (Hedef imlece eklemek için tıklayın)`
                 }
-                className={`inline-flex cursor-pointer items-center gap-1 rounded-xs border px-1.5 py-0.5 font-mono text-xs font-semibold leading-none transition ${getAtomicTagChipClasses(
+                className={`hm-tag ui-transition ${getAtomicTagChipClasses(
                   part.kind,
                   part.isMissing
                 )}`}
@@ -246,13 +246,11 @@ export const HighlightedSourceText = memo(function HighlightedSourceText({
               </button>
 
               <span
-                className={`pointer-events-none invisible absolute bottom-full left-1/2 z-30 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-control border bg-elevated px-2.5 py-1 text-xs shadow-popover opacity-0 transition group-hover/tag:visible group-hover/tag:opacity-100 ${
-                  part.isMissing ? 'border-danger-border' : 'border-cyan-border'
-                }`}
+                className="hm-menu ui-transition pointer-events-none invisible absolute bottom-full left-1/2 z-30 mb-1 -translate-x-1/2 whitespace-nowrap px-2 py-1 text-meta opacity-0 group-hover/tag:visible group-hover/tag:opacity-100"
               >
                 <span
                   className={`font-mono font-semibold ${
-                    part.isMissing ? 'text-danger-fg' : 'text-cyan-fg'
+                    part.isMissing ? 'text-danger-fg' : 'text-fg'
                   }`}
                 >
                   {part.raw}
@@ -288,10 +286,10 @@ export const HighlightedSourceText = memo(function HighlightedSourceText({
                   }
                 }}
                 title={tooltipTitle}
-                className={`inline cursor-pointer rounded-xs border-b-2 px-1 py-0.5 font-medium transition ${
+                className={`ui-transition inline cursor-pointer rounded-xs text-left underline decoration-1 underline-offset-4 ${
                   isOnlyForbidden
-                    ? 'border-danger-icon bg-danger-soft text-danger-fg hover:bg-danger-soft-hover'
-                    : 'border-ai-icon bg-ai-soft text-ai-fg hover:bg-ai-soft-hover'
+                    ? 'decoration-danger-bar decoration-wavy hover:bg-danger-soft'
+                    : 'decoration-accent-icon decoration-dotted hover:bg-accent-soft'
                 }`}
               >
                 {showInvisibles ? (
@@ -302,9 +300,9 @@ export const HighlightedSourceText = memo(function HighlightedSourceText({
               </button>
 
               {/* Rich MultiTerm Hover Tooltip (Domain + Target + Usage Note + Forbidden warning) */}
-              <span className="pointer-events-none invisible absolute bottom-full left-1/2 z-40 mb-1.5 w-max max-w-[290px] -translate-x-1/2 rounded-card border border-ai-border bg-elevated p-2.5 text-left text-xs shadow-popover opacity-0 transition group-hover/term:visible group-hover/term:opacity-100">
+              <span className="hm-menu ui-transition pointer-events-none invisible absolute bottom-full left-1/2 z-40 mb-1 w-max max-w-[290px] -translate-x-1/2 px-2.5 py-2 text-left text-meta opacity-0 group-hover/term:visible group-hover/term:opacity-100">
                 <span className="flex flex-wrap items-center gap-1.5">
-                  <span className="rounded-xs border border-cyan-border bg-cyan-soft px-1.5 py-0.5 text-xs font-semibold text-cyan-fg">
+                  <span className="text-fg-muted">
                     {part.term.domain}
                   </span>
                   {isOnlyForbidden ? (
@@ -312,26 +310,26 @@ export const HighlightedSourceText = memo(function HighlightedSourceText({
                       Yasaklı: {targetTerm}
                     </span>
                   ) : (
-                    <span className="font-semibold text-success-fg">
+                    <span className="font-semibold text-fg">
                       {targetTerm}
                     </span>
                   )}
                 </span>
 
                 {part.term.note && (
-                  <span className="mt-1 block whitespace-normal text-xs leading-snug text-fg-secondary">
+                  <span className="mt-1 block whitespace-normal text-meta leading-snug text-fg-secondary">
                     {part.term.note}
                   </span>
                 )}
 
                 {!isOnlyForbidden && part.forbiddenAlternatives.length > 0 && (
-                  <span className="mt-1 block whitespace-normal text-xs text-danger-fg">
+                  <span className="mt-1 block whitespace-normal text-meta text-danger-fg">
                     Yasaklı: {part.forbiddenAlternatives.join(', ')}
                   </span>
                 )}
 
                 {!isOnlyForbidden && (
-                  <span className="mt-1 block text-xs text-fg-muted">
+                  <span className="mt-1 block text-meta text-fg-muted">
                     Hedefe eklemek için tıklayın
                   </span>
                 )}

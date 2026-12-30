@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   BookmarkPlus,
-  Calculator,
   FileCode2,
   FileSpreadsheet,
   Loader2,
@@ -41,15 +40,15 @@ interface AnalysisViewProps {
 }
 
 const BUCKET_COLORS: Record<MatchBucketKey, string> = {
-  key_match: 'bg-cyan-solid',
-  context_match: 'bg-accent',
-  repetition: 'bg-info-bar',
-  exact: 'bg-success-bar',
-  fuzzy_95_99: 'bg-success-solid',
-  fuzzy_85_94: 'bg-orange-bar',
-  fuzzy_75_84: 'bg-yellow-bar',
-  fuzzy_50_74: 'bg-warning-bar',
-  no_match: 'bg-fg-muted',
+  key_match: 'bg-band-key',
+  context_match: 'bg-band-context',
+  repetition: 'bg-band-repetition',
+  exact: 'bg-band-exact',
+  fuzzy_95_99: 'bg-band-fuzzy-95',
+  fuzzy_85_94: 'bg-band-fuzzy-85',
+  fuzzy_75_84: 'bg-band-fuzzy-75',
+  fuzzy_50_74: 'bg-band-fuzzy-50',
+  no_match: 'bg-band-none',
 };
 
 const DEFAULT_UNIT_PRICES: Record<CurrencyCode, number> = {
@@ -194,21 +193,21 @@ export function AnalysisView({
     : 0;
 
   return (
-    <div className="space-y-6">
+    <div className="hm-page space-y-6">
       {/* Editorial Page Header + Connected Export Control Group */}
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line-subtle pb-4">
+      <div className="hm-page-head">
         <div>
           <div className="flex flex-wrap items-baseline gap-2.5">
-            <h2 className="font-heading text-xl font-bold text-fg">
-              CAT Grid — Ağırlıklı Kelime Analizi ve Bütçe
+            <h2 className="hm-page-title">
+              Analiz ve bütçe
             </h2>
-            <span className="text-[13px] font-medium text-accent-fg">
+            <span className="text-ui text-fg-muted">
               {langPairLabel}
             </span>
           </div>
-          <p className="mt-1 text-[13px] text-fg-muted">
-            {projectName} · %103 Anahtar/ID, %101–102 Bağlam (ICE), TM bulanık
-            bantları ve ağırlıklı fatura matrisi
+          <p className="hm-page-desc">
+            {projectName} · TM, bağlam ve tekrar eşleşmelerine göre ağırlıklı kelime
+            ve ücret
           </p>
         </div>
 
@@ -217,16 +216,17 @@ export function AnalysisView({
             type="button"
             onClick={() => void runAnalysis()}
             disabled={isLoading}
-            className="ui-transition inline-flex items-center gap-1.5 rounded-control border border-line bg-surface px-3 py-1.5 text-[13px] font-medium text-fg-secondary hover:bg-subtle hover:text-fg disabled:opacity-50"
+            className="hm-btn"
           >
             <RefreshCw
-              className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`}
+              className={isLoading ? 'animate-spin' : undefined}
+              aria-hidden="true"
             />
             Yenile
           </button>
 
           {/* Connected Export Segmented Group (no button wall) */}
-          <div className="inline-flex overflow-hidden rounded-control border border-line bg-surface divide-x divide-line-subtle">
+          <div className="inline-flex flex-wrap items-center gap-1">
             <button
               type="button"
               disabled={!result || result.totalSegments === 0}
@@ -257,9 +257,9 @@ export function AnalysisView({
                     );
                   });
               }}
-              className="ui-transition inline-flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-semibold text-accent-fg hover:bg-accent-soft disabled:opacity-40"
+              className="hm-btn"
             >
-              <Printer className="h-3.5 w-3.5 text-accent-icon" />
+              <Printer aria-hidden="true" />
               HTML / PDF
             </button>
 
@@ -289,9 +289,9 @@ export function AnalysisView({
                     );
                   });
               }}
-              className="ui-transition inline-flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium text-fg-secondary hover:bg-subtle hover:text-fg disabled:opacity-40"
+              className="hm-btn"
             >
-              <FileSpreadsheet className="h-3.5 w-3.5 text-fg-muted" />
+              <FileSpreadsheet aria-hidden="true" />
               CSV
             </button>
 
@@ -322,9 +322,9 @@ export function AnalysisView({
                     );
                   });
               }}
-              className="ui-transition inline-flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium text-fg-secondary hover:bg-subtle hover:text-fg disabled:opacity-40"
+              className="hm-btn"
             >
-              <FileCode2 className="h-3.5 w-3.5 text-fg-muted" />
+              <FileCode2 aria-hidden="true" />
               .md
             </button>
           </div>
@@ -332,52 +332,51 @@ export function AnalysisView({
       </div>
 
       {/* Unified Editorial KPI Metric Strip (Hairline Divided — Zero Stat Cards) */}
-      <div className="grid grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-line-subtle border-y border-line-subtle bg-surface sm:grid-cols-4">
-        <div className="px-4 py-4">
-          <div className="text-xs font-medium text-fg-muted">Ham kelime</div>
-          <div className="mt-1 font-heading text-2xl font-bold tabular-nums text-fg">
+      <div className="grid grid-cols-2 gap-x-8 gap-y-5 sm:grid-cols-4">
+        <div>
+          <div className="text-meta font-medium text-fg-muted">Ham kelime</div>
+          <div className="mt-1 text-[24px] font-semibold leading-8 tracking-tight tabular-nums text-fg">
             {totals.rawWords}
           </div>
-          <div className="mt-0.5 text-xs tabular-nums text-fg-subtle">
+          <div className="mt-0.5 text-meta tabular-nums text-fg-subtle">
             {result?.totalSegments ?? 0} segment
             {totalIceSegments > 0 ? ` · ${totalIceSegments} ICE` : ''}
           </div>
         </div>
 
-        <div className="px-4 py-4">
-          <div className="text-xs font-medium text-accent-fg">
+        <div>
+          <div className="text-meta font-medium text-fg-muted">
             Ağırlıklı kelime
           </div>
-          <div className="mt-1 font-heading text-2xl font-bold tabular-nums text-fg">
+          <div className="mt-1 text-[24px] font-semibold leading-8 tracking-tight tabular-nums text-fg">
             {totals.weightedWords.toFixed(1)}
           </div>
-          <div className="mt-0.5 text-xs font-medium tabular-nums text-accent-fg">
+          <div className="mt-0.5 text-meta tabular-nums text-fg-subtle">
             %{totals.savingsPercent.toFixed(1)} indirim (-
             {totals.savingsWords.toFixed(1)} klm)
           </div>
         </div>
 
-        <div className="px-4 py-4">
-          <div className="text-xs font-medium text-fg-muted">Ham tutar</div>
-          <div className="mt-1 font-heading text-2xl font-bold tabular-nums text-fg-secondary">
+        <div>
+          <div className="text-meta font-medium text-fg-muted">Ham tutar</div>
+          <div className="mt-1 text-[24px] font-semibold leading-8 tracking-tight tabular-nums text-fg">
             {sym}
             {totals.rawCost.toFixed(2)}
           </div>
-          <div className="mt-0.5 text-xs text-fg-subtle">
+          <div className="mt-0.5 text-meta text-fg-subtle">
             İndirimsiz ({currency})
           </div>
         </div>
 
-        <div className="bg-success-soft/45 px-4 py-4">
-          <div className="flex items-center gap-1.5 text-xs font-medium text-success-fg">
-            <Calculator className="h-3.5 w-3.5" />
+        <div>
+          <div className="text-meta font-medium text-fg-muted">
             Ağırlıklı tutar
           </div>
-          <div className="mt-1 font-heading text-2xl font-bold tabular-nums text-success-fg">
+          <div className="mt-1 text-[24px] font-semibold leading-8 tracking-tight tabular-nums text-fg">
             {sym}
             {totals.weightedCost.toFixed(2)}
           </div>
-          <div className="mt-0.5 text-xs font-medium tabular-nums text-success-fg">
+          <div className="mt-0.5 text-meta tabular-nums text-fg-subtle">
             {sym}
             {totals.savingsAmount.toFixed(2)} tasarruf
           </div>
@@ -385,31 +384,31 @@ export function AnalysisView({
       </div>
 
       {/* Flat Configuration Bar: Preset + Currency Segmented Toggle + Unit Price */}
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line-subtle pb-5">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-[260px] flex-1 max-w-md">
           <div className="mb-1.5 flex items-center justify-between gap-2">
             <label
               htmlFor="cat-preset-select"
-              className="text-xs font-medium text-fg-muted"
+              className="text-meta font-medium text-fg-muted"
             >
               Müşteri ağırlık şablonu
             </label>
-            <div className="flex items-center gap-3">
+            <div className="-my-1 -mr-2 flex items-center">
               <button
                 type="button"
                 onClick={() => setIsSavingPreset((v) => !v)}
-                className="ui-transition inline-flex items-center gap-1 text-xs font-semibold text-accent-fg hover:underline"
+                className="hm-btn hm-btn-sm"
               >
-                <BookmarkPlus className="h-3.5 w-3.5" />
+                <BookmarkPlus aria-hidden="true" />
                 Şablon kaydet
               </button>
               <button
                 type="button"
                 onClick={handleResetDefaultRates}
                 title="Sektör varsayılanı ağırlıklarına sıfırla"
-                className="ui-transition inline-flex items-center gap-1 text-xs text-fg-muted hover:text-fg"
+                className="hm-btn hm-btn-sm"
               >
-                <RotateCcw className="h-3 w-3" />
+                <RotateCcw aria-hidden="true" />
                 Sıfırla
               </button>
             </div>
@@ -420,10 +419,10 @@ export function AnalysisView({
               id="cat-preset-select"
               value={activePresetId}
               onChange={(e) => handleSelectPreset(e.target.value)}
-              className="min-w-0 flex-1 rounded-control border border-line bg-input px-3 py-2 text-[13px] font-medium text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
+              className="hm-field min-w-0 flex-1"
             >
               {presets.map((p) => (
-                <option key={p.id} value={p.id} className="bg-elevated text-fg">
+                <option key={p.id} value={p.id}>
                   {p.name}
                 </option>
               ))}
@@ -434,9 +433,9 @@ export function AnalysisView({
                 onClick={handleDeleteActivePreset}
                 title="Seçili müşteri şablonunu sil"
                 aria-label="Şablonu sil"
-                className="ui-transition inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-control border border-danger-border bg-danger-soft text-danger-fg hover:bg-danger-soft-hover"
+                className="hm-btn hm-btn-danger hm-btn-icon"
               >
-                <Trash2 className="h-4 w-4" />
+                <Trash2 aria-hidden="true" />
               </button>
             )}
           </div>
@@ -452,11 +451,11 @@ export function AnalysisView({
                 value={presetNameDraft}
                 onChange={(e) => setPresetNameDraft(e.target.value)}
                 placeholder="Örn. Acme Müşteri Grid'i"
-                className="min-w-0 flex-1 rounded-control border border-line bg-input px-2.5 py-1.5 text-xs text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none"
+                className="hm-field min-w-0 flex-1"
               />
               <button
                 type="submit"
-                className="ui-transition rounded-control bg-accent px-3 py-1.5 text-xs font-semibold text-on-accent hover:bg-accent-hover"
+                className="hm-btn hm-btn-tonal"
               >
                 Kaydet
               </button>
@@ -466,13 +465,13 @@ export function AnalysisView({
 
         <div className="flex flex-wrap items-end gap-4">
           <div>
-            <span className="mb-1.5 block text-xs font-medium text-fg-muted">
+            <span className="hm-label">
               Para birimi
             </span>
             <div
               role="group"
               aria-label="Para birimi"
-              className="inline-flex overflow-hidden rounded-control border border-line bg-surface divide-x divide-line-subtle"
+              className="hm-seg"
             >
               {(
                 [
@@ -486,11 +485,6 @@ export function AnalysisView({
                   type="button"
                   aria-pressed={currency === c.code}
                   onClick={() => handleCurrencyChange(c.code)}
-                  className={`ui-transition px-3 py-2 text-[13px] font-medium ${
-                    currency === c.code
-                      ? 'bg-accent-soft font-semibold text-accent-fg'
-                      : 'text-fg-secondary hover:bg-subtle hover:text-fg'
-                  }`}
                 >
                   {c.label}
                 </button>
@@ -501,7 +495,7 @@ export function AnalysisView({
           <div className="w-40">
             <label
               htmlFor="analysis-unit-price"
-              className="mb-1.5 block text-xs font-medium text-fg-muted"
+              className="hm-label"
             >
               Birim kelime ücreti ({sym})
             </label>
@@ -515,7 +509,7 @@ export function AnalysisView({
                 const v = Number(e.target.value);
                 setUnitPrice(Number.isFinite(v) && v >= 0 ? v : 0);
               }}
-              className="w-full rounded-control border border-line bg-input px-3 py-2 text-[13px] tabular-nums text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
+              className="hm-field w-full tabular-nums"
             />
           </div>
         </div>
@@ -523,38 +517,38 @@ export function AnalysisView({
 
       {/* Full 9-Band CAT Grid Table — Clean Hairline Data Table */}
       {isLoading || !result ? (
-        <div className="flex items-center justify-center gap-2 py-16 text-[13px] text-fg-muted">
+        <div className="flex items-center justify-center gap-2 py-16 text-ui text-fg-muted">
           <Loader2 className="h-4 w-4 animate-spin text-accent-icon" />
           Segmentler Çeviri Belleği (TM), anahtar ve bağlam kayıtlarıyla
           karşılaştırılıyor...
         </div>
       ) : result.totalSegments === 0 ? (
-        <div className="border-b border-line-subtle py-14 text-center text-[13px] text-fg-muted">
+        <div className="py-14 text-center text-ui text-fg-muted">
           Analiz edilecek segment bulunamadı. Önce aktif projeye bir dosya veya
           metin yükleyin.
         </div>
       ) : (
-        <div className="overflow-x-auto border-b border-line-subtle bg-surface">
-          <table className="w-full border-collapse text-left text-[13px]">
+        <div className="overflow-x-auto">
+          <table className="hm-table">
             <thead>
-              <tr className="border-b border-line bg-subtle/60 text-xs font-semibold text-fg-muted">
-                <th className="px-4 py-3 font-semibold">Eşleşme bandı</th>
-                <th className="px-3 py-3 text-right font-semibold">Segment</th>
-                <th className="px-3 py-3 text-right font-semibold">Kelime</th>
-                <th className="px-3 py-3 text-right font-semibold">Dağılım</th>
-                <th className="px-3 py-3 text-right font-semibold">
+              <tr>
+                <th>Eşleşme bandı</th>
+                <th className="text-right">Segment</th>
+                <th className="text-right">Kelime</th>
+                <th className="text-right">Dağılım</th>
+                <th className="text-right">
                   Ağırlık (%)
                 </th>
-                <th className="px-3 py-3 text-right font-semibold">
+                <th className="text-right">
                   Ağırlıklı kelime
                 </th>
-                <th className="px-3 py-3 text-right font-semibold">Ham tutar</th>
-                <th className="px-4 py-3 text-right font-semibold">
+                <th className="text-right">Ham tutar</th>
+                <th className="text-right">
                   Ağırlıklı tutar
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-line-subtle">
+            <tbody>
               {totals.rows.map((row) => {
                 const { bucket, rate, weightedWords, rawCost, weightedCost } =
                   row;
@@ -562,22 +556,20 @@ export function AnalysisView({
                 return (
                   <tr
                     key={bucket.key}
-                    className={`ui-transition hover:bg-subtle/60 ${
-                      bucket.segments === 0 ? 'opacity-65' : ''
-                    }`}
+                    className={bucket.segments === 0 ? 'text-fg-muted' : undefined}
                   >
-                    <td className="px-4 py-3">
+                    <td>
                       <div className="flex items-center gap-2.5">
                         <span
-                          className={`h-2.5 w-2.5 shrink-0 rounded-full ${BUCKET_COLORS[bucket.key]}`}
+                          className={`h-2.5 w-2.5 shrink-0 rounded-[2px] ${BUCKET_COLORS[bucket.key]}`}
                         />
                         <div>
-                          <span className="font-medium text-fg">
+                          <span className="font-medium">
                             {bucket.label}
                           </span>
                           {bucket.key === 'context_match' &&
                             bucket.segments > 0 && (
-                              <span className="ml-2 text-xs tabular-nums text-accent-fg">
+                              <span className="ml-2 text-meta tabular-nums text-fg-muted">
                                 %102:{result.contextBreakdown.fullContext102} ·
                                 %101:{result.contextBreakdown.partialContext101}
                               </span>
@@ -585,24 +577,24 @@ export function AnalysisView({
                         </div>
                       </div>
                     </td>
-                    <td className="px-3 py-3 text-right tabular-nums text-fg-secondary">
+                    <td className="text-right tabular-nums">
                       {bucket.segments}
                     </td>
-                    <td className="px-3 py-3 text-right font-semibold tabular-nums text-fg">
+                    <td className="text-right font-medium tabular-nums">
                       {bucket.words}
                     </td>
-                    <td className="px-3 py-3 text-right tabular-nums text-fg-secondary">
+                    <td className="text-right tabular-nums">
                       <div className="flex items-center justify-end gap-2">
-                        <div className="hidden h-1.5 w-16 overflow-hidden rounded-xs bg-muted sm:block">
+                        <div className="hidden h-1.5 w-16 overflow-hidden rounded-full bg-muted sm:block">
                           <div
-                            className={`h-full rounded-xs ${BUCKET_COLORS[bucket.key]}`}
+                            className={`h-full ${BUCKET_COLORS[bucket.key]}`}
                             style={{ width: `${bucket.wordPercent}%` }}
                           />
                         </div>
                         <span>%{bucket.wordPercent.toFixed(1)}</span>
                       </div>
                     </td>
-                    <td className="px-3 py-3 text-right">
+                    <td className="text-right">
                       <div className="inline-flex items-center gap-1">
                         <input
                           type="number"
@@ -614,19 +606,19 @@ export function AnalysisView({
                           onChange={(e) =>
                             handleRateChange(bucket.key, e.target.value)
                           }
-                          className="w-16 rounded-control border border-line bg-input px-2 py-1 text-right text-[13px] tabular-nums text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
+                          className="hm-field hm-field-sm w-16 tabular-nums"
                         />
                         <span className="text-fg-subtle">%</span>
                       </div>
                     </td>
-                    <td className="px-3 py-3 text-right font-medium tabular-nums text-accent-fg">
+                    <td className="text-right tabular-nums">
                       {weightedWords.toFixed(1)}
                     </td>
-                    <td className="px-3 py-3 text-right tabular-nums text-fg-muted">
+                    <td className="text-right tabular-nums text-fg-muted">
                       {sym}
                       {rawCost.toFixed(2)}
                     </td>
-                    <td className="px-4 py-3 text-right font-semibold tabular-nums text-success-fg">
+                    <td className="text-right font-semibold tabular-nums">
                       {sym}
                       {weightedCost.toFixed(2)}
                     </td>
@@ -635,24 +627,24 @@ export function AnalysisView({
               })}
             </tbody>
             <tfoot>
-              <tr className="border-t-2 border-line-strong bg-subtle/70 font-semibold text-fg">
-                <td className="px-4 py-3.5">Genel toplam</td>
-                <td className="px-3 py-3.5 text-right tabular-nums">
+              <tr className="font-semibold text-fg">
+                <td>Genel toplam</td>
+                <td className="text-right tabular-nums">
                   {result.totalSegments}
                 </td>
-                <td className="px-3 py-3.5 text-right tabular-nums">
+                <td className="text-right tabular-nums">
                   {result.totalWords}
                 </td>
-                <td className="px-3 py-3.5 text-right tabular-nums">%100.0</td>
-                <td className="px-3 py-3.5 text-right text-fg-subtle">—</td>
-                <td className="px-3 py-3.5 text-right tabular-nums text-accent-fg">
+                <td className="text-right tabular-nums">%100.0</td>
+                <td className="text-right text-fg-subtle">—</td>
+                <td className="text-right tabular-nums">
                   {totals.weightedWords.toFixed(1)}
                 </td>
-                <td className="px-3 py-3.5 text-right tabular-nums text-fg-muted">
+                <td className="text-right tabular-nums text-fg-muted">
                   {sym}
                   {totals.rawCost.toFixed(2)}
                 </td>
-                <td className="px-4 py-3.5 text-right font-heading text-base font-bold tabular-nums text-success-fg">
+                <td className="text-right tabular-nums">
                   {sym}
                   {totals.weightedCost.toFixed(2)}
                 </td>

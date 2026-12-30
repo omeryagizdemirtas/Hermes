@@ -1,6 +1,11 @@
 @import "./styles/fonts.css";
-@import "tailwindcss";
+/* Scan only the application source: skills, build output and test files must
+ * never add utilities to the bundle. */
+@import "tailwindcss" source(none);
+@source "./**/*.{ts,tsx}";
+@source not "./**/__tests__/**";
 @import "./styles/tokens.css";
+@import "./styles/components.css";
 
 @layer base {
   :root {
@@ -44,6 +49,11 @@
     transition-duration: var(--hm-duration-base);
   }
 
+  button:not(:disabled),
+  [role='button'] {
+    cursor: pointer;
+  }
+
   /* Universal keyboard focus indicator (zero-specificity so component rings win).
    * CodeMirror content is excluded: its target surface draws its own focus border. */
   :where(a, button, select, input, textarea, summary, [role], [tabindex]):focus-visible {
@@ -54,6 +64,25 @@
   :where(.cm-content):focus-visible {
     outline: none;
   }
+}
+
+/* Segment text: identical metrics in source, passive target and CodeMirror */
+.hm-text {
+  font-size: var(--hm-editor-font-size);
+  line-height: var(--hm-editor-line-height);
+}
+
+/* Virtual rows are separate stacking contexts. The action strip sits on a row's
+ * bottom hairline, so the row that shows it must paint above its neighbour. */
+.hm-row:hover,
+.hm-row:focus-within {
+  z-index: 20;
+}
+.hm-row[data-active] {
+  z-index: 30;
+}
+.hm-row:hover:has(+ .hm-row[data-active]) {
+  z-index: 40;
 }
 
 /* Explicit motion utility for interactive surfaces */
@@ -76,13 +105,13 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: var(--hm-scrollbar-track);
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
   background: var(--hm-scrollbar-thumb);
   background-clip: padding-box;
-  border: 2px solid transparent;
+  border: 3px solid transparent;
   border-radius: 6px;
 }
 
@@ -91,19 +120,13 @@
 }
 
 @keyframes segmentPulse {
-  0% {
-    box-shadow: 0 0 0 0 var(--hm-pulse-ring);
-  }
-  70% {
-    box-shadow: 0 0 0 8px transparent;
-  }
-  100% {
-    box-shadow: 0 0 0 0 transparent;
+  from {
+    background-color: var(--hm-accent-soft-hover);
   }
 }
 
 .segment-highlight-pulse {
-  animation: segmentPulse 0.85s var(--hm-ease-out);
+  animation: segmentPulse 0.6s var(--hm-ease-out);
 }
 
 /* Respect user motion preferences across transitions & animations */
@@ -147,7 +170,7 @@
 .hermes-cm-root .cm-content {
   min-height: 24px;
   padding: 0;
-  caret-color: var(--hm-accent);
+  caret-color: var(--hm-accent-icon);
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -158,7 +181,7 @@
 
 .hermes-cm-root .cm-cursor,
 .hermes-cm-root .cm-dropCursor {
-  border-left: 2px solid var(--hm-accent);
+  border-left: 2px solid var(--hm-accent-icon);
 }
 
 .hermes-cm-root .cm-selectionBackground,
@@ -168,25 +191,6 @@
 
 .hermes-cm-root .cm-placeholder {
   color: var(--hm-fg-subtle);
-  opacity: 0.85;
-}
-
-/* Atomic inline tag chips inside CodeMirror */
-.hermes-cm-tag {
-  display: inline-flex;
-  align-items: center;
-  vertical-align: baseline;
-  margin: 0 1.5px;
-  padding: 1px 5px;
-  border-radius: var(--hm-radius-xs);
-  border-width: 1px;
-  border-style: solid;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.25;
-  user-select: none;
-  cursor: default;
 }
 
 /* Subtle invisible character cues inside CodeMirror (¶ toggle) */
@@ -226,8 +230,7 @@
 
 .hermes-cm-inv-tab {
   padding: 0 2px;
-  color: var(--hm-info-fg);
-  opacity: 0.85;
+  color: var(--hm-fg-subtle);
 }
 
 .hermes-cm-inv-zw {
@@ -244,5 +247,4 @@
 .hermes-cm-inv-eol {
   margin-left: 1px;
   color: var(--hm-fg-subtle);
-  opacity: 0.65;
 }

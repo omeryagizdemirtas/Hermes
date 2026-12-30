@@ -48,7 +48,7 @@ export function ConfirmDialog({
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-overlay p-4 backdrop-blur-sm"
+      className="hm-scrim z-[60]"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onCancel();
       }}
@@ -57,26 +57,23 @@ export function ConfirmDialog({
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="confirm-dialog-title"
-        className="w-full max-w-md overflow-hidden rounded-modal border border-line bg-elevated shadow-modal"
+        className="hm-dialog max-w-md"
       >
-        <div className="flex items-start gap-3 px-5 pt-5">
-          <div
-            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-card ${
-              isDanger
-                ? 'bg-danger-soft text-danger-icon'
-                : 'bg-warning-soft text-warning-icon'
+        <div className="hm-dialog-head">
+          <AlertTriangle
+            className={`mt-1.5 h-4 w-4 shrink-0 ${
+              isDanger ? 'text-danger-icon' : 'text-warning-icon'
             }`}
-          >
-            <AlertTriangle className="h-4.5 w-4.5" />
-          </div>
+            aria-hidden="true"
+          />
           <div className="min-w-0 flex-1">
             <h3
               id="confirm-dialog-title"
-              className="font-heading text-[15px] font-semibold text-fg"
+              className="hm-dialog-title"
             >
               {title}
             </h3>
-            <div className="mt-1.5 text-[13px] leading-relaxed text-fg-muted">
+            <div className="hm-dialog-desc">
               {description}
             </div>
           </div>
@@ -84,28 +81,26 @@ export function ConfirmDialog({
             type="button"
             onClick={onCancel}
             aria-label="Kapat"
-            className="rounded-badge p-1 text-fg-subtle transition hover:bg-subtle-hover hover:text-fg"
+            className="hm-btn hm-btn-icon"
           >
-            <X className="h-4 w-4" />
+            <X aria-hidden="true" />
           </button>
         </div>
 
-        <div className="mt-5 flex items-center justify-end gap-2 border-t border-line-subtle bg-subtle px-5 py-3.5">
+        <div className="hm-dialog-foot">
           <button
             ref={cancelBtnRef}
             type="button"
             onClick={onCancel}
-            className="rounded-control border border-line bg-surface px-3.5 py-1.5 text-[13px] font-medium text-fg-secondary transition hover:bg-subtle-hover focus:outline-none focus:ring-2 focus:ring-accent-ring"
+            className="hm-btn hm-btn-lg hm-btn-tonal"
           >
             {cancelLabel}
           </button>
           <button
             type="button"
             onClick={onConfirm}
-            className={`rounded-control px-3.5 py-1.5 text-[13px] font-semibold shadow-xs transition focus:outline-none focus:ring-2 ${
-              isDanger
-                ? 'bg-danger-solid text-danger-on-solid hover:bg-danger-solid-hover focus:ring-danger-ring'
-                : 'bg-warning-solid text-warning-on-solid hover:bg-warning-solid-hover focus:ring-warning-ring'
+            className={`hm-btn hm-btn-lg ${
+              isDanger ? 'hm-btn-danger-solid' : 'hm-btn-warning-solid'
             }`}
           >
             {confirmLabel}

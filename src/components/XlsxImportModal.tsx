@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { FileSpreadsheet, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import type {
   XlsxImportOptions,
   XlsxWorkbookPreview,
@@ -65,7 +65,7 @@ export function XlsxImportModal({
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-overlay p-4 backdrop-blur-sm"
+      className="hm-scrim z-[60]"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onCancel();
       }}
@@ -74,22 +74,19 @@ export function XlsxImportModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="xlsx-import-title"
-        className="w-full max-w-xl overflow-hidden rounded-modal border border-line bg-elevated shadow-modal"
+        className="hm-dialog max-w-xl"
       >
-        <div className="flex items-start justify-between gap-3 border-b border-line-subtle px-5 py-4">
+        <div className="hm-dialog-head">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-card bg-success-soft text-success-icon">
-              <FileSpreadsheet className="h-5 w-5" />
-            </div>
             <div>
               <h3
                 id="xlsx-import-title"
-                className="font-heading text-[15px] font-semibold text-fg"
+                className="hm-dialog-title"
               >
-                Excel (.xlsx) İçe Aktarma Seçenekleri
+                Excel dosyasını içe aktar
               </h3>
-              <p className="text-xs text-fg-muted">
-                {preview.fileName} • {preview.sheets.length} çalışma sayfası
+              <p className="hm-help">
+                {preview.fileName} · {preview.sheets.length} çalışma sayfası
                 (formüller ve hücre stilleri korunur)
               </p>
             </div>
@@ -98,28 +95,25 @@ export function XlsxImportModal({
             type="button"
             onClick={onCancel}
             aria-label="Kapat"
-            className="rounded-badge p-1 text-fg-subtle hover:bg-subtle-hover hover:text-fg"
+            className="hm-btn hm-btn-icon"
           >
-            <X className="h-4 w-4" />
+            <X aria-hidden="true" />
           </button>
         </div>
 
-        <div className="space-y-4 px-5 py-4">
+        <div className="hm-dialog-body space-y-4">
           {/* Import Mode — Connected 2-Option Toggle */}
-          <div className="grid overflow-hidden rounded-control border border-line bg-surface grid-cols-2 divide-x divide-line-subtle">
+          <div className="hm-choices grid-cols-2">
             <button
               type="button"
               onClick={() => setMode('columns')}
-              className={`ui-transition p-3 text-left ${
-                mode === 'columns'
-                  ? 'bg-accent-soft text-accent-fg'
-                  : 'bg-surface text-fg-secondary hover:bg-subtle'
-              }`}
+              aria-pressed={mode === 'columns'}
+              className="hm-choice flex-col !gap-0"
             >
-              <div className="text-xs font-semibold">
+              <div className="text-ui font-semibold text-fg">
                 Kaynak → Hedef Sütunu
               </div>
-              <p className="mt-0.5 text-xs opacity-85">
+              <p className="mt-0.5 text-meta text-fg-muted">
                 Bir sütunu kaynak olarak okur, çeviriyi seçilen hedef sütununa
                 yazar.
               </p>
@@ -128,51 +122,48 @@ export function XlsxImportModal({
             <button
               type="button"
               onClick={() => setMode('all-text')}
-              className={`ui-transition p-3 text-left ${
-                mode === 'all-text'
-                  ? 'bg-accent-soft text-accent-fg'
-                  : 'bg-surface text-fg-secondary hover:bg-subtle'
-              }`}
+              aria-pressed={mode === 'all-text'}
+              className="hm-choice flex-col !gap-0"
             >
-              <div className="text-xs font-semibold">
+              <div className="text-ui font-semibold text-fg">
                 Tüm Metin Hücreleri
               </div>
-              <p className="mt-0.5 text-xs opacity-85">
+              <p className="mt-0.5 text-meta text-fg-muted">
                 Formül ve sayı olmayan tüm metin hücrelerini yerinde çevirir.
               </p>
             </button>
           </div>
 
           {mode === 'columns' && (
-            <div className="grid grid-cols-2 gap-3 rounded-card border border-line-subtle bg-subtle p-3">
-              <label className="block text-xs">
-                <span className="font-semibold text-fg-secondary">
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block text-meta">
+                <span className="font-medium text-fg-secondary">
                   Kaynak Sütunu
                 </span>
                 <select
                   value={sourceCol}
                   onChange={(e) => setSourceCol(e.target.value)}
-                  className="mt-1 w-full rounded-control border border-line bg-input px-2.5 py-1.5 font-mono text-xs text-fg focus:border-accent focus:outline-none"
+                  className="hm-field mt-1 w-full font-mono"
                 >
                   {allCols.map((col) => (
-                    <option key={col} value={col} className="bg-elevated text-fg">
+                    <option key={col} value={col}>
                       Sütun {col}
                     </option>
                   ))}
                 </select>
               </label>
 
-              <label className="block text-xs">
-                <span className="font-semibold text-fg-secondary">
+              <label className="block text-meta">
+                <span className="font-medium text-fg-secondary">
                   Hedef Sütunu
                 </span>
                 <select
                   value={targetCol}
                   onChange={(e) => setTargetCol(e.target.value)}
-                  className="mt-1 w-full rounded-control border border-line bg-input px-2.5 py-1.5 font-mono text-xs text-fg focus:border-accent focus:outline-none"
+                  className="hm-field mt-1 w-full font-mono"
                 >
                   {allCols.map((col) => (
-                    <option key={col} value={col} className="bg-elevated text-fg">
+                    <option key={col} value={col}>
                       Sütun {col}
                     </option>
                   ))}
@@ -184,7 +175,7 @@ export function XlsxImportModal({
           {/* Multi-Sheet Picker */}
           {preview.sheets.length > 1 && (
             <div>
-              <div className="mb-1.5 text-xs font-semibold text-fg-secondary">
+              <div className="hm-label">
                 Çalışma Sayfaları
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -195,11 +186,8 @@ export function XlsxImportModal({
                       key={s.path}
                       type="button"
                       onClick={() => toggleSheet(s.path)}
-                      className={`rounded-badge border px-2.5 py-1 text-xs font-medium transition ${
-                        checked
-                          ? 'border-success-border bg-success-soft text-success-fg'
-                          : 'border-line bg-surface text-fg-muted hover:text-fg'
-                      }`}
+                      aria-pressed={checked}
+                      className="hm-btn hm-btn-tonal hm-btn-sm tabular-nums"
                     >
                       {s.name} ({s.rowCount} satır)
                     </button>
@@ -209,25 +197,25 @@ export function XlsxImportModal({
             </div>
           )}
 
-          <label className="flex cursor-pointer items-center gap-2 text-xs text-fg-secondary">
+          <label className="flex cursor-pointer items-center gap-2 text-meta text-fg-secondary">
             <input
               type="checkbox"
               checked={skipHeaderRow}
               onChange={(e) => setSkipHeaderRow(e.target.checked)}
-              className="h-3.5 w-3.5 rounded accent-accent"
+              className="hm-check"
             />
             <span>İlk satırı başlık satırı olarak atla</span>
           </label>
 
           {/* Compact Sample Preview */}
           {firstSheet && firstSheet.sampleRows.length > 0 && (
-            <div className="overflow-x-auto rounded-control border border-line-subtle bg-surface">
-              <table className="w-full border-collapse text-left text-xs">
+            <div className="overflow-x-auto">
+              <table className="hm-table">
                 <thead>
-                  <tr className="border-b border-line-subtle bg-subtle text-xs font-semibold text-fg-muted">
-                    <th className="px-2 py-1.5">#</th>
+                  <tr>
+                    <th>#</th>
                     {firstSheet.columns.slice(0, 5).map((col) => (
-                      <th key={col} className="px-2 py-1.5">
+                      <th key={col}>
                         {col}
                         {mode === 'columns' && col === sourceCol
                           ? ' (Kaynak)'
@@ -238,16 +226,17 @@ export function XlsxImportModal({
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-line-subtle">
+                <tbody>
                   {firstSheet.sampleRows.map((r) => (
                     <tr key={r.rowNum}>
-                      <td className="px-2 py-1 tabular-nums text-fg-subtle">
+                      <td className="tabular-nums text-fg-subtle">
                         {r.rowNum}
                       </td>
                       {firstSheet.columns.slice(0, 5).map((col) => (
                         <td
                           key={col}
-                          className="max-w-[140px] truncate px-2 py-1 text-fg-secondary"
+                          title={r.cells[col] || undefined}
+                          className="max-w-[140px] truncate text-fg-secondary"
                         >
                           {r.cells[col] ?? ''}
                         </td>
@@ -260,11 +249,11 @@ export function XlsxImportModal({
           )}
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-line-subtle bg-subtle px-5 py-3">
+        <div className="hm-dialog-foot">
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-control border border-line bg-surface px-3.5 py-1.5 text-xs font-medium text-fg-secondary hover:bg-subtle-hover"
+            className="hm-btn hm-btn-lg hm-btn-tonal"
           >
             İptal
           </button>
@@ -279,7 +268,7 @@ export function XlsxImportModal({
                 selectedSheetPaths: selectedPaths,
               })
             }
-            className="rounded-control bg-accent px-4 py-1.5 text-xs font-semibold text-on-accent hover:bg-accent-hover"
+            className="hm-btn hm-btn-lg hm-btn-primary"
           >
             Excel&apos;i İçe Aktar
           </button>

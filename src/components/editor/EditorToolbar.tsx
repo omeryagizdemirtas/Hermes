@@ -12,7 +12,6 @@ import {
   MoreHorizontal,
   PanelRightOpen,
   RotateCcw,
-  Ruler,
   Search,
   Sparkles,
   StopCircle,
@@ -74,7 +73,8 @@ interface EditorToolbarProps {
 }
 
 /**
- * Single-row 36px compact editor cockpit toolbar. Keeps segment filters in a
+ * Single-row 36px editor toolbar: the second (and last) strip above the
+ * segment grid. Keeps segment filters in a
  * unified compact dropdown (plus 1-click error pill when issues exist) and
  * folds secondary tools (Tone, Character Limit, Clear/Reset) into a clean `···`
  * overflow menu so the bar never wraps onto a second line.
@@ -187,7 +187,7 @@ export function EditorToolbar({
       {(hasSegments || (isRightPanelCollapsed && onToggleRightPanel)) && (
         <div
           data-testid="editor-toolbar"
-          className="flex h-9 shrink-0 flex-nowrap items-center justify-between gap-2 border-b border-line-subtle bg-surface px-3"
+          className="flex h-[var(--hm-toolbar-height)] shrink-0 flex-nowrap items-center justify-between gap-2 border-b border-line-subtle bg-surface px-2"
         >
           {/* Left: Compact Single Filter Dropdown + Optional Quick Error Toggle */}
           {hasSegments ? (
@@ -199,23 +199,19 @@ export function EditorToolbar({
                   aria-haspopup="menu"
                   aria-expanded={filterMenuOpen}
                   aria-label="Segment filtresi"
-                  className={`ui-transition inline-flex h-7 items-center gap-1.5 rounded-control border px-2 text-meta font-medium whitespace-nowrap ${
+                  className={`hm-btn ${
                     activeFilter !== 'all'
-                      ? activeFilter === 'qa_errors'
-                        ? 'border-danger-border bg-danger-soft font-semibold text-danger-fg'
-                        : activeFilter === 'locked'
-                          ? 'border-warning-border bg-warning-soft font-semibold text-warning-fg'
-                          : 'border-accent-border bg-accent-soft font-semibold text-accent-fg'
-                      : 'border-line bg-surface text-fg-secondary hover:bg-subtle hover:text-fg'
+                      ? 'bg-accent-soft text-accent-fg hover:text-accent-fg'
+                      : ''
                   }`}
                 >
-                  <Filter className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <Filter aria-hidden="true" />
                   <span>{activeFilterItem.label}</span>
-                  <span className="tabular-nums opacity-80">
+                  <span className="tabular-nums text-fg-muted">
                     {activeFilterItem.count}
                   </span>
                   <ChevronDown
-                    className={`ui-transition h-3 w-3 shrink-0 ${
+                    className={`ui-transition h-3 w-3 ${
                       filterMenuOpen ? 'rotate-180' : ''
                     }`}
                     aria-hidden="true"
@@ -226,7 +222,7 @@ export function EditorToolbar({
                   <div
                     role="menu"
                     aria-label="Segment filtreleri"
-                    className="absolute left-0 top-full z-40 mt-1 w-48 overflow-hidden rounded-card border border-line bg-elevated p-1 shadow-popover"
+                    className="hm-menu absolute left-0 top-full z-40 mt-1 w-52"
                   >
                     {filterItems.map((f) => {
                       const isSelected = activeFilter === f.id;
@@ -240,10 +236,8 @@ export function EditorToolbar({
                             onSelectFilter(f.id);
                             setFilterMenuOpen(false);
                           }}
-                          className={`ui-transition flex h-7 w-full items-center justify-between gap-2 rounded-control px-2 text-left text-meta ${
-                            isSelected
-                              ? 'bg-accent-soft font-semibold text-accent-fg'
-                              : 'text-fg-secondary hover:bg-subtle hover:text-fg'
+                          className={`hm-menu-item justify-between ${
+                            isSelected ? 'font-semibold' : ''
                           }`}
                         >
                           <span className="inline-flex items-center gap-1.5 truncate">
@@ -261,13 +255,13 @@ export function EditorToolbar({
                             )}
                             {f.id === 'commented' && (
                               <MessageSquare
-                                className="h-3 w-3 shrink-0 text-accent-icon"
+                                className="h-3 w-3 shrink-0 text-fg-muted"
                                 aria-hidden="true"
                               />
                             )}
                             <span>{f.label}</span>
                           </span>
-                          <span className="inline-flex items-center gap-1.5 tabular-nums text-micro">
+                          <span className="inline-flex items-center gap-1.5 text-meta tabular-nums text-fg-muted">
                             <span>{f.count}</span>
                             {isSelected && (
                               <Check className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -285,9 +279,9 @@ export function EditorToolbar({
                   type="button"
                   onClick={() => onSelectFilter('qa_errors')}
                   title="Yalnızca QA hatalı segmentleri filtrele"
-                  className="ui-transition hidden h-7 items-center gap-1 rounded-control border border-danger-border bg-danger-soft px-2 text-micro font-semibold whitespace-nowrap tabular-nums text-danger-fg hover:bg-danger-soft-hover sm:inline-flex"
+                  className="hm-btn hm-btn-danger hm-btn-sm hidden tabular-nums sm:inline-flex"
                 >
-                  <AlertCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <AlertCircle aria-hidden="true" />
                   <span>Hatalı {filterCounts.qa_errors}</span>
                 </button>
               )}
@@ -296,7 +290,7 @@ export function EditorToolbar({
                 <button
                   type="button"
                   onClick={() => onSelectFilter('all')}
-                  className="ui-transition hidden h-6 items-center rounded-xs px-1.5 text-micro font-medium whitespace-nowrap text-fg-muted hover:bg-subtle hover:text-fg sm:inline-flex"
+                  className="hm-btn hidden sm:inline-flex"
                 >
                   Filtreyi temizle
                 </button>
@@ -307,11 +301,11 @@ export function EditorToolbar({
           )}
 
           {/* Right: Single-Row Compact Tools + `···` Overflow Menu */}
-          <div className="flex shrink-0 flex-nowrap items-center gap-1.5">
+          <div className="flex shrink-0 flex-nowrap items-center gap-0.5">
             {hasSegments && (
               <>
                 {/* Compact AI Tone (xl+) + Batch Pre-Translate */}
-                <div className="inline-flex h-7 items-stretch overflow-hidden rounded-control border border-line bg-surface divide-x divide-line-subtle">
+                <div className="mr-2 inline-flex items-center gap-0.5">
                   <select
                     aria-label="AI Ton ve Resmiyet Profili"
                     value={toneProfile}
@@ -319,13 +313,12 @@ export function EditorToolbar({
                       onToneProfileChange(e.target.value as AiToneProfile)
                     }
                     title="AGT AI ön-çeviri ton ve resmiyet profili"
-                    className="hidden cursor-pointer bg-transparent px-2 text-meta font-medium text-fg-secondary focus:bg-subtle focus:outline-none xl:inline-block"
+                    className="ui-transition hidden h-7 cursor-pointer rounded-control bg-transparent px-1.5 text-ui text-fg-secondary hover:bg-subtle-hover xl:inline-block"
                   >
                     {AI_TONE_PROFILES.map((opt) => (
                       <option
                         key={opt.id}
                         value={opt.id}
-                        className="bg-elevated text-fg"
                       >
                         Ton: {opt.label}
                       </option>
@@ -337,16 +330,16 @@ export function EditorToolbar({
                     disabled={isBatchRunning || filterCounts.emptyUnlocked === 0}
                     onClick={onPreTranslateEmptySegments}
                     title="Boş hedef segmentleri bağlam, terimce ve TM ile toplu ön çevir (kilitli segmentler atlanır)"
-                    className="ui-transition inline-flex items-center gap-1 px-2 text-meta font-semibold whitespace-nowrap text-accent-fg hover:bg-accent-soft disabled:cursor-not-allowed disabled:opacity-40"
+                    className="hm-btn hm-btn-accent"
                   >
                     {batchProgress ? (
                       <Loader2
-                        className="h-3.5 w-3.5 animate-spin text-accent-icon"
+                        className="animate-spin"
                         aria-hidden="true"
                       />
                     ) : (
                       <Sparkles
-                        className="h-3.5 w-3.5 text-accent-icon"
+                        className=""
                         aria-hidden="true"
                       />
                     )}
@@ -361,7 +354,7 @@ export function EditorToolbar({
 
                 {/* Compact View & LQA Toggles */}
                 <div
-                  className="inline-flex h-7 items-stretch overflow-hidden rounded-control border border-line bg-surface divide-x divide-line-subtle"
+                  className="mr-2 inline-flex items-center gap-0.5"
                   role="group"
                   aria-label="Görünüm ve işaretleme seçenekleri"
                 >
@@ -371,11 +364,7 @@ export function EditorToolbar({
                     aria-pressed={showInvisibles}
                     aria-label="Görünmez karakterleri göster veya gizle"
                     title="Görünmez karakterleri göster (boşluk ·, NBSP °, sekme →, satır sonu ↵, gizli Unicode)"
-                    className={`ui-transition inline-flex items-center justify-center px-2 font-mono text-meta font-semibold leading-none ${
-                      showInvisibles
-                        ? 'bg-accent-soft text-accent-fg'
-                        : 'text-fg-secondary hover:bg-subtle hover:text-fg'
-                    }`}
+                    className="hm-btn hm-btn-icon"
                   >
                     ¶
                   </button>
@@ -390,11 +379,7 @@ export function EditorToolbar({
                         ? 'Kısa Etiketler (<1>) açık — ham etiketleri göstermek için tıklayın'
                         : 'Tam Etiketler açık — uzun etiketleri kompakt <1> çiplerine daraltmak için tıklayın'
                     }
-                    className={`ui-transition inline-flex items-center px-2 font-mono text-micro font-semibold leading-none ${
-                      compactTags
-                        ? 'bg-accent-soft text-accent-fg'
-                        : 'text-fg-secondary hover:bg-subtle hover:text-fg'
-                    }`}
+                    className="hm-btn px-1.5 font-mono text-meta"
                   >
                     &lt;1&gt;
                   </button>
@@ -406,19 +391,12 @@ export function EditorToolbar({
                       aria-pressed={annotationMode}
                       aria-label="Hızlı LQA hata işaretleme (Error Span) modunu aç veya kapat"
                       title="Hızlı Error Span Annotation modu — hedef metinde hatalı kelime/öbeği seçip tek tıkla Minor / Major / Critical işaretleyin"
-                      className={`ui-transition inline-flex items-center gap-1 px-2 text-meta font-medium whitespace-nowrap ${
-                        annotationMode
-                          ? 'bg-warning-soft font-semibold text-warning-fg'
-                          : 'text-fg-secondary hover:bg-subtle hover:text-fg'
-                      }`}
+                      className="hm-btn"
                     >
-                      <Highlighter
-                        className="h-3.5 w-3.5 shrink-0"
-                        aria-hidden="true"
-                      />
+                      <Highlighter aria-hidden="true" />
                       <span className="hidden md:inline">LQA</span>
                       {errorSpanCount > 0 && (
-                        <span className="text-micro font-semibold tabular-nums">
+                        <span className="tabular-nums">
                           {errorSpanCount}
                         </span>
                       )}
@@ -427,7 +405,7 @@ export function EditorToolbar({
                 </div>
 
                 {/* Find / Replace + Secondary Overflow (`···`) */}
-                <div className="inline-flex h-7 items-stretch rounded-control border border-line bg-surface divide-x divide-line-subtle">
+                <div className="inline-flex items-center gap-0.5">
                   <button
                     type="button"
                     onClick={onToggleFindOpen}
@@ -438,13 +416,11 @@ export function EditorToolbar({
                         ? ` (${[findShortcut, findReplaceShortcut].filter(Boolean).join(' / ')})`
                         : ''
                     }`}
-                    className={`ui-transition inline-flex items-center gap-1 rounded-l-control px-2 text-meta font-medium whitespace-nowrap ${
-                      findOpen
-                        ? 'bg-accent-soft font-semibold text-accent-fg'
-                        : 'text-fg-secondary hover:bg-subtle hover:text-fg'
+                    className={`hm-btn ${
+                      findOpen ? 'bg-accent-soft text-accent-fg' : ''
                     }`}
                   >
-                    <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <Search aria-hidden="true" />
                     <span className="hidden lg:inline">Bul</span>
                   </button>
 
@@ -465,19 +441,18 @@ export function EditorToolbar({
                           ? `Karakter limiti (Max ${defaultMaxChars}), Ton ve Temizle araçları`
                           : 'Karakter limiti, Ton ve Temizle araçları'
                       }
-                      className={`ui-transition inline-flex items-center gap-1 rounded-r-control px-2 text-meta font-medium whitespace-nowrap ${
-                        overflowMenuOpen || defaultMaxChars
-                          ? 'bg-accent-soft font-semibold text-accent-fg'
-                          : 'text-fg-secondary hover:bg-subtle hover:text-fg'
+                      className={`hm-btn ${
+                        defaultMaxChars
+                          ? 'bg-accent-soft text-accent-fg'
+                          : 'hm-btn-icon'
                       }`}
                     >
                       {defaultMaxChars ? (
-                        <span className="text-micro tabular-nums">
+                        <span className="text-meta tabular-nums">
                           Max {defaultMaxChars}
                         </span>
                       ) : (
                         <MoreHorizontal
-                          className="h-3.5 w-3.5"
                           aria-hidden="true"
                         />
                       )}
@@ -487,11 +462,11 @@ export function EditorToolbar({
                       <div
                         role="menu"
                         aria-label="Diğer editör araçları"
-                        className="absolute right-0 top-full z-40 mt-1 w-72 overflow-hidden rounded-card border border-line bg-elevated p-2 shadow-popover"
+                        className="hm-menu absolute right-0 top-full z-40 mt-1 w-72 p-1.5"
                       >
                         {/* Tone selector for viewports < xl */}
-                        <div className="mb-2 border-b border-line-subtle pb-2 xl:hidden">
-                          <label className="block text-micro font-semibold text-fg-muted">
+                        <div className="px-1.5 pb-3 pt-1 xl:hidden">
+                          <label className="block text-meta text-fg-muted">
                             AI Ton ve Resmiyet Profili
                             <select
                               value={toneProfile}
@@ -500,13 +475,12 @@ export function EditorToolbar({
                                   e.target.value as AiToneProfile
                                 )
                               }
-                              className="mt-1 h-7 w-full rounded-control border border-line bg-input px-2 text-meta font-medium text-fg focus:border-accent focus:outline-none"
+                              className="hm-field hm-field-sm mt-1 w-full"
                             >
                               {AI_TONE_PROFILES.map((opt) => (
                                 <option
                                   key={opt.id}
                                   value={opt.id}
-                                  className="bg-elevated text-fg"
                                 >
                                   {opt.label}
                                 </option>
@@ -516,10 +490,9 @@ export function EditorToolbar({
                         </div>
 
                         {/* Project Character Limit Section */}
-                        <div className="border-b border-line-subtle pb-2.5">
-                          <div className="flex items-center gap-1.5 text-micro font-semibold text-fg-muted">
-                            <Ruler className="h-3 w-3" aria-hidden="true" />
-                            <span>Proje karakter limiti</span>
+                        <div className="px-1.5 pb-2 pt-1">
+                          <div className="text-meta text-fg-muted">
+                            Proje karakter limiti
                           </div>
                           <div className="mt-1.5 flex flex-wrap gap-1">
                             {[
@@ -535,11 +508,8 @@ export function EditorToolbar({
                                   onSetProjectDefaultMaxChars(preset.val);
                                   setOverflowMenuOpen(false);
                                 }}
-                                className={`ui-transition rounded-xs border px-1.5 py-0.5 text-micro font-medium tabular-nums ${
-                                  defaultMaxChars === preset.val
-                                    ? 'border-accent-border bg-accent-soft text-accent-fg'
-                                    : 'border-line bg-subtle text-fg-secondary hover:border-accent-border hover:text-fg'
-                                }`}
+                                aria-pressed={defaultMaxChars === preset.val}
+                                className="hm-btn hm-btn-tonal hm-btn-sm tabular-nums"
                               >
                                 {preset.label}
                               </button>
@@ -567,11 +537,11 @@ export function EditorToolbar({
                               onChange={(e) => setLimitDraft(e.target.value)}
                               placeholder="Özel limit (ör. 80)"
                               aria-label="Özel karakter limiti"
-                              className="h-7 w-full rounded-control border border-line bg-input px-2 text-meta tabular-nums text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none"
+                              className="hm-field hm-field-sm mt-1 w-full"
                             />
                             <button
                               type="submit"
-                              className="ui-transition h-7 shrink-0 rounded-control bg-accent px-2.5 text-micro font-semibold text-on-accent hover:bg-accent-hover"
+                              className="hm-btn hm-btn-tonal shrink-0"
                             >
                               Uygula
                             </button>
@@ -583,7 +553,7 @@ export function EditorToolbar({
                                 onSetProjectDefaultMaxChars(undefined);
                                 setOverflowMenuOpen(false);
                               }}
-                              className="ui-transition mt-1.5 w-full rounded-control border border-line bg-surface py-1 text-micro font-medium text-danger-fg hover:border-danger-border hover:bg-danger-soft"
+                              className="hm-btn hm-btn-danger hm-btn-sm mt-1.5 w-full justify-start"
                             >
                               Proje limitini kaldır
                             </button>
@@ -591,7 +561,7 @@ export function EditorToolbar({
                         </div>
 
                         {/* Clear / Reset Actions */}
-                        <div className="mt-1.5 space-y-0.5">
+                        <div className="mt-1 border-t border-line-subtle pt-1">
                           <button
                             type="button"
                             role="menuitem"
@@ -600,17 +570,17 @@ export function EditorToolbar({
                               setOverflowMenuOpen(false);
                               onRequestClear('targets');
                             }}
-                            className="ui-transition flex w-full items-start gap-2 rounded-control px-2 py-1.5 text-left hover:bg-subtle disabled:opacity-40"
+                            className="hm-menu-item items-start"
                           >
                             <Eraser
-                              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning-icon"
+                              className="mt-0.5 h-3.5 w-3.5 shrink-0"
                               aria-hidden="true"
                             />
                             <span>
-                              <span className="block text-meta font-semibold text-fg">
+                              <span className="block text-ui">
                                 Hedefleri Temizle
                               </span>
-                              <span className="block text-micro text-fg-muted">
+                              <span className="block text-meta text-fg-muted">
                                 Kilitli olmayan hedefleri ve onayları siler
                               </span>
                             </span>
@@ -623,17 +593,17 @@ export function EditorToolbar({
                               setOverflowMenuOpen(false);
                               onRequestClear('reset');
                             }}
-                            className="ui-transition flex w-full items-start gap-2 rounded-control px-2 py-1.5 text-left hover:bg-danger-soft disabled:opacity-40"
+                            className="hm-menu-item items-start"
                           >
                             <RotateCcw
                               className="mt-0.5 h-3.5 w-3.5 shrink-0 text-danger-icon"
                               aria-hidden="true"
                             />
                             <span>
-                              <span className="block text-meta font-semibold text-danger-fg">
+                              <span className="block text-ui text-danger-fg">
                                 Projeyi Sıfırla
                               </span>
-                              <span className="block text-micro text-fg-muted">
+                              <span className="block text-meta text-fg-muted">
                                 Aktif sekmedeki tüm segmentleri temizler
                               </span>
                             </span>
@@ -652,16 +622,15 @@ export function EditorToolbar({
                 onClick={onToggleRightPanel}
                 title="Bağlam ve Proje QA / MQM panelini aç"
                 aria-label="Sağ paneli aç"
-                className="ui-transition inline-flex h-7 items-center gap-1 rounded-control border border-accent-border bg-accent-soft px-2 text-meta font-semibold whitespace-nowrap text-accent-fg hover:bg-accent-soft-hover"
+                className="hm-btn"
               >
                 <PanelRightOpen
-                  className="h-3.5 w-3.5 text-accent-icon"
                   aria-hidden="true"
                 />
                 <span>Bağlam / QA</span>
                 {rightPanelBadgeCount !== undefined &&
                   rightPanelBadgeCount > 0 && (
-                    <span className="text-micro font-semibold tabular-nums">
+                    <span className="tabular-nums text-fg-muted">
                       {rightPanelBadgeCount}
                     </span>
                   )}
@@ -673,7 +642,7 @@ export function EditorToolbar({
 
       {/* Batch Pre-Translation Progress Bar */}
       {batchProgress && (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-accent-border bg-accent-soft px-3 py-2 text-meta">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle bg-accent-soft px-3 py-1.5 text-meta">
           <div className="flex flex-1 items-center gap-2.5">
             <Loader2
               className="h-3.5 w-3.5 shrink-0 animate-spin text-accent-icon"
@@ -687,7 +656,7 @@ export function EditorToolbar({
                     {batchProgress.current} / {batchProgress.total}
                   </span>
                 </span>
-                <span className="text-micro font-semibold tabular-nums text-accent-fg">
+                <span className="font-semibold tabular-nums">
                   %
                   {Math.round(
                     (batchProgress.current / Math.max(1, batchProgress.total)) *
@@ -695,9 +664,9 @@ export function EditorToolbar({
                   )}
                 </span>
               </div>
-              <div className="mt-1 h-1 w-full overflow-hidden rounded-xs bg-muted">
+              <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-muted-hover">
                 <div
-                  className="ui-bar-transition h-full rounded-xs bg-accent"
+                  className="ui-bar-transition h-full bg-accent-icon"
                   style={{
                     width: `${Math.round(
                       (batchProgress.current /
@@ -712,7 +681,7 @@ export function EditorToolbar({
           <button
             type="button"
             onClick={onCancelBatchPreTranslate}
-            className="ui-transition inline-flex h-6 items-center gap-1 rounded-control border border-danger-border bg-danger-soft px-2 text-micro font-semibold text-danger-fg hover:bg-danger-soft-hover"
+            className="hm-btn hm-btn-danger hm-btn-sm"
           >
             <StopCircle className="h-3 w-3" aria-hidden="true" />
             İptal

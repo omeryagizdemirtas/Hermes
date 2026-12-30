@@ -6,6 +6,8 @@ export default mergeConfig(
   defineConfig({
     test: {
       environment: 'node',
+      // tokens.test.ts reads the real stylesheets
+      css: true,
       include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
     },
   })

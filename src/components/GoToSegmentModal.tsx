@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CornerDownLeft, Hash, X } from 'lucide-react';
+import { CornerDownLeft, X } from 'lucide-react';
 
 interface GoToSegmentModalProps {
   isOpen: boolean;
@@ -62,7 +62,7 @@ export function GoToSegmentModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-backdrop p-4 pt-24 backdrop-blur-xs"
+      className="hm-scrim z-[60] !items-start !pt-24"
       role="dialog"
       aria-modal="true"
       aria-labelledby="goto-segment-title"
@@ -70,13 +70,12 @@ export function GoToSegmentModal({
         if (e.target === e.currentTarget) onCancel();
       }}
     >
-      <div className="w-full max-w-sm overflow-hidden rounded-modal border border-line bg-elevated shadow-popover">
-        <div className="flex items-center justify-between gap-2 border-b border-line-subtle bg-subtle px-4 py-2.5">
+      <div className="hm-dialog max-w-sm">
+        <div className="hm-dialog-head">
           <div className="flex items-center gap-2">
-            <Hash className="h-4 w-4 text-accent-icon" />
             <h3
               id="goto-segment-title"
-              className="font-heading text-sm font-semibold text-fg"
+              className="hm-dialog-title"
             >
               Segmente Git
             </h3>
@@ -85,17 +84,17 @@ export function GoToSegmentModal({
             type="button"
             onClick={onCancel}
             aria-label="Kapat"
-            className="rounded-control p-1 text-fg-muted transition hover:bg-subtle-hover hover:text-fg"
+            className="hm-btn hm-btn-icon"
           >
-            <X className="h-4 w-4" />
+            <X aria-hidden="true" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-3 p-4">
+        <form onSubmit={handleSubmit} className="px-5 pb-5 pt-2">
           <div className="space-y-1.5">
             <label
               htmlFor="goto-segment-input"
-              className="flex items-center justify-between text-xs font-medium text-fg-secondary"
+              className="flex items-center justify-between text-meta font-medium text-fg-secondary"
             >
               <span>Segment numarası</span>
               <span className="tabular-nums text-fg-subtle">
@@ -115,24 +114,24 @@ export function GoToSegmentModal({
                 if (error) setError(null);
               }}
               placeholder={`1 – ${totalSegments}`}
-              className="w-full rounded-control border border-line bg-input px-3 py-2 text-sm tabular-nums text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
+              className="hm-field w-full tabular-nums"
             />
-            {error && <p className="text-xs text-danger-fg">{error}</p>}
+            {error && <p className="text-meta text-danger-fg">{error}</p>}
           </div>
 
-          <div className="flex items-center justify-end gap-2">
+          <div className="flex items-center justify-end gap-2 pt-4">
             <button
               type="button"
               onClick={onCancel}
-              className="rounded-control border border-line bg-surface px-3 py-1.5 text-xs font-medium text-fg-secondary transition hover:bg-subtle-hover"
+              className="hm-btn hm-btn-lg hm-btn-tonal"
             >
               İptal
             </button>
             <button
               type="submit"
-              className="inline-flex items-center gap-1.5 rounded-control bg-accent px-3.5 py-1.5 text-xs font-semibold text-on-accent shadow-xs transition hover:bg-accent-hover"
+              className="hm-btn hm-btn-lg hm-btn-primary"
             >
-              <CornerDownLeft className="h-3.5 w-3.5" />
+              <CornerDownLeft aria-hidden="true" />
               Git
             </button>
           </div>

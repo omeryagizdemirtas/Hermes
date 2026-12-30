@@ -5,7 +5,6 @@ import {
   Bot,
   Highlighter,
   Info,
-  Lock,
   MessageSquare,
 } from 'lucide-react';
 import { resolveSegmentStatus } from '../../types/qa';
@@ -154,15 +153,17 @@ export const SegmentRow = memo(function SegmentRow({
   );
   const isMachineDraft = segmentStatus === 'machine_draft';
 
+  // Only the row being worked on draws a box; every other target reads as plain text.
+  const isActiveRow = isHighlighted || isEditingActive;
   const targetSurfaceClass = isLocked
-    ? 'cursor-default border-dashed border-warning-border/60 bg-input-readonly/60 pr-24 text-fg-muted opacity-90 focus-within:border-warning-border focus-within:ring-warning-ring'
-    : isQaFlagged || isCharLimitExceeded
-      ? 'border-qa-flagged-border bg-qa-flagged-bg text-fg focus-within:border-danger-solid focus-within:ring-danger-ring'
-      : hasSubtitleAlert || charMetrics?.status === 'warning'
-        ? 'border-warning-border bg-warning-soft/30 text-fg focus-within:border-warning-solid focus-within:ring-warning-ring'
-        : isHighlighted || isEditingActive
-          ? 'border-line-subtle bg-input text-fg focus-within:border-accent focus-within:ring-accent-ring'
-          : 'border-transparent bg-transparent text-fg hover:border-line-subtle hover:bg-input/70 focus-within:border-accent focus-within:bg-input focus-within:ring-accent-ring';
+    ? 'cursor-default border-transparent bg-transparent text-fg-muted focus-within:border-warning-border'
+    : !isActiveRow
+      ? 'border-transparent bg-transparent text-fg hover:border-line-subtle focus-within:border-accent-icon focus-within:bg-input'
+      : isQaFlagged || isCharLimitExceeded
+        ? 'border-danger-bar bg-input text-fg focus-within:shadow-[0_0_0_3px_var(--hm-danger-ring)]'
+        : hasSubtitleAlert || charMetrics?.status === 'warning'
+          ? 'border-warning-bar bg-input text-fg focus-within:shadow-[0_0_0_3px_var(--hm-warning-ring)]'
+          : 'border-accent-border bg-input text-fg focus-within:border-accent-icon focus-within:shadow-[0_0_0_3px_var(--hm-accent-ring)]';
 
   const activePlaceholder = isLocked
     ? `Kilitli segment — düzenlemek için kilidi açın${
@@ -197,21 +198,19 @@ export const SegmentRow = memo(function SegmentRow({
       id={segment.id}
       ref={(el) => registerRowRef(segment.id, el)}
       onClick={() => onSelectSegment(segment.id)}
-      className={`group/row relative flex flex-col gap-1.5 px-3 py-1.5 transition-colors ${
+      className={`ui-transition group/row relative flex flex-col gap-1 px-3 py-1.5 ${
         isHighlighted
           ? 'segment-highlight-pulse bg-accent-row'
           : hasSearchMatch
             ? 'bg-warning-row'
             : isLocked
-              ? 'bg-row-locked hover:bg-subtle/70'
-              : hasCritical || hasSubtitleAlert || isCharLimitExceeded
-                ? 'bg-danger-row hover:bg-subtle/70'
-                : 'hover:bg-subtle/50'
+              ? 'bg-row-locked'
+              : 'bg-surface hover:bg-subtle'
       }`}
     >
       {isHighlighted && (
         <span
-          className="pointer-events-none absolute bottom-0 left-0 top-0 w-[3px] bg-active-row-bar"
+          className="pointer-events-none absolute inset-y-0 left-0 w-0.5 bg-accent-icon"
           aria-hidden="true"
         />
       )}
@@ -223,62 +222,58 @@ export const SegmentRow = memo(function SegmentRow({
       {/* Main 3+1 Spine Row: # (42px) | Source (1fr) | Status Spine (32px) | Target (1fr) */}
       <div className="grid gap-2 md:grid-cols-[42px_minmax(0,1fr)_32px_minmax(0,1fr)]">
         {/* Column 1: Compact Index + Issue / LQA Counters */}
-        <div className="flex flex-row items-center justify-between gap-1 pt-0.5 md:flex-col md:items-center md:justify-start">
+        <div className="flex flex-row items-center justify-between gap-1 pt-[7px] md:flex-col md:justify-start">
           <span
-            className={`ui-transition inline-flex h-5 min-w-[32px] items-center justify-center rounded-badge px-1 text-micro font-semibold tabular-nums ${
-              isHighlighted
-                ? 'bg-accent text-on-accent'
-                : isConfirmed
-                  ? 'bg-success-soft text-success-fg'
-                  : 'text-fg-muted'
+            className={`text-meta leading-5 tabular-nums ${
+              isHighlighted ? 'font-semibold text-accent-fg' : 'text-fg-subtle'
             }`}
           >
-            #{segment.index}
+            {segment.index}
           </span>
 
-          <div className="flex flex-wrap items-center justify-center gap-0.5">
+          <div className="flex flex-wrap items-center justify-center gap-x-1.5 text-micro font-medium tabular-nums">
             {isMachineDraft && (
               <span
-                className="inline-flex items-center gap-0.5 rounded-xs border border-dashed border-ai-border bg-ai-soft px-1 py-0 text-[10px] font-semibold text-ai-fg"
+                className="inline-flex items-center gap-0.5 text-info-fg"
                 title="Makine Taslağı (machine_draft) — çevirmen onayı bekliyor"
               >
-                <Bot className="h-2.5 w-2.5" aria-hidden="true" />
+                <Bot className="h-3 w-3" aria-hidden="true" />
                 MT
               </span>
             )}
             {hasCritical && (
               <span
-                className="inline-flex items-center gap-0.5 rounded-xs bg-danger-soft px-1 py-0 text-[10px] font-semibold tabular-nums text-danger-fg"
+                className="inline-flex items-center gap-0.5 text-danger-fg"
                 title={`${issueCounts?.critical} kritik hata`}
               >
-                <AlertCircle className="h-2.5 w-2.5" aria-hidden="true" />
+                <AlertCircle className="h-3 w-3" aria-hidden="true" />
                 {issueCounts?.critical}
               </span>
             )}
             {hasWarning && (
               <span
-                className="inline-flex items-center gap-0.5 rounded-xs bg-warning-soft px-1 py-0 text-[10px] font-semibold tabular-nums text-warning-fg"
+                className="inline-flex items-center gap-0.5 text-warning-fg"
                 title={`${issueCounts?.warning} uyarı`}
               >
-                <AlertTriangle className="h-2.5 w-2.5" aria-hidden="true" />
+                <AlertTriangle className="h-3 w-3" aria-hidden="true" />
                 {issueCounts?.warning}
               </span>
             )}
             {hasSuggestion && (
               <span
-                className="inline-flex items-center gap-0.5 rounded-xs bg-info-soft px-1 py-0 text-[10px] font-semibold tabular-nums text-info-fg"
+                className="inline-flex items-center gap-0.5 text-info-fg"
                 title={`${issueCounts?.suggestion} öneri`}
               >
-                <Info className="h-2.5 w-2.5" aria-hidden="true" />
+                <Info className="h-3 w-3" aria-hidden="true" />
                 {issueCounts?.suggestion}
               </span>
             )}
             {segmentErrorSpans && segmentErrorSpans.length > 0 && (
               <span
-                className="inline-flex items-center gap-0.5 rounded-xs border border-warning-border bg-warning-soft px-1 py-0 text-[10px] font-semibold tabular-nums text-warning-fg"
+                className="inline-flex items-center gap-0.5 text-warning-fg"
                 title={`${segmentErrorSpans.length} LQA Error Span işareti`}
               >
-                <Highlighter className="h-2.5 w-2.5" aria-hidden="true" />
+                <Highlighter className="h-3 w-3" aria-hidden="true" />
                 {segmentErrorSpans.length}
               </span>
             )}
@@ -299,7 +294,6 @@ export const SegmentRow = memo(function SegmentRow({
         <SegmentStatusSpine
           segmentId={segment.id}
           segmentIndex={segment.index}
-          comment={comment}
           hasError={hasCritical || isCharLimitExceeded || hasSubtitleAlert}
           hasWarning={hasWarning}
           isConfirmed={isConfirmed}
@@ -322,16 +316,6 @@ export const SegmentRow = memo(function SegmentRow({
             />
           ) : (
           <div className="relative">
-            {isLocked && (
-              <span
-                className="pointer-events-none absolute right-2 top-1.5 z-[2] inline-flex items-center gap-1 rounded-badge border border-warning-border bg-warning-soft px-1.5 py-0.5 text-micro font-semibold text-warning-fg transition-opacity group-hover/row:opacity-0 group-focus-within/row:opacity-0"
-                aria-hidden="true"
-              >
-                <Lock className="h-3 w-3" />
-                Salt-okunur
-              </span>
-            )}
-
             {isEditingActive ? (
               <AtomicTargetEditor
                 segmentId={segment.id}
@@ -470,9 +454,9 @@ export const SegmentRow = memo(function SegmentRow({
               setCommentOpen(true);
             }}
             title="Notu düzenlemek için tıklayın"
-            className="flex items-start gap-1.5 rounded-badge border border-ai-border bg-ai-soft px-2.5 py-1.5 text-left text-xs leading-relaxed text-ai-fg transition hover:bg-ai-soft-hover md:ml-[58px]"
+            className="ui-transition flex items-start gap-1.5 rounded-control px-1.5 py-1 text-left text-meta text-fg-muted hover:bg-subtle-hover hover:text-fg md:ml-[50px]"
           >
-            <MessageSquare className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ai-icon" />
+            <MessageSquare className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
             <span className="line-clamp-2 whitespace-pre-wrap break-words">
               {comment}
             </span>

@@ -1,4 +1,4 @@
-import { ArrowDownUp, FileText, Layers, Upload } from 'lucide-react';
+import { ArrowDownUp, FileText, Upload } from 'lucide-react';
 
 interface EditorEmptyStateProps {
   mode: 'no-segments' | 'no-filter-matches';
@@ -21,13 +21,13 @@ export function EditorEmptyState({
   if (mode === 'no-filter-matches') {
     return (
       <div className="px-6 py-12 text-center">
-        <p className="text-[13px] font-medium text-fg-secondary">
+        <p className="text-ui font-medium text-fg-secondary">
           Seçili filtreye uyan segment bulunamadı.
         </p>
         <button
           type="button"
           onClick={onResetFilter}
-          className="mt-2 text-[13px] font-semibold text-accent-fg underline underline-offset-2 hover:text-accent"
+          className="hm-link mt-2"
         >
           Tüm segmentleri göster
         </button>
@@ -36,22 +36,19 @@ export function EditorEmptyState({
   }
 
   return (
-    <div className="flex flex-col items-center justify-center gap-4 px-6 py-24 text-center">
-      <div className="flex h-11 w-11 items-center justify-center rounded-control bg-subtle text-fg-muted">
-        <Layers className="h-5 w-5" />
-      </div>
+    <div className="flex flex-col items-center justify-center gap-6 px-6 pb-24 pt-[18vh] text-center">
       <div>
-        <h2 className="font-heading text-base font-semibold text-fg">
+        <h2 className="text-page font-semibold text-fg">
           Bu projede henüz segment yok
         </h2>
-        <p className="mt-1.5 max-w-lg text-[13px] leading-relaxed text-fg-muted">
-          Bir <strong className="font-semibold text-fg">.docx</strong>,{' '}
-          <strong className="font-semibold text-fg">.txt</strong>,{' '}
-          <strong className="font-semibold text-fg">.srt</strong>,{' '}
-          <strong className="font-semibold text-fg">.json</strong> veya{' '}
-          <strong className="font-semibold text-fg">.xliff</strong> dosyasını
+        <p className="mt-1.5 max-w-lg text-ui leading-relaxed text-fg-muted">
+          Bir <strong className="font-medium text-fg">.docx</strong>,{' '}
+          <strong className="font-medium text-fg">.txt</strong>,{' '}
+          <strong className="font-medium text-fg">.srt</strong>,{' '}
+          <strong className="font-medium text-fg">.json</strong> veya{' '}
+          <strong className="font-medium text-fg">.xliff</strong> dosyasını
           pencereye sürükleyip bırakın, soldaki{' '}
-          <strong className="font-semibold text-fg">İçe / Dışa Aktar</strong>{' '}
+          <strong className="font-medium text-fg">İçe / Dışa Aktar</strong>{' '}
           sekmesinden metin yapıştırın ya da hazır örneği yükleyin.
         </p>
       </div>
@@ -59,7 +56,7 @@ export function EditorEmptyState({
         <button
           type="button"
           onClick={onTriggerFileImport}
-          className="ui-transition inline-flex items-center gap-1.5 rounded-control bg-accent px-4 py-2 text-[13px] font-semibold text-on-accent hover:bg-accent-hover"
+          className="hm-btn hm-btn-primary hm-btn-lg"
         >
           <Upload className="h-3.5 w-3.5" />
           Dosya İçe Aktar
@@ -67,7 +64,7 @@ export function EditorEmptyState({
         <button
           type="button"
           onClick={onOpenImportView}
-          className="ui-transition inline-flex items-center gap-1.5 rounded-control border border-line bg-surface px-3.5 py-2 text-[13px] font-medium text-fg-secondary hover:bg-subtle hover:text-fg"
+          className="hm-btn hm-btn-lg"
         >
           <ArrowDownUp className="h-3.5 w-3.5 text-fg-muted" />
           İçe / Dışa Aktar Sekmesine Git
@@ -75,9 +72,9 @@ export function EditorEmptyState({
         <button
           type="button"
           onClick={onLoadSample}
-          className="ui-transition inline-flex items-center gap-1.5 rounded-control border border-line bg-surface px-3.5 py-2 text-[13px] font-medium text-fg-secondary hover:bg-subtle hover:text-fg"
+          className="hm-btn hm-btn-lg"
         >
-          <FileText className="h-3.5 w-3.5 text-accent-icon" />
+          <FileText className="h-3.5 w-3.5" />
           Örnek Yükle (EN→TR)
         </button>
       </div>

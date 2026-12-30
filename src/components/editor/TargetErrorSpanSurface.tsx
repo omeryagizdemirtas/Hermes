@@ -35,9 +35,9 @@ const SPAN_UNDERLINE_CLASSES: Record<SpanSeverity, string> = {
 };
 
 const SPAN_BADGE_CLASSES: Record<SpanSeverity, string> = {
-  minor: 'border-info-border bg-info-soft text-info-fg',
-  major: 'border-warning-border bg-warning-soft text-warning-fg',
-  critical: 'border-danger-border bg-danger-soft text-danger-fg',
+  minor: 'text-info-fg',
+  major: 'text-warning-fg',
+  critical: 'text-danger-fg',
 };
 
 /**
@@ -111,10 +111,10 @@ export function TargetErrorSpanSurface({
         aria-label="Hata işaretleme (Error Span) hedef metin alanı"
         onMouseUp={captureSelection}
         onKeyUp={captureSelection}
-        className="min-h-[56px] w-full cursor-text select-text whitespace-pre-wrap break-words rounded-control border border-dashed border-accent-border bg-input px-3 py-2 text-[14.5px] font-normal leading-[var(--hm-editor-line-height)] text-fg transition hover:border-accent"
+        className="hm-text min-h-[34px] w-full cursor-text select-text whitespace-pre-wrap break-words rounded-control border border-dashed border-line px-2.5 py-1 text-fg"
       >
         {targetText.trim().length === 0 ? (
-          <span className="select-none text-xs italic text-fg-subtle">
+          <span className="select-none text-meta italic text-fg-subtle">
             Hedef metin boş — hata işaretlemek için önce çeviri girin.
           </span>
         ) : (
@@ -140,7 +140,7 @@ export function TargetErrorSpanSurface({
                 <span
                   data-span-chrome="true"
                   aria-hidden="true"
-                  className="mr-0.5 inline-block select-none font-mono text-[11px] font-bold"
+                  className="mr-0.5 inline-block select-none font-mono text-micro font-bold"
                 >
                   {meta.symbol}
                 </span>
@@ -156,10 +156,10 @@ export function TargetErrorSpanSurface({
         <div
           role="dialog"
           aria-label="Hata şiddeti seç"
-          className="rounded-control border border-accent-border bg-elevated p-2.5 shadow-popover"
+          className="hm-menu p-2.5"
         >
           <div className="flex items-start justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-1.5 text-xs">
+            <div className="flex min-w-0 items-center gap-1.5 text-meta">
               <Highlighter className="h-3.5 w-3.5 shrink-0 text-accent-icon" />
               <span className="truncate font-semibold text-fg">
                 &ldquo;{pendingSelection.text}&rdquo;
@@ -172,7 +172,7 @@ export function TargetErrorSpanSurface({
                 setNoteDraft('');
               }}
               aria-label="Seçimi iptal et"
-              className="rounded-xs p-0.5 text-fg-muted hover:bg-subtle-hover hover:text-fg"
+              className="hm-btn hm-btn-icon hm-btn-sm"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -184,16 +184,16 @@ export function TargetErrorSpanSurface({
               value={noteDraft}
               onChange={(e) => setNoteDraft(e.target.value)}
               placeholder="Kısa not (isteğe bağlı)..."
-              className="min-w-[140px] flex-1 rounded-xs border border-line bg-input px-2 py-1 text-xs text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none"
+              className="hm-field hm-field-sm min-w-[140px] flex-1"
             />
             <select
               aria-label="MQM boyutu (isteğe bağlı)"
               value={dimensionDraft}
               onChange={(e) => setDimensionDraft(e.target.value as MqmDimension)}
-              className="rounded-xs border border-line bg-input px-2 py-1 text-xs text-fg-secondary focus:border-accent focus:outline-none"
+              className="hm-field hm-field-sm"
             >
               {MQM_DIMENSIONS.map((d) => (
-                <option key={d.id} value={d.id} className="bg-elevated text-fg">
+                <option key={d.id} value={d.id}>
                   {d.shortTr}
                 </option>
               ))}
@@ -204,7 +204,7 @@ export function TargetErrorSpanSurface({
             <button
               type="button"
               onClick={() => handleCommitSpan('minor')}
-              className="inline-flex items-center gap-1 rounded-xs border border-info-border bg-info-soft px-2.5 py-1 text-xs font-semibold text-info-fg transition hover:bg-info-soft-hover"
+              className="hm-btn hm-btn-sm bg-info-soft text-info-fg hover:bg-info-soft-hover hover:text-info-fg"
             >
               <Info className="h-3 w-3" />
               Minor (×1)
@@ -212,7 +212,7 @@ export function TargetErrorSpanSurface({
             <button
               type="button"
               onClick={() => handleCommitSpan('major')}
-              className="inline-flex items-center gap-1 rounded-xs border border-warning-border bg-warning-soft px-2.5 py-1 text-xs font-semibold text-warning-fg transition hover:bg-warning-soft-hover"
+              className="hm-btn hm-btn-sm bg-warning-soft text-warning-fg hover:bg-warning-soft-hover hover:text-warning-fg"
             >
               <AlertTriangle className="h-3 w-3" />
               Major (×5)
@@ -220,7 +220,7 @@ export function TargetErrorSpanSurface({
             <button
               type="button"
               onClick={() => handleCommitSpan('critical')}
-              className="inline-flex items-center gap-1 rounded-xs border border-danger-border bg-danger-soft px-2.5 py-1 text-xs font-semibold text-danger-fg transition hover:bg-danger-soft-hover"
+              className="hm-btn hm-btn-sm bg-danger-soft text-danger-fg hover:bg-danger-soft-hover hover:text-danger-fg"
             >
               <AlertCircle className="h-3 w-3" />
               Critical (×25)
@@ -231,7 +231,7 @@ export function TargetErrorSpanSurface({
 
       {/* Hint when annotation mode is active and nothing selected yet */}
       {!pendingSelection && targetText.trim().length > 0 && spans.length === 0 && (
-        <p className="px-1 text-[11px] text-fg-subtle">
+        <p className="px-1 text-micro text-fg-subtle">
           Hata işaretlemek için hedef metinde bir kelime veya öbek seçin.
         </p>
       )}
@@ -263,7 +263,7 @@ export function ErrorSpanChipsStrip({
 
   return (
     <div
-      className="mt-1.5 flex flex-wrap items-center gap-1.5 px-0.5"
+      className="mt-0.5 flex flex-wrap items-center gap-x-4 gap-y-0.5 pb-1 pl-2.5"
       onClick={(e) => e.stopPropagation()}
     >
       {spans.map((span) => {
@@ -276,7 +276,7 @@ export function ErrorSpanChipsStrip({
                 ? `${meta.label}: ${span.selectedText} — ${span.note}`
                 : `${meta.label}: ${span.selectedText}`
             }
-            className={`inline-flex max-w-full items-center gap-1 rounded-badge border px-2 py-0.5 text-[11px] font-medium ${SPAN_BADGE_CLASSES[span.severity]}`}
+            className={`inline-flex max-w-full items-center gap-1 text-meta ${SPAN_BADGE_CLASSES[span.severity]}`}
           >
             {span.severity === 'critical' ? (
               <AlertCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -290,7 +290,7 @@ export function ErrorSpanChipsStrip({
               {span.selectedText}
             </span>
             {span.note && (
-              <span className="max-w-[160px] truncate opacity-85">
+              <span className="max-w-[160px] truncate">
                 — {span.note}
               </span>
             )}
@@ -300,7 +300,7 @@ export function ErrorSpanChipsStrip({
                 onClick={() => onDeleteErrorSpan(span.id)}
                 aria-label={`"${span.selectedText}" işaretini sil`}
                 title="İşareti sil"
-                className="ml-0.5 rounded-xs p-0.5 opacity-75 transition hover:bg-surface/60 hover:opacity-100"
+                className="ml-0.5 rounded-xs p-0.5 ui-transition hover:bg-surface/60 "
               >
                 <Trash2 className="h-2.5 w-2.5" />
               </button>

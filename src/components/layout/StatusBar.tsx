@@ -27,7 +27,7 @@ function countWords(text: string): number {
 }
 
 /**
- * Compact 28px bottom cockpit status bar hosting project telemetry (progress %,
+ * Compact 26px bottom cockpit status bar hosting project telemetry (progress %,
  * confirmed ratio, word counts, active segment character counter/limit) on the
  * left and NDA lock + active keyboard shortcut profile on the right.
  */
@@ -95,97 +95,69 @@ export function StatusBar({
     <footer
       aria-label="Durum çubuğu"
       data-testid="cockpit-status-bar"
-      className="sticky bottom-0 z-20 flex h-[var(--hm-statusbar-height)] shrink-0 flex-col border-t border-line-subtle bg-subtle"
+      className="sticky bottom-0 z-20 flex h-[var(--hm-statusbar-height)] shrink-0 items-center justify-between gap-4 border-t border-line-subtle bg-canvas pl-3.5 pr-2 text-meta tabular-nums text-fg-muted"
     >
-      {/* Ultra-slim 2px Progress Hairline along top of StatusBar */}
+      {/* Left: progress, word counts, active segment characters */}
       <div
-        className="h-[2px] w-full bg-line-subtle/70"
-        role="progressbar"
-        aria-valuenow={progress.percentage}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-label="Çeviri tamamlanma yüzdesi"
+        className="flex min-w-0 items-center gap-4 overflow-hidden"
+        aria-label="Çeviri ilerleme özeti"
       >
-        {progress.totalSegments > 0 && progress.percentage > 0 && (
-          <div
-            className={`ui-bar-transition h-full ${
-              progress.percentage === 100 ? 'bg-success-bar' : 'bg-accent'
+        <span
+          data-testid="statusbar-progress"
+          className="inline-flex shrink-0 items-center gap-2"
+        >
+          <span
+            className="block h-1 w-20 overflow-hidden rounded-full bg-muted-hover"
+            role="progressbar"
+            aria-valuenow={progress.percentage}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label="Çeviri tamamlanma yüzdesi"
+          >
+            <span
+              className={`ui-bar-transition block h-full ${
+                progress.percentage === 100 ? 'bg-success-bar' : 'bg-accent-icon'
+              }`}
+              style={{ width: `${progress.percentage}%` }}
+            />
+          </span>
+          <span className="font-medium text-fg">%{progress.percentage}</span>
+          <span>
+            {progress.confirmedCount}/{progress.totalSegments} onaylı
+          </span>
+        </span>
+
+        <span
+          data-testid="statusbar-words"
+          className="shrink-0 whitespace-nowrap"
+        >
+          {progress.sourceWords} → {progress.targetWords} kelime
+        </span>
+
+        {activeSegment && activeCharMetrics && (
+          <span
+            data-testid="statusbar-active-chars"
+            className={`hidden shrink-0 whitespace-nowrap sm:inline ${
+              activeCharMetrics.status === 'exceeded'
+                ? 'font-semibold text-danger-fg'
+                : activeCharMetrics.status === 'warning'
+                  ? 'font-semibold text-warning-fg'
+                  : ''
             }`}
-            style={{ width: `${progress.percentage}%` }}
-          />
+          >
+            #{activeSegment.index}:{' '}
+            {activeCharMetrics.limit
+              ? `${activeCharMetrics.charCount}/${activeCharMetrics.limit} krk`
+              : `${activeCharMetrics.charCount} krk`}
+            {activeCharMetrics.overflow > 0
+              ? ` (+${activeCharMetrics.overflow})`
+              : ''}
+          </span>
         )}
       </div>
 
-      <div className="flex min-h-0 flex-1 items-center justify-between gap-3 px-3 text-micro tabular-nums text-fg-muted">
-        {/* Left: Progress %, Confirmed Ratio, Word Count & Active Segment Char Counter */}
-        <div
-          className="flex min-w-0 items-center gap-2.5 overflow-hidden"
-          aria-label="Çeviri ilerleme özeti"
-        >
-          <span
-            data-testid="statusbar-progress"
-            className="inline-flex shrink-0 items-center gap-1.5"
-          >
-            <span
-              className={`font-semibold ${
-                progress.totalSegments > 0 && progress.percentage === 100
-                  ? 'text-success-fg'
-                  : 'text-accent-fg'
-              }`}
-            >
-              %{progress.percentage}
-            </span>
-            <span className="text-fg-subtle" aria-hidden="true">
-              ·
-            </span>
-            <span className="font-medium text-fg-secondary">
-              {progress.confirmedCount}/{progress.totalSegments}
-            </span>
-          </span>
-
-          <span className="text-line-strong" aria-hidden="true">
-            |
-          </span>
-
-          <span
-            data-testid="statusbar-words"
-            className="shrink-0 whitespace-nowrap text-fg-muted"
-          >
-            {progress.sourceWords}→{progress.targetWords} kelime
-          </span>
-
-          {activeSegment && activeCharMetrics && (
-            <>
-              <span
-                className="hidden text-line-strong sm:inline"
-                aria-hidden="true"
-              >
-                |
-              </span>
-              <span
-                data-testid="statusbar-active-chars"
-                className={`hidden shrink-0 whitespace-nowrap sm:inline ${
-                  activeCharMetrics.status === 'exceeded'
-                    ? 'font-semibold text-danger-fg'
-                    : activeCharMetrics.status === 'warning'
-                      ? 'font-semibold text-warning-fg'
-                      : 'text-fg-muted'
-                }`}
-              >
-                #{activeSegment.index}:{' '}
-                {activeCharMetrics.limit
-                  ? `${activeCharMetrics.charCount}/${activeCharMetrics.limit} krk`
-                  : `${activeCharMetrics.charCount} krk`}
-                {activeCharMetrics.overflow > 0
-                  ? ` (+${activeCharMetrics.overflow})`
-                  : ''}
-              </span>
-            </>
-          )}
-        </div>
-
         {/* Right: NDA Mode & Active Keyboard Shortcut Profile */}
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1">
           {onToggleLocalOnlyPolicy && (
             <button
               type="button"
@@ -196,18 +168,13 @@ export function StatusBar({
                   ? 'NDA / Yalnızca Yerel Mod aktif — bulut AI çağrıları engellenir. Kapatmak için tıklayın.'
                   : 'Bu proje için NDA / Yalnızca Yerel Mod kilidini aç (bulut AI isteklerini engeller)'
               }
-              className={`ui-transition inline-flex h-5 items-center gap-1 rounded-xs px-1.5 text-micro font-medium ${
+              className={`ui-transition inline-flex h-5 items-center gap-1.5 rounded-xs px-1.5 ${
                 localOnlyPolicy
-                  ? 'bg-warning-soft text-warning-fg hover:bg-warning-soft-hover'
-                  : 'text-fg-muted hover:bg-subtle-hover hover:text-fg'
+                  ? 'bg-warning-soft font-medium text-warning-fg hover:bg-warning-soft-hover'
+                  : 'hover:bg-subtle-hover hover:text-fg'
               }`}
             >
-              <Lock
-                aria-hidden="true"
-                className={`h-3 w-3 ${
-                  localOnlyPolicy ? 'text-warning-icon' : 'text-fg-subtle'
-                }`}
-              />
+              <Lock aria-hidden="true" className="h-3 w-3" />
               <span>{localOnlyPolicy ? 'NDA: Yerel' : 'NDA Modu'}</span>
             </button>
           )}
@@ -222,10 +189,10 @@ export function StatusBar({
               }${
                 hasShortcutConflicts ? ' — çakışma var' : ''
               }. Değiştirmek veya düzenlemek için tıklayın.`}
-              className="ui-transition inline-flex h-5 items-center gap-1 rounded-xs border-l border-line-subtle pl-2 pr-1 text-micro font-medium text-fg-muted hover:bg-subtle-hover hover:text-fg"
+              className="ui-transition inline-flex h-5 items-center gap-1.5 rounded-xs px-1.5 hover:bg-subtle-hover hover:text-fg"
             >
               <Keyboard
-                className="h-3 w-3 text-fg-subtle"
+                className="h-3 w-3"
                 aria-hidden="true"
               />
               <span>{profileMeta.shortName}</span>
@@ -236,14 +203,13 @@ export function StatusBar({
                 />
               ) : hasCustomShortcuts ? (
                 <span
-                  className="h-1.5 w-1.5 rounded-xs bg-accent"
+                  className="h-1.5 w-1.5 rounded-full bg-accent-icon"
                   aria-label="Özelleştirilmiş kısayollar"
                 />
               ) : null}
             </button>
           )}
         </div>
-      </div>
     </footer>
   );
 }

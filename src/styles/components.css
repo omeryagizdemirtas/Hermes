@@ -1,0 +1,568 @@
+/* ============================================================================
+ * Hermes component vocabulary. One definition per control so every screen and
+ * dialog shares the same height, weight, states and focus treatment.
+ * Lives in @layer components: Tailwind utilities on the element still win.
+ * ============================================================================ */
+@layer components {
+  /* --- Buttons: ghost by default, tonal for secondary, solid for the one primary --- */
+  .hm-btn {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: var(--hm-radius-control);
+    color: var(--hm-fg-secondary);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 18px;
+    white-space: nowrap;
+    transition-property: background-color, color;
+  }
+  .hm-btn:hover:not(:disabled),
+  .hm-btn[aria-expanded='true'] {
+    background-color: var(--hm-bg-subtle-hover);
+    color: var(--hm-fg-primary);
+  }
+  .hm-btn > svg {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+  }
+  .hm-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+  }
+  .hm-btn-sm {
+    height: 24px;
+    padding: 0 8px;
+    gap: 5px;
+    font-size: 12px;
+    line-height: 16px;
+  }
+  .hm-btn-lg {
+    height: 32px;
+    padding: 0 14px;
+  }
+  .hm-btn-icon {
+    width: 28px;
+    padding: 0;
+  }
+  .hm-btn-icon.hm-btn-sm {
+    width: 24px;
+  }
+  .hm-btn-tonal {
+    background-color: var(--hm-bg-muted);
+    color: var(--hm-fg-primary);
+  }
+  .hm-btn-tonal:hover:not(:disabled) {
+    background-color: var(--hm-bg-muted-hover);
+  }
+  .hm-btn-accent {
+    color: var(--hm-accent-fg);
+    font-weight: 600;
+  }
+  .hm-btn-accent:hover:not(:disabled) {
+    background-color: var(--hm-accent-soft-hover);
+    color: var(--hm-accent-fg);
+  }
+  .hm-btn-primary {
+    background-color: var(--hm-accent);
+    color: var(--hm-accent-on-solid);
+    font-weight: 600;
+  }
+  .hm-btn-primary:hover:not(:disabled) {
+    background-color: var(--hm-accent-hover);
+    color: var(--hm-accent-on-solid);
+  }
+  .hm-btn-danger {
+    color: var(--hm-danger-fg);
+  }
+  .hm-btn-danger:hover:not(:disabled) {
+    background-color: var(--hm-danger-soft);
+    color: var(--hm-danger-fg);
+  }
+  .hm-btn-danger-solid {
+    background-color: var(--hm-danger-solid);
+    color: var(--hm-danger-on-solid);
+    font-weight: 600;
+  }
+  .hm-btn-danger-solid:hover:not(:disabled) {
+    background-color: var(--hm-danger-solid-hover);
+    color: var(--hm-danger-on-solid);
+  }
+  .hm-btn-warning-solid {
+    background-color: var(--hm-warning-solid);
+    color: var(--hm-warning-on-solid);
+    font-weight: 600;
+  }
+  .hm-btn-warning-solid:hover:not(:disabled) {
+    background-color: var(--hm-warning-solid-hover);
+    color: var(--hm-warning-on-solid);
+  }
+  /* Toggle buttons (view options): pressed = accent tone */
+  .hm-btn[aria-pressed='true']:not(.hm-btn-plain) {
+    background-color: var(--hm-accent-soft);
+    color: var(--hm-accent-fg);
+  }
+
+  /* --- Text fields --- */
+  .hm-field {
+    height: 32px;
+    border: 1px solid var(--hm-border-default);
+    border-radius: var(--hm-radius-control);
+    background-color: var(--hm-bg-input);
+    padding: 0 10px;
+    color: var(--hm-fg-primary);
+    font-size: 13px;
+    line-height: 18px;
+    transition-property: border-color, box-shadow;
+  }
+  textarea.hm-field {
+    height: auto;
+    padding: 10px 12px;
+    line-height: 1.6;
+  }
+  select.hm-field {
+    cursor: pointer;
+    padding-right: 6px;
+  }
+  .hm-field::placeholder {
+    color: var(--hm-fg-subtle);
+    opacity: 1;
+  }
+  .hm-field:focus {
+    border-color: var(--hm-accent);
+    outline: none;
+    box-shadow: 0 0 0 3px var(--hm-accent-ring);
+  }
+  [data-theme='dark'] .hm-field:focus {
+    border-color: var(--hm-focus-ring);
+  }
+  .hm-field[aria-invalid='true'] {
+    border-color: var(--hm-danger-bar);
+  }
+  .hm-field-sm {
+    height: 28px;
+    padding: 0 8px;
+    font-size: 12px;
+    line-height: 16px;
+  }
+  select option {
+    background-color: var(--hm-bg-elevated);
+    color: var(--hm-fg-primary);
+  }
+  .hm-label {
+    display: block;
+    margin-bottom: 6px;
+    color: var(--hm-fg-secondary);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 16px;
+  }
+  .hm-check {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+    accent-color: var(--hm-accent);
+  }
+
+  /* --- Segmented control: a small set of mutually exclusive modes --- */
+  .hm-seg {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    border-radius: var(--hm-radius-control);
+    background-color: var(--hm-bg-muted);
+    padding: 2px;
+  }
+  .hm-seg > button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 24px;
+    border-radius: 3px;
+    padding: 0 9px;
+    color: var(--hm-fg-muted);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 16px;
+    white-space: nowrap;
+    transition-property: background-color, color;
+  }
+  .hm-seg > button:hover:not(:disabled) {
+    color: var(--hm-fg-primary);
+  }
+  .hm-seg > button:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+  }
+  .hm-seg > button[aria-pressed='true'] {
+    background-color: var(--hm-bg-surface);
+    box-shadow: var(--hm-shadow-xs);
+    color: var(--hm-fg-primary);
+    font-weight: 600;
+  }
+  [data-theme='dark'] .hm-seg > button[aria-pressed='true'] {
+    background-color: var(--hm-bg-muted-hover);
+  }
+
+  /* --- Choice list: options that need a sentence of explanation --- */
+  .hm-choices {
+    display: grid;
+    gap: 6px;
+  }
+  .hm-choice {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    border-radius: var(--hm-radius-card);
+    background-color: var(--hm-bg-muted);
+    padding: 11px 12px;
+    color: var(--hm-fg-secondary);
+    text-align: left;
+    transition-property: background-color, box-shadow;
+  }
+  button.hm-choice:hover:not(:disabled) {
+    background-color: var(--hm-bg-muted-hover);
+  }
+  .hm-choice[aria-checked='true'],
+  .hm-choice[aria-pressed='true'],
+  button.hm-choice[aria-checked='true']:hover,
+  button.hm-choice[aria-pressed='true']:hover {
+    background-color: var(--hm-accent-soft);
+    box-shadow: inset 0 0 0 1.5px var(--hm-accent-icon);
+  }
+
+  /* --- Switch --- */
+  .hm-switch {
+    position: relative;
+    display: inline-flex;
+    width: 34px;
+    height: 20px;
+    flex-shrink: 0;
+    align-items: center;
+    border-radius: 10px;
+    background-color: var(--hm-border-default);
+    transition-property: background-color;
+  }
+  .hm-switch > span {
+    width: 14px;
+    height: 14px;
+    border-radius: 7px;
+    background-color: #ffffff;
+    transform: translateX(3px);
+    transition: transform var(--hm-duration-base) var(--hm-ease-out);
+  }
+  .hm-switch[aria-checked='true'] {
+    background-color: var(--hm-accent);
+  }
+  .hm-switch[aria-checked='true'] > span {
+    transform: translateX(17px);
+  }
+  .hm-switch:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+  }
+
+  /* --- Tabs --- */
+  .hm-tab {
+    position: relative;
+    display: inline-flex;
+    height: 100%;
+    align-items: center;
+    gap: 6px;
+    color: var(--hm-fg-muted);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 18px;
+    white-space: nowrap;
+    transition-property: color;
+  }
+  .hm-tab:hover,
+  .hm-tab[aria-selected='true'] {
+    color: var(--hm-fg-primary);
+  }
+  .hm-tab[aria-selected='true'] {
+    font-weight: 600;
+  }
+  .hm-tab[aria-selected='true']::after {
+    position: absolute;
+    right: 0;
+    bottom: -1px;
+    left: 0;
+    height: 2px;
+    background-color: var(--hm-accent-icon);
+    content: '';
+  }
+
+  /* --- Menus and popovers --- */
+  .hm-menu {
+    border: 1px solid var(--hm-border-subtle);
+    border-radius: var(--hm-radius-card);
+    background-color: var(--hm-bg-elevated);
+    padding: 4px;
+    box-shadow: var(--hm-shadow-popover);
+  }
+  .hm-menu-label {
+    padding: 6px 8px 4px;
+    color: var(--hm-fg-muted);
+    font-size: 12px;
+    line-height: 16px;
+  }
+  .hm-menu-item {
+    display: flex;
+    width: 100%;
+    min-height: 28px;
+    align-items: center;
+    gap: 8px;
+    border-radius: var(--hm-radius-control);
+    padding: 4px 8px;
+    color: var(--hm-fg-primary);
+    font-size: 13px;
+    line-height: 18px;
+    text-align: left;
+    transition-property: background-color;
+  }
+  .hm-menu-item:hover:not(:disabled) {
+    background-color: var(--hm-bg-subtle-hover);
+  }
+  .hm-menu-item:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+  }
+  .hm-menu-item > svg {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+    color: var(--hm-fg-muted);
+  }
+  .hm-menu-sep {
+    height: 1px;
+    margin: 4px 0;
+    background-color: var(--hm-border-subtle);
+  }
+
+  /* --- Dialogs --- */
+  .hm-scrim {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--hm-bg-overlay);
+    padding: 16px;
+  }
+  .hm-dialog {
+    display: flex;
+    width: 100%;
+    max-height: calc(100vh - 32px);
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid var(--hm-border-subtle);
+    border-radius: var(--hm-radius-modal);
+    background-color: var(--hm-bg-elevated);
+    box-shadow: var(--hm-shadow-modal);
+  }
+  .hm-dialog-head {
+    display: flex;
+    flex-shrink: 0;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 16px 12px 0 20px;
+  }
+  .hm-dialog-title {
+    color: var(--hm-fg-primary);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 28px;
+  }
+  .hm-dialog-desc {
+    color: var(--hm-fg-muted);
+    font-size: 13px;
+    line-height: 20px;
+  }
+  .hm-dialog-body {
+    min-height: 0;
+    overflow-y: auto;
+    padding: 12px 20px 4px;
+  }
+  .hm-dialog-foot {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 16px 20px;
+  }
+
+  /* --- Page scaffolding for the secondary screens --- */
+  .hm-page {
+    margin: 0 auto;
+    width: 100%;
+    max-width: 1180px;
+  }
+  .hm-page-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px 24px;
+  }
+  .hm-page-title {
+    color: var(--hm-fg-primary);
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    line-height: 28px;
+  }
+  .hm-page-desc {
+    max-width: 68ch;
+    margin-top: 2px;
+    color: var(--hm-fg-muted);
+    font-size: 13px;
+    line-height: 20px;
+  }
+  .hm-section-title {
+    color: var(--hm-fg-primary);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 20px;
+  }
+  .hm-help {
+    color: var(--hm-fg-muted);
+    font-size: 12px;
+    line-height: 18px;
+  }
+  .hm-link {
+    border-radius: 2px;
+    color: var(--hm-accent-fg);
+    font-weight: 500;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+  .hm-link:hover {
+    text-decoration-thickness: 2px;
+  }
+
+  /* --- Data tables --- */
+  .hm-table {
+    width: 100%;
+    border-collapse: collapse;
+    color: var(--hm-fg-primary);
+    font-size: 13px;
+    line-height: 20px;
+    text-align: left;
+  }
+  .hm-table th {
+    border-bottom: 1px solid var(--hm-border-default);
+    padding: 6px 12px;
+    color: var(--hm-fg-muted);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 16px;
+    white-space: nowrap;
+  }
+  .hm-table td {
+    border-bottom: 1px solid var(--hm-border-subtle);
+    padding: 7px 12px;
+  }
+  .hm-table th:first-child,
+  .hm-table td:first-child {
+    padding-left: 4px;
+  }
+  .hm-table th:last-child,
+  .hm-table td:last-child {
+    padding-right: 4px;
+  }
+  .hm-table tbody tr {
+    transition-property: background-color;
+    transition-duration: var(--hm-duration-fast);
+  }
+  .hm-table tbody tr:hover {
+    background-color: var(--hm-bg-subtle);
+  }
+
+  /* --- Inline notices --- */
+  .hm-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    border-radius: var(--hm-radius-control);
+    background-color: var(--hm-bg-muted);
+    padding: 8px 10px;
+    color: var(--hm-fg-secondary);
+    font-size: 12px;
+    line-height: 18px;
+  }
+  .hm-note > svg {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+  .hm-note-warning {
+    background-color: var(--hm-warning-soft);
+    color: var(--hm-warning-fg);
+  }
+  .hm-note-danger {
+    background-color: var(--hm-danger-soft);
+    color: var(--hm-danger-fg);
+  }
+  .hm-note-success {
+    background-color: var(--hm-success-soft);
+    color: var(--hm-success-fg);
+  }
+
+  .hm-kbd {
+    display: inline-block;
+    border-radius: var(--hm-radius-xs);
+    background-color: var(--hm-bg-muted);
+    padding: 1px 5px;
+    color: var(--hm-fg-secondary);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 16px;
+    white-space: nowrap;
+  }
+}
+
+/* Protected inline tags share one chip in the source, passive target and
+ * CodeMirror. Unlayered on purpose: it replaces the per-family colors that
+ * utils/atomicTags.ts returns, but keeps its red "missing tag" state. */
+.hm-tag,
+.hermes-cm-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin: 0 1.5px;
+  border: 1px solid var(--hm-tag-border);
+  border-radius: var(--hm-radius-xs);
+  background-color: var(--hm-tag-bg);
+  padding: 0 4px;
+  color: var(--hm-tag-fg);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  vertical-align: baseline;
+  user-select: none;
+}
+.hermes-cm-tag {
+  cursor: default;
+}
+button.hm-tag:hover {
+  background-color: var(--hm-tag-bg-hover);
+}
+.hm-tag.bg-danger-soft {
+  border-color: var(--hm-danger-bar);
+  background-color: var(--hm-danger-soft);
+  box-shadow: none;
+  color: var(--hm-danger-fg);
+}

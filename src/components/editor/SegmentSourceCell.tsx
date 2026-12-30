@@ -1,4 +1,3 @@
-import { FileCode2, KeyRound } from 'lucide-react';
 import { HighlightedSourceText } from '../HighlightedSourceText';
 import type { SegmentRowProps } from './types';
 
@@ -21,49 +20,45 @@ export function SegmentSourceCell({
   onInsertTerm,
   onInsertTag,
 }: SegmentSourceCellProps) {
+  const contextLabel = [
+    segment.meta?.keyPath,
+    // Unit IDs that only repeat the row number add nothing
+    segment.meta?.unitId !== String(segment.index)
+      ? segment.meta?.unitId
+      : undefined,
+    segment.meta?.poPluralIndex !== undefined
+      ? `Çoğul [${segment.meta.poPluralIndex}]`
+      : undefined,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
   return (
     <div
       data-segment-source-id={segment.id}
-      className="min-w-0 break-words px-1 py-1 text-[14.5px] font-normal leading-[var(--hm-editor-line-height)] text-fg"
+      className="hm-text min-w-0 break-words px-1 py-[5px] text-fg"
     >
-      {(segment.meta?.keyPath ||
-        segment.meta?.unitId ||
-        segment.meta?.poPluralIndex !== undefined) && (
-        <div className="mb-1 flex flex-wrap items-center gap-1.5">
-          {segment.meta?.keyPath && (
-            <span className="inline-flex items-center gap-1 rounded-xs border border-warning-border bg-warning-soft px-1.5 py-0.5 font-mono text-xs text-warning-fg">
-              <KeyRound className="h-3 w-3" aria-hidden="true" />
-              {segment.meta.keyPath}
-            </span>
-          )}
-          {segment.meta?.unitId && (
-            <span className="inline-flex items-center gap-1 rounded-xs border border-success-border bg-success-soft px-1.5 py-0.5 font-mono text-xs text-success-fg">
-              <FileCode2 className="h-3 w-3" aria-hidden="true" />
-              {segment.meta.unitId}
-            </span>
-          )}
-          {segment.meta?.poPluralIndex !== undefined && (
-            <span className="inline-flex items-center rounded-xs border border-accent-border bg-accent-soft px-1.5 py-0.5 font-mono text-[11px] font-semibold text-accent-fg">
-              Çoğul [{segment.meta.poPluralIndex}]
-            </span>
-          )}
-        </div>
+      {/* File context sits on the first line's right edge, so it costs no row height */}
+      {contextLabel && (
+        <span className="float-right mb-0.5 ml-3 max-w-[45%] truncate font-mono text-micro leading-[inherit] text-fg-subtle" title={contextLabel}>
+          {contextLabel}
+        </span>
       )}
       {segment.meta?.poDeveloperComment && (
         <div
           title="Geliştirici bağlam notu (.po / .pot — salt-okunur)"
-          className="mb-1.5 rounded-xs border border-info-border bg-info-soft/70 px-2 py-1 text-xs leading-snug text-info-fg"
+          className="mb-1 text-meta text-fg-muted"
         >
-          <span className="font-semibold">Geliştirici notu:</span>{' '}
+          <span className="font-medium text-fg-secondary">Geliştirici notu:</span>{' '}
           {segment.meta.poDeveloperComment}
         </div>
       )}
       {segment.meta?.resxComment && (
         <div
           title="Kaynak bağlam notu (.resx — salt-okunur)"
-          className="mb-1.5 rounded-xs border border-info-border bg-info-soft/70 px-2 py-1 text-xs leading-snug text-info-fg"
+          className="mb-1 text-meta text-fg-muted"
         >
-          <span className="font-semibold">RESX bağlam notu:</span>{' '}
+          <span className="font-medium text-fg-secondary">RESX bağlam notu:</span>{' '}
           {segment.meta.resxComment}
         </div>
       )}

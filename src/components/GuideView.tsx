@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
   ArrowLeft,
-  BookOpen,
   Columns2,
   Database,
   FileText,
@@ -366,21 +365,21 @@ function normalizeSearch(text: string): string {
 
 function KeyCapList({ keys }: { keys: string[] }) {
   if (keys.length === 0) {
-    return <span className="text-xs italic text-fg-subtle">Atanmamış</span>;
+    return <span className="text-meta italic text-fg-subtle">Atanmamış</span>;
   }
   return (
     <span className="inline-flex flex-wrap items-center gap-1">
       {keys.map((k, idx) =>
         k === '/' ? (
-          <span key={idx} className="text-xs text-fg-subtle">
+          <span key={idx} className="text-meta text-fg-subtle">
             /
           </span>
         ) : (
           <span key={idx} className="inline-flex items-center gap-1">
             {idx > 0 && keys[idx - 1] !== '/' && (
-              <span className="text-[11px] text-fg-subtle">+</span>
+              <span className="text-micro text-fg-subtle">+</span>
             )}
-            <kbd className="rounded-xs border border-line bg-subtle px-1.5 py-0.5 font-mono text-xs font-medium text-fg-secondary shadow-xs">
+            <kbd className="hm-kbd">
               {k}
             </kbd>
           </span>
@@ -455,50 +454,49 @@ export function GuideView({
     filteredShortcuts.length;
 
   return (
-    <div className="space-y-6">
+    <div className="hm-page space-y-6">
       {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line-subtle pb-4">
+      <div className="hm-page-head">
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
-            <h2 className="font-heading text-xl font-bold text-fg">
+            <h2 className="hm-page-title">
               Rehber ve İpuçları
             </h2>
             {shortcutBindings.toggle_guide && (
-              <kbd className="rounded-xs border border-line bg-surface px-1.5 py-0.5 font-mono text-xs text-fg-muted">
+              <kbd className="hm-kbd">
                 {shortcutBindings.toggle_guide}
               </kbd>
             )}
             <button
               type="button"
               onClick={onOpenShortcutSettings}
-              className="ui-transition inline-flex items-center gap-1 rounded-control px-2 py-0.5 text-xs font-medium text-fg-secondary hover:bg-subtle hover:text-accent-fg"
+              className="hm-btn hm-btn-sm"
               title="Kısayol profilini değiştir veya özelleştir"
             >
-              <Keyboard className="h-3.5 w-3.5 text-accent-icon" />
+              <Keyboard aria-hidden="true" />
               <span>
                 Profil: {profileMeta.shortName}
                 {hasCustomShortcuts ? ' (Özel)' : ''}
               </span>
             </button>
           </div>
-          <p className="mt-1 text-[13px] text-fg-muted">
-            Hermes iş akışı rehberi, desteklenen dosya biçimleri ve seçili
-            profilinize göre canlı klavye kısayolları
+          <p className="hm-page-desc">
+            İş akışı, desteklenen dosya biçimleri ve etkin klavye kısayolları
           </p>
         </div>
 
         <button
           type="button"
           onClick={onBackToEditor}
-          className="ui-transition inline-flex items-center gap-1.5 rounded-control border border-line bg-surface px-3.5 py-1.5 text-[13px] font-semibold text-fg hover:border-accent-border hover:bg-accent-soft hover:text-accent-fg"
+          className="hm-btn hm-btn-tonal"
         >
-          <ArrowLeft className="h-3.5 w-3.5" />
+          <ArrowLeft aria-hidden="true" />
           <span>{hasActiveSegments ? 'Açık Editöre Dön' : 'Editöre Git'}</span>
         </button>
       </div>
 
       {/* Live Search & Connected Category Filter Bar */}
-      <div className="space-y-3 border-b border-line-subtle pb-5">
+      <div className="space-y-3">
         <div className="relative max-w-xl">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-subtle" />
           <input
@@ -507,23 +505,23 @@ export function GuideView({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Rehberde ve kısayollarda ara... (örn. F8, Ctrl+G, .txt, MQM, etiket, kilit, TMX)"
             aria-label="Rehberde ara"
-            className="w-full rounded-control border border-line bg-input py-2 pl-9 pr-9 text-[13px] text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
+            className="hm-field w-full pl-9 pr-9"
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery('')}
               aria-label="Aramayı temizle"
-              className="ui-transition absolute right-2.5 top-1/2 -translate-y-1/2 rounded-xs p-1 text-fg-muted hover:bg-subtle hover:text-fg"
+              className="hm-btn hm-btn-icon hm-btn-sm absolute right-2.5 top-1/2 -translate-y-1/2"
             >
-              <X className="h-3.5 w-3.5" />
+              <X aria-hidden="true" />
             </button>
           )}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div
-            className="inline-flex flex-wrap items-center rounded-control border border-line-subtle bg-subtle p-0.5"
+            className="hm-seg flex-wrap"
             role="group"
             aria-label="Rehber kategorileri"
           >
@@ -535,11 +533,6 @@ export function GuideView({
                   type="button"
                   aria-pressed={isSelected}
                   onClick={() => setActiveCategory(cat.id)}
-                  className={`ui-transition rounded-badge px-2.5 py-1 text-xs font-medium ${
-                    isSelected
-                      ? 'bg-surface font-semibold text-fg shadow-xs'
-                      : 'text-fg-muted hover:text-fg'
-                  }`}
                 >
                   {cat.label}
                 </button>
@@ -548,7 +541,7 @@ export function GuideView({
           </div>
 
           {normalizedQuery && (
-            <span className="text-xs font-medium tabular-nums text-fg-muted">
+            <span className="text-meta font-medium tabular-nums text-fg-muted">
               {totalMatches} eşleşme bulundu
             </span>
           )}
@@ -558,8 +551,7 @@ export function GuideView({
       {/* Empty Search Result */}
       {totalMatches === 0 ? (
         <div className="flex flex-col items-center justify-center gap-2 py-12 text-center">
-          <BookOpen className="h-6 w-6 text-fg-subtle" />
-          <p className="text-sm font-semibold text-fg">
+          <p className="text-body font-semibold text-fg">
             &ldquo;{query}&rdquo; ile eşleşen rehber maddesi bulunamadı.
           </p>
           <button
@@ -568,7 +560,7 @@ export function GuideView({
               setQuery('');
               setActiveCategory('all');
             }}
-            className="mt-1 text-[13px] font-semibold text-accent-fg underline underline-offset-2 hover:text-accent"
+            className="hm-link mt-1"
           >
             Tüm rehberi göster
           </button>
@@ -577,24 +569,24 @@ export function GuideView({
         <>
           {/* Feature & Workflow Sections — Hairline Editorial Columns */}
           {filteredSections.length > 0 && (
-            <div className="grid gap-8 xl:grid-cols-2">
+            <div className="grid gap-x-12 gap-y-9 lg:grid-cols-2">
               {filteredSections.map((sec) => {
                 const Icon = sec.icon;
                 return (
                   <section key={sec.id} className="flex flex-col">
-                    <div className="flex items-start justify-between gap-3 border-b border-line pb-3">
+                    <div className="flex items-start justify-between gap-3 pb-1">
                       <div className="flex items-start gap-2.5">
-                        <Icon className="mt-0.5 h-4 w-4 shrink-0 text-accent-icon" />
+                        <Icon className="mt-0.5 h-4 w-4 shrink-0 text-fg-muted" />
                         <div>
-                          <h3 className="font-heading text-base font-semibold text-fg">
+                          <h3 className="hm-section-title">
                             {sec.title}
                           </h3>
-                          <p className="mt-0.5 text-xs text-fg-muted">
+                          <p className="mt-0.5 text-meta text-fg-muted">
                             {sec.subtitle}
                           </p>
                         </div>
                       </div>
-                      <span className="shrink-0 text-xs font-medium text-fg-subtle">
+                      <span className="shrink-0 text-meta text-fg-subtle">
                         {sec.badge}
                       </span>
                     </div>
@@ -603,12 +595,12 @@ export function GuideView({
                       {sec.items.map((item, idx) => (
                         <div key={idx} className="py-3">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <h4 className="font-sans text-[13.5px] font-semibold text-fg">
+                            <h4 className="text-ui font-medium text-fg">
                               {item.title}
                             </h4>
                             {item.keys && <KeyCapList keys={item.keys} />}
                           </div>
-                          <p className="mt-1 text-[13px] leading-relaxed text-fg-secondary">
+                          <p className="mt-0.5 max-w-[72ch] text-ui leading-relaxed text-fg-muted">
                             {item.body}
                           </p>
                         </div>
@@ -623,61 +615,59 @@ export function GuideView({
           {/* Dynamic Keyboard Shortcuts Reference Table */}
           {filteredShortcuts.length > 0 && (
             <section className="pt-2">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
                 <div className="flex items-center gap-2.5">
-                  <Keyboard className="h-4 w-4 shrink-0 text-accent-icon" />
                   <div>
-                    <h3 className="font-heading text-base font-semibold text-fg">
+                    <h3 className="hm-section-title">
                       Aktif klavye kısayolları ({profileMeta.shortName}
                       {hasCustomShortcuts ? ' — Özelleştirilmiş' : ''})
                     </h3>
-                    <p className="text-xs text-fg-muted">
+                    <p className="text-meta text-fg-muted">
                       Bu tablo seçili profilinizin ve özel tuş atamalarınızın
                       anlık durumunu gösterir
                     </p>
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
-                  <span className="text-xs tabular-nums text-fg-muted">
+                  <span className="text-meta tabular-nums text-fg-muted">
                     {filteredShortcuts.length} kısayol
                   </span>
                   <button
                     type="button"
                     onClick={onOpenShortcutSettings}
-                    className="ui-transition inline-flex items-center gap-1 rounded-control border border-line bg-surface px-2.5 py-1 text-xs font-medium text-fg-secondary hover:border-accent-border hover:text-accent-fg"
+                    className="hm-btn hm-btn-tonal hm-btn-sm"
                   >
-                    <Settings className="h-3.5 w-3.5" />
+                    <Settings aria-hidden="true" />
                     <span>Özelleştir</span>
                   </button>
                 </div>
               </div>
 
-              <div className="overflow-x-auto border-b border-line-subtle bg-surface">
-                <table className="w-full border-collapse text-left text-[13px]">
+              <div className="overflow-x-auto">
+                <table className="hm-table">
                   <thead>
-                    <tr className="border-b border-line-subtle bg-subtle/60 text-xs font-semibold text-fg-muted">
-                      <th className="px-4 py-2.5">Kısayol</th>
-                      <th className="px-4 py-2.5">İşlem</th>
-                      <th className="px-4 py-2.5">Kapsam</th>
-                      <th className="px-4 py-2.5">Açıklama</th>
+                    <tr>
+                      <th>Kısayol</th>
+                      <th>İşlem</th>
+                      <th>Kapsam</th>
+                      <th>Açıklama</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-line-subtle">
+                  <tbody>
                     {filteredShortcuts.map((row, idx) => (
                       <tr
                         key={idx}
-                        className="ui-transition hover:bg-subtle/60"
                       >
-                        <td className="whitespace-nowrap px-4 py-2.5">
+                        <td className="whitespace-nowrap">
                           <KeyCapList keys={row.keys} />
                         </td>
-                        <td className="whitespace-nowrap px-4 py-2.5 font-semibold text-fg">
+                        <td className="whitespace-nowrap font-medium text-fg">
                           {row.action}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-2.5 text-xs font-medium text-fg-muted">
+                        <td className="whitespace-nowrap text-meta text-fg-muted">
                           {row.scope}
                         </td>
-                        <td className="px-4 py-2.5 leading-relaxed text-fg-secondary">
+                        <td className="text-fg-muted">
                           {row.detail}
                         </td>
                       </tr>

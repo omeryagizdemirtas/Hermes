@@ -337,7 +337,7 @@ export default function App() {
             className={
               activeSection === 'editor'
                 ? 'w-full flex-1 bg-surface'
-                : 'w-full flex-1 px-5 py-4 sm:px-6'
+                : 'w-full flex-1 bg-surface px-6 pb-10 pt-6'
             }
           >
             {activeSection === 'editor' && (

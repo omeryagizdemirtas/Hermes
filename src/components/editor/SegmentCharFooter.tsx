@@ -44,24 +44,24 @@ export function SegmentCharFooter({
   }
 
   return (
-    <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 px-1">
-      {/* Left: Focused invisible anomalies (if any) */}
+    <div className="mt-1 flex min-h-5 flex-wrap items-center justify-end gap-2 pl-[152px] pr-1">
+      {/* Focused invisible anomalies (if any) */}
       <div className="flex flex-wrap items-center gap-1.5">
         {targetInvisibleSummary?.hasAnomalies && (
           <>
             {targetInvisibleSummary.doubleSpaces > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-xs bg-warning-soft px-1.5 py-0.5 text-xs font-medium tabular-nums text-warning-fg">
+              <span className="inline-flex items-center gap-1 text-micro font-medium tabular-nums text-warning-fg">
                 <AlertTriangle className="h-3 w-3" aria-hidden="true" />
                 Çift boşluk ({targetInvisibleSummary.doubleSpaces})
               </span>
             )}
             {targetInvisibleSummary.nbspCount > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-xs bg-warning-soft px-1.5 py-0.5 text-xs font-medium tabular-nums text-warning-fg">
+              <span className="inline-flex items-center gap-1 text-micro font-medium tabular-nums text-warning-fg">
                 ° NBSP ({targetInvisibleSummary.nbspCount})
               </span>
             )}
             {targetInvisibleSummary.zeroWidthCount > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-xs bg-danger-soft px-1.5 py-0.5 text-xs font-medium tabular-nums text-danger-fg">
+              <span className="inline-flex items-center gap-1 text-micro font-medium tabular-nums text-danger-fg">
                 <AlertCircle className="h-3 w-3" aria-hidden="true" />
                 Gizli Unicode ({targetInvisibleSummary.zeroWidthCount})
               </span>
@@ -70,7 +70,7 @@ export function SegmentCharFooter({
         )}
       </div>
 
-      {/* Right: Live Character Counter + Limit Progress / Inline Limit Editor */}
+      {/* Live Character Counter + Limit Progress / Inline Limit Editor */}
       {limitEditorOpen ? (
         <form
           onSubmit={(e) => {
@@ -93,7 +93,7 @@ export function SegmentCharFooter({
         >
           <label
             htmlFor={`seg-limit-${segmentId}`}
-            className="text-xs font-medium text-fg-muted"
+            className="text-meta font-medium text-fg-muted"
           >
             Limit:
           </label>
@@ -113,11 +113,11 @@ export function SegmentCharFooter({
               }
             }}
             placeholder="Örn. 60"
-            className="w-18 rounded-xs border border-line bg-input px-1.5 py-0.5 text-xs tabular-nums text-fg focus:border-accent focus:outline-none"
+            className="hm-field hm-field-sm w-18 tabular-nums"
           />
           <button
             type="submit"
-            className="rounded-xs bg-accent px-2 py-0.5 text-xs font-semibold text-on-accent hover:bg-accent-hover"
+            className="hm-btn hm-btn-primary hm-btn-sm"
           >
             Kaydet
           </button>
@@ -128,7 +128,7 @@ export function SegmentCharFooter({
                 onSetSegmentMaxChars(segmentId, undefined);
                 setLimitEditorOpen(false);
               }}
-              className="rounded-xs border border-line bg-surface px-1.5 py-0.5 text-xs text-danger-fg hover:bg-danger-soft"
+              className="hm-btn hm-btn-tonal hm-btn-sm text-danger-fg"
             >
               Kaldır
             </button>
@@ -136,7 +136,7 @@ export function SegmentCharFooter({
           <button
             type="button"
             onClick={() => setLimitEditorOpen(false)}
-            className="rounded-xs px-1.5 py-0.5 text-xs text-fg-muted hover:text-fg"
+            className="rounded-xs px-1.5 py-0.5 text-meta text-fg-muted hover:text-fg"
           >
             İptal
           </button>
@@ -144,7 +144,7 @@ export function SegmentCharFooter({
       ) : charMetrics ? (
         <div className="ml-auto flex items-center gap-2">
           <div
-            className="h-1.5 w-20 overflow-hidden rounded-xs bg-muted sm:w-28"
+            className="h-1 w-20 overflow-hidden rounded-full bg-muted-hover"
             role="progressbar"
             aria-label="Karakter limiti doluluk oranı"
             aria-valuenow={Math.min(100, charMetrics.percentage)}
@@ -152,12 +152,12 @@ export function SegmentCharFooter({
             aria-valuemax={100}
           >
             <div
-              className={`ui-bar-transition h-full rounded-xs ${
+              className={`ui-bar-transition h-full ${
                 charMetrics.status === 'exceeded'
                   ? 'bg-danger-bar'
                   : charMetrics.status === 'warning'
                     ? 'bg-warning-bar'
-                    : 'bg-accent/70'
+                    : 'bg-accent-icon'
               }`}
               style={{
                 width: `${Math.min(100, charMetrics.percentage)}%`,
@@ -177,11 +177,11 @@ export function SegmentCharFooter({
                 ? `Segment karakter limiti (${segmentMaxChars}) — düzenlemek için tıklayın`
                 : `Proje karakter limiti (${charMetrics.maxChars}) — bu segment için özel limit atamak için tıklayın`
             }
-            className={`ui-transition inline-flex items-center gap-1 rounded-xs px-1.5 py-0.5 text-xs tabular-nums hover:bg-subtle-hover ${
+            className={`ui-transition inline-flex items-center gap-1 rounded-xs px-1 text-micro tabular-nums hover:bg-subtle-hover ${
               charMetrics.status === 'exceeded'
-                ? 'bg-danger-soft font-semibold text-danger-fg'
+                ? 'font-semibold text-danger-fg'
                 : charMetrics.status === 'warning'
-                  ? 'bg-warning-soft font-semibold text-warning-fg'
+                  ? 'font-semibold text-warning-fg'
                   : 'text-fg-muted'
             }`}
           >
@@ -195,14 +195,14 @@ export function SegmentCharFooter({
               {charMetrics.charCount} / {charMetrics.maxChars}
             </span>
             {charMetrics.overflow > 0 && (
-              <span className="rounded-xs bg-danger-solid px-1 py-0 text-xs font-bold text-danger-on-solid">
+              <span>
                 +{charMetrics.overflow}
               </span>
             )}
           </button>
         </div>
       ) : (
-        <div className="ml-auto flex items-center gap-2 text-xs tabular-nums text-fg-subtle">
+        <div className="ml-auto flex items-center gap-1 text-micro tabular-nums text-fg-subtle">
           <span>{countTextCharsWithoutTags(target)} krk</span>
           <button
             type="button"
@@ -212,7 +212,7 @@ export function SegmentCharFooter({
               setLimitEditorOpen(true);
             }}
             title="Bu segment için karakter limiti belirle"
-            className="ui-transition inline-flex items-center gap-1 rounded-xs px-1.5 py-0.5 text-xs font-medium text-fg-muted hover:bg-subtle-hover hover:text-fg"
+            className="hm-btn hm-btn-sm"
           >
             <Ruler className="h-3 w-3" />
             <span>Limit</span>

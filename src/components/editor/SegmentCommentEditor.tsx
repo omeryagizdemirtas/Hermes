@@ -31,17 +31,17 @@ export function SegmentCommentEditor({
 
   return (
     <div
-      className="rounded-control border border-ai-border bg-ai-soft p-3 md:ml-[58px]"
+      className="mt-1 pb-2 md:ml-[50px]"
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="mb-1.5 flex items-center justify-between gap-2 text-xs">
-        <span className="inline-flex items-center gap-1.5 font-semibold text-ai-fg">
+      <div className="mb-1 flex items-center justify-between gap-2 text-meta">
+        <span className="inline-flex items-center gap-1.5 font-medium text-fg-secondary">
           <MessageSquare className="h-3.5 w-3.5" />
           Segment #{segmentIndex} Notu
         </span>
-        <span className="hidden text-xs text-fg-subtle sm:inline">
-          <kbd className="font-mono">Ctrl+Enter</kbd>: Kaydet •{' '}
-          <kbd className="font-mono">Esc</kbd>: Kapat
+        <span className="hidden text-meta text-fg-subtle sm:inline">
+          <kbd className="hm-kbd">Ctrl+Enter</kbd> kaydeder ·{' '}
+          <kbd className="hm-kbd">Esc</kbd> kapatır
         </span>
       </div>
       <textarea
@@ -61,14 +61,14 @@ export function SegmentCommentEditor({
         }}
         rows={2}
         placeholder="Çevirmen / redaktör notu ekleyin (örn. terim teyidi, müşteri sorusu)..."
-        className="w-full resize-y rounded-badge border border-line bg-input px-2.5 py-2 text-[13px] leading-relaxed text-fg placeholder:text-fg-subtle focus:border-ai-solid focus:outline-none focus:ring-2 focus:ring-ai-ring"
+        className="hm-field w-full resize-y"
       />
       <div className="mt-2 flex items-center justify-end gap-1.5">
         {comment.trim().length > 0 && (
           <button
             type="button"
             onClick={deleteComment}
-            className="mr-auto inline-flex items-center gap-1 rounded-badge border border-danger-border bg-danger-soft px-2.5 py-1 text-xs font-medium text-danger-fg transition hover:bg-danger-soft-hover"
+            className="hm-btn hm-btn-danger hm-btn-sm mr-auto"
           >
             <Trash2 className="h-3.5 w-3.5" />
             Notu Sil
@@ -77,7 +77,7 @@ export function SegmentCommentEditor({
         <button
           type="button"
           onClick={onClose}
-          className="rounded-badge border border-line bg-surface px-2.5 py-1 text-xs font-medium text-fg-secondary transition hover:bg-subtle-hover"
+          className="hm-btn hm-btn-tonal hm-btn-sm"
         >
           İptal
         </button>
@@ -85,7 +85,7 @@ export function SegmentCommentEditor({
           type="button"
           disabled={draft.trim() === comment.trim()}
           onClick={saveComment}
-          className="rounded-badge bg-ai-solid px-2.5 py-1 text-xs font-semibold text-ai-on-solid transition hover:bg-ai-solid-hover disabled:cursor-not-allowed disabled:opacity-40"
+          className="hm-btn hm-btn-primary hm-btn-sm"
         >
           Kaydet
         </button>

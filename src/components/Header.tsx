@@ -142,24 +142,14 @@ export function Header({
   };
 
   return (
-    <header className="sticky top-0 z-30 h-[var(--hm-header-height)] border-b border-line-subtle bg-header">
-      <div className="flex h-full items-center justify-between gap-2.5 px-3">
-        {/* Left: Hermes Brand Lockup + Compact Inline Project Tabs */}
-        <div className="flex min-w-0 flex-1 items-center gap-2.5">
-          <div className="flex shrink-0 items-baseline gap-1.5">
-            <HermesLogo
-              variant="horizontal"
-              size={18}
-              wordmarkAs="h1"
-            />
-            <span className="hidden text-micro font-normal tabular-nums text-fg-subtle xl:inline">
-              v{__APP_VERSION__}
-            </span>
-          </div>
-
-          <span
-            aria-hidden="true"
-            className="h-4 w-px shrink-0 bg-line-subtle"
+    <header className="sticky top-0 z-30 h-[var(--hm-header-height)] border-b border-line-subtle bg-canvas">
+      <div className="flex h-full items-center justify-between gap-3 pl-3.5 pr-2">
+        <div className="flex h-full min-w-0 flex-1 items-center gap-4">
+          <HermesLogo
+            variant="horizontal"
+            size={16}
+            wordmarkAs="h1"
+            className="shrink-0"
           />
 
           <ProjectTabs
@@ -172,11 +162,10 @@ export function Header({
           />
         </div>
 
-        {/* Center/Right: Language Pair + AI + Export + Primary QA Action */}
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1">
           {/* Active Language Pair Selector */}
           <div
-            className="inline-flex h-7 items-center gap-0.5 rounded-control border border-line bg-surface px-1"
+            className="mr-1 inline-flex h-7 items-center"
             role="group"
             aria-label="Dil çifti seçici"
           >
@@ -186,10 +175,10 @@ export function Header({
               onChange={(e) =>
                 onSourceLangChange(e.target.value as LanguageCode)
               }
-              className="cursor-pointer rounded-xs bg-transparent px-1.5 py-0.5 text-ui font-semibold text-fg focus:bg-subtle focus:outline-none"
+              className="ui-transition h-7 cursor-pointer rounded-control bg-transparent px-1 text-ui font-medium text-fg hover:bg-subtle-hover"
             >
               {LANGUAGE_OPTIONS.map((opt) => (
-                <option key={opt.code} value={opt.code} className="bg-elevated text-fg">
+                <option key={opt.code} value={opt.code}>
                   {opt.code}
                 </option>
               ))}
@@ -200,9 +189,9 @@ export function Header({
               onClick={onSwapLanguages}
               aria-label="Kaynak ve hedef dili değiştir"
               title="Dil yönünü değiştir (Swap)"
-              className="ui-transition rounded-xs p-1 text-fg-muted hover:bg-subtle-hover hover:text-accent-fg"
+              className="hm-btn hm-btn-icon hm-btn-sm"
             >
-              <ArrowLeftRight className="h-3.5 w-3.5" />
+              <ArrowLeftRight aria-hidden="true" />
             </button>
 
             <select
@@ -211,10 +200,10 @@ export function Header({
               onChange={(e) =>
                 onTargetLangChange(e.target.value as LanguageCode)
               }
-              className="cursor-pointer rounded-xs bg-transparent px-1.5 py-0.5 text-ui font-semibold text-fg focus:bg-subtle focus:outline-none"
+              className="ui-transition h-7 cursor-pointer rounded-control bg-transparent px-1 text-ui font-medium text-fg hover:bg-subtle-hover"
             >
               {LANGUAGE_OPTIONS.map((opt) => (
-                <option key={opt.code} value={opt.code} className="bg-elevated text-fg">
+                <option key={opt.code} value={opt.code}>
                   {opt.code}
                 </option>
               ))}
@@ -227,7 +216,7 @@ export function Header({
               type="button"
               onClick={onToggleLocalOnlyPolicy}
               title="Bu proje NDA / Yalnızca Yerel Modda kilitli — bulut AI istekleri ağ katmanında engellenir. Kilidi kapatmak için tıklayın."
-              className="ui-transition inline-flex h-7 items-center gap-1.5 rounded-control border border-warning-border bg-warning-soft px-2 text-ui font-semibold text-warning-fg hover:bg-warning-soft-hover"
+              className="hm-btn bg-warning-soft text-warning-fg hover:bg-warning-soft-hover hover:text-warning-fg"
             >
               <Lock className="h-3.5 w-3.5 text-warning-icon" />
               <span className="hidden md:inline">NDA: Yalnızca Yerel</span>
@@ -271,27 +260,25 @@ export function Header({
                 aria-pressed={
                   !isCloudBlockedByNda && isAiReady ? isAiEnabled : undefined
                 }
-                className={`ui-transition inline-flex h-7 items-center gap-1.5 rounded-control border px-2.5 text-ui font-medium whitespace-nowrap ${
+                className={`hm-btn hm-btn-plain ${
                   isCloudBlockedByNda
-                    ? 'border-warning-border bg-warning-soft text-warning-fg hover:bg-warning-soft-hover'
-                    : isAiReady && isAiEnabled
-                      ? 'border-success-border bg-success-soft text-success-fg hover:bg-success-soft-hover'
-                      : isAiReady && !isAiEnabled
-                        ? 'border-warning-border bg-warning-soft text-warning-fg hover:bg-warning-soft-hover'
-                        : 'border-line bg-surface text-fg-secondary hover:border-line-strong hover:bg-subtle hover:text-fg'
+                    ? 'bg-warning-soft text-warning-fg hover:bg-warning-soft-hover hover:text-warning-fg'
+                    : ''
                 }`}
                 title={buttonTitle}
               >
+                <ProviderIcon aria-hidden="true" />
+                <span className="hidden sm:inline">{buttonLabel}</span>
                 {!isCloudBlockedByNda && isAiReady && (
                   <span
                     aria-hidden="true"
-                    className={`h-1.5 w-1.5 rounded-xs ${
-                      isAiEnabled ? 'bg-success-icon' : 'bg-warning-icon'
+                    className={`h-1.5 w-1.5 rounded-full border ${
+                      isAiEnabled
+                        ? 'border-accent-icon bg-accent-icon'
+                        : 'border-line-strong'
                     }`}
                   />
                 )}
-                <ProviderIcon className="h-3.5 w-3.5 shrink-0" />
-                <span className="hidden sm:inline">{buttonLabel}</span>
               </button>
             );
           })()}
@@ -303,23 +290,20 @@ export function Header({
               onClick={() => setExportOpen((v) => !v)}
               aria-expanded={exportOpen}
               aria-haspopup="menu"
-              className="ui-transition inline-flex h-7 items-center gap-1.5 rounded-control border border-line bg-surface px-2.5 text-ui font-medium whitespace-nowrap text-fg-secondary hover:border-line-strong hover:bg-subtle hover:text-fg"
+              className="hm-btn"
             >
-              <Download className="h-3.5 w-3.5 text-fg-muted" />
+              <Download aria-hidden="true" />
               <span className="hidden sm:inline">Dışa Aktar</span>
-              <ChevronDown className="h-3.5 w-3.5 text-fg-muted" />
+              <ChevronDown className="h-3 w-3" aria-hidden="true" />
             </button>
 
             {exportOpen && (
               <div
                 role="menu"
-                className="absolute right-0 z-40 mt-1 w-72 overflow-hidden rounded-card border border-line bg-elevated p-1 shadow-popover"
+                className="hm-menu absolute right-0 z-40 mt-1 w-72"
               >
                 {importedFormat && (
                   <>
-                    <div className="px-2 py-1 text-micro font-semibold tracking-[0.02em] text-fg-muted">
-                      Orijinal dosya biçimi
-                    </div>
                     <button
                       type="button"
                       role="menuitem"
@@ -327,32 +311,30 @@ export function Header({
                         onDownloadOriginalFormat();
                         setExportOpen(false);
                       }}
-                      className="ui-transition flex h-7 w-full items-center gap-2 rounded-control bg-accent-soft px-2 text-left text-ui font-semibold text-accent-fg hover:bg-accent-soft-hover"
+                      className="hm-menu-item font-semibold"
                     >
-                      <FileCheck2 className="h-3.5 w-3.5 shrink-0 text-accent-icon" />
+                      <FileCheck2 aria-hidden="true" />
                       <span>
                         Orijinal Formatında Dışa Aktar (
                         {FORMAT_EXT_LABEL[importedFormat]})
                       </span>
                     </button>
-                    <div className="my-1 border-t border-line-subtle" />
+                    <div className="hm-menu-sep" />
                   </>
                 )}
 
-                <div className="px-2 py-1 text-micro font-semibold tracking-[0.02em] text-fg-muted">
-                  Hedef çeviri
-                </div>
+                <div className="hm-menu-label">Hedef çeviri</div>
                 <button
                   type="button"
                   role="menuitem"
                   disabled={!hasTargetText}
                   onClick={() => void handleCopy()}
-                  className="ui-transition flex h-7 w-full items-center gap-2 rounded-control px-2 text-left text-ui text-fg-secondary hover:bg-subtle hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+                  className="hm-menu-item"
                 >
                   {copied ? (
-                    <Check className="h-3.5 w-3.5 text-success-icon" />
+                    <Check aria-hidden="true" />
                   ) : (
-                    <Copy className="h-3.5 w-3.5 text-fg-muted" />
+                    <Copy aria-hidden="true" />
                   )}
                   <span>
                     {copied
@@ -368,16 +350,14 @@ export function Header({
                     onDownloadTxt();
                     setExportOpen(false);
                   }}
-                  className="ui-transition flex h-7 w-full items-center gap-2 rounded-control px-2 text-left text-ui text-fg-secondary hover:bg-subtle hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+                  className="hm-menu-item"
                 >
-                  <FileText className="h-3.5 w-3.5 text-fg-muted" />
+                  <FileText aria-hidden="true" />
                   <span>Hedef Çeviriyi İndir (.txt)</span>
                 </button>
 
-                <div className="my-1 border-t border-line-subtle" />
-                <div className="px-2 py-1 text-micro font-semibold tracking-[0.02em] text-fg-muted">
-                  QA hata raporu
-                </div>
+                <div className="hm-menu-sep" />
+                <div className="hm-menu-label">QA hata raporu</div>
                 <button
                   type="button"
                   role="menuitem"
@@ -386,9 +366,9 @@ export function Header({
                     onDownloadMarkdown();
                     setExportOpen(false);
                   }}
-                  className="ui-transition flex h-7 w-full items-center gap-2 rounded-control px-2 text-left text-ui text-fg-secondary hover:bg-subtle hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+                  className="hm-menu-item"
                 >
-                  <FileCode2 className="h-3.5 w-3.5 text-fg-muted" />
+                  <FileCode2 aria-hidden="true" />
                   <span>QA Raporunu İndir (.md)</span>
                 </button>
                 <button
@@ -399,9 +379,9 @@ export function Header({
                     onDownloadCsv();
                     setExportOpen(false);
                   }}
-                  className="ui-transition flex h-7 w-full items-center gap-2 rounded-control px-2 text-left text-ui text-fg-secondary hover:bg-subtle hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+                  className="hm-menu-item"
                 >
-                  <FileSpreadsheet className="h-3.5 w-3.5 text-fg-muted" />
+                  <FileSpreadsheet aria-hidden="true" />
                   <span>QA Raporunu İndir (.csv)</span>
                 </button>
                 <button
@@ -412,9 +392,9 @@ export function Header({
                     onDownloadXml();
                     setExportOpen(false);
                   }}
-                  className="ui-transition flex h-7 w-full items-center gap-2 rounded-control px-2 text-left text-ui text-fg-secondary hover:bg-subtle hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+                  className="hm-menu-item"
                 >
-                  <FileType2 className="h-3.5 w-3.5 text-fg-muted" />
+                  <FileType2 aria-hidden="true" />
                   <span>QA Raporunu İndir (.xml)</span>
                 </button>
                 <button
@@ -425,16 +405,16 @@ export function Header({
                     onDownloadMqmHtml();
                     setExportOpen(false);
                   }}
-                  className="ui-transition flex h-7 w-full items-center gap-2 rounded-control px-2 text-left text-ui text-fg-secondary hover:bg-subtle hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+                  className="hm-menu-item"
                 >
-                  <Award className="h-3.5 w-3.5 text-accent-icon" />
+                  <Award aria-hidden="true" />
                   <span>MQM QA Sertifikası (.html / PDF)</span>
                 </button>
               </div>
             )}
           </div>
 
-          {/* Primary Deliberate Cobalt CTA */}
+          {/* The one primary action in the shell */}
           <button
             type="button"
             onClick={onRunQa}
@@ -444,16 +424,16 @@ export function Header({
                 ? `QA Denetimini çalıştır (${runQaShortcut})`
                 : 'QA Denetimini çalıştır'
             }
-            className="ui-transition inline-flex h-7 items-center gap-1.5 rounded-control bg-accent px-3 text-ui font-semibold whitespace-nowrap text-on-accent hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-45"
+            className="hm-btn hm-btn-primary ml-1 px-3"
           >
             {isChecking ? (
               <>
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <Loader2 className="animate-spin" aria-hidden="true" />
                 <span>Denetleniyor...</span>
               </>
             ) : (
               <>
-                <Play className="h-3.5 w-3.5 fill-current" />
+                <Play className="h-3 w-3 fill-current" aria-hidden="true" />
                 <span>Denetle</span>
               </>
             )}
