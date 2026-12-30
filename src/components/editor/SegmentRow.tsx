@@ -6,6 +6,7 @@ import {
   Highlighter,
   Info,
   MessageSquare,
+  Repeat2,
 } from 'lucide-react';
 import { resolveSegmentStatus } from '../../types/qa';
 import { computeSubtitleMetrics, evaluateCharLimit } from '../../utils/tagUtils';
@@ -51,6 +52,7 @@ export const SegmentRow = memo(function SegmentRow({
   initialSelection,
   isConfirmed,
   isAiDraft,
+  isPropagated,
   pendingSuggestion,
   onAcceptPendingSuggestion,
   onDismissPendingSuggestion,
@@ -299,6 +301,7 @@ export const SegmentRow = memo(function SegmentRow({
           isConfirmed={isConfirmed}
           isLocked={isLocked}
           isMachineDraft={isMachineDraft}
+          isPropagated={isPropagated}
           isEmptyTarget={isEmptyTarget}
           shortcutBindings={shortcutBindings}
           onToggleConfirmSegment={onToggleConfirmSegment}
@@ -385,6 +388,16 @@ export const SegmentRow = memo(function SegmentRow({
               />
             )}
           </div>
+          )}
+
+          {isPropagated && (
+            <p
+              className="mt-0.5 inline-flex items-center gap-1 rounded-control border border-dashed border-accent-border px-1.5 text-micro font-medium text-accent-fg"
+              title="Çeviri, aynı kaynak metne sahip onaylı bir segmentten geldi. Düzenlediğinizde veya onayladığınızda bu işaret kalkar."
+            >
+              <Repeat2 className="h-3 w-3" aria-hidden="true" />
+              Tekrardan yayıldı
+            </p>
           )}
 
           {/* Compact saved Error Span chips shown below textarea during normal edit mode */}

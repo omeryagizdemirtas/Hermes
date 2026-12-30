@@ -70,6 +70,7 @@ export function SideBySideEditor({
   glossaryTerms,
   confirmedSegmentIds,
   aiTranslatedSegmentIds,
+  propagatedSegmentIds,
   translatingSegmentId,
   batchProgress,
   onPreTranslateSegment,
@@ -899,6 +900,9 @@ export function SideBySideEditor({
                       }
                       isConfirmed={Boolean(confirmedSegmentIds[segment.id])}
                       isAiDraft={Boolean(aiTranslatedSegmentIds[segment.id])}
+                      isPropagated={
+                        propagatedSegmentIds?.[segment.id] === 'propagated'
+                      }
                       pendingSuggestion={pendingSuggestions?.[segment.id] ?? null}
                       onAcceptPendingSuggestion={onAcceptPendingSuggestion}
                       onDismissPendingSuggestion={onDismissPendingSuggestion}

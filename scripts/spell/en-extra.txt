@@ -1,0 +1,35 @@
+# Everyday software / localization vocabulary missing from the source dictionaries.
+admin admins analytics api apis app apps async auth autocomplete autofill autosave autosaved backend backends backlink backlinks backtick
+backticks barcode barcodes bitrate blockchain bluetooth bool boolean booleans bootable breadcrumb breadcrumbs broadband captcha
+changelog changelogs chatbot chatbots checkbox checkboxes checksum checksums chipset clickable codec codecs config configs
+cooldown cron cryptographic cryptocurrency cryptocurrencies customizable cybersecurity datacenter datacenters dataset datasets
+datetime deduplicate deduplicated deduplication defragment defragmentation deserialize dev devs dialog dialogs dns downloader dropdown dropdowns
+ebook ebooks ecommerce emoji emojis encodings endpoint endpoints enum enums esports ethernet favicon filename filenames filesystem
+filesystems firewall firewalls firmware fallback fallbacks freemium frontend frontends geolocation github gigabit gmail grayscale
+hardcoded hashtag hashtags hostname hostnames hotfix hotfixes hotkey hotkeys hotspot hotspots href html http https hyperlink hyperlinks
+iframe iframes inbox inboxes infographic infographics init inline inlined intranet ios iphone ipad javascript json keychain
+keylogger keyframe keyframes keystroke keystrokes kernel kilobit laptop laptops leaderboard leaderboards lifecycle linter linux
+livestream livestreams localhost localizable localization localizations lockscreen login logins logout logouts lookup lookups macos
+malware memoization metadata microservice microservices middleware misclick mockup mockups modal modals multicast multilingual
+multiplayer multithreaded namespace namespaces netbook newsfeed nonexistent offline onboarding online onscreen opcode opensource
+outbox param params parsers passcode passcodes passkey passkeys pathname pathnames paywall pdf permalink permalinks phishing
+pixelated placeholder placeholders playlist playlists plugin plugins podcast podcasts popup popups postprocess preconfigured
+prefetch preload preloaded preloading preprocess preprocessing prerelease preset presets preview previewed previewing previews
+programmatically ransomware readme realtime rebase rebased reboot rebooted rebooting reboots refactor refactored refactoring
+regex regexes repo repos resizable resize resized resizing responsive reusable roadmap roadmaps rollback rollbacks router routers
+runtime runtimes sandbox sandboxed sandboxes scalable screencast screenshot screenshots scrollbar scrollbars scrollable
+searchable selfie selfies serverless serializer sidebar sidebars signup signups smartphone smartphones smartwatch smartwatches
+snapshot snapshots spam spammer spreadsheet spreadsheets sql ssl stacktrace startup startups stateful stateless stdout streamer streamers
+subdirectories subdirectory subdomain subdomains subfolder subfolders subkey submenu submenus subnet subnets subset subsets
+substring substrings subtask subtasks subtitle subtitled subtitles subtype subtypes superclass sync synced syncing syncs tablet tablets
+taskbar templated termbase termbases thumbnail thumbnails timeline timelines timeout timeouts timestamp timestamps timezone timezones
+toggleable toolbar toolbars toolchain toolkit toolkits tooltip tooltips touchpad touchscreen touchscreens triage typeface typo typos
+unallocated uncheck unchecked uncategorized undo undoable unencrypted unfollow unfollowed unicode uninstall uninstalled uninstaller
+uninstalling unindexed unicast unlink unlinked unlock unmute unmuted unpublish unpublished unread unregister unselect unselected unsubscribe
+unsubscribed unsync untranslated unzip unzipped upload uploaded uploader uploading uploads uppercase uri url urls usb username usernames
+utf validator validators verifier viewport viewports voicemail voicemails vpn walkthrough watchlist webcam webcams webhook webhooks webinar
+webinars webpage webpages website websites whitelist whitespace widget widgets wifi wiki wikis wildcard wildcards workflow workflows
+workspace workspaces xliff xml yaml youtube zipcode decrypt decrypted decrypts encrypt encrypted encrypts hardlink hardlinks reconnection reconnections
+bitwise buffered unbuffered writable unwritable recursing restartable reachability unenroll unenrolled enablement enumerable resync
+Android Facebook Firefox Google GitHub Gmail Instagram LinkedIn Linux Microsoft Netflix PayPal PowerPoint Safari Skype Spotify Tesla TikTok
+Twitter Wi-Fi WhatsApp Wikipedia YouTube Zoom Ankara Istanbul Izmir Turkey Turkish Türkiye

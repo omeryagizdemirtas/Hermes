@@ -6,6 +6,7 @@ import {
   Circle,
   CircleDashed,
   Lock,
+  Repeat2,
 } from 'lucide-react';
 import type { SegmentRowProps } from './types';
 
@@ -21,6 +22,7 @@ interface SegmentStatusSpineProps
   hasWarning: boolean;
   isLocked: boolean;
   isMachineDraft: boolean;
+  isPropagated: boolean;
   isEmptyTarget: boolean;
 }
 
@@ -33,6 +35,7 @@ export function SegmentStatusSpine({
   isConfirmed,
   isLocked,
   isMachineDraft,
+  isPropagated,
   isEmptyTarget,
   shortcutBindings,
   onToggleConfirmSegment,
@@ -69,6 +72,8 @@ export function SegmentStatusSpine({
                     ? 'kilitli'
                     : isMachineDraft
                       ? 'MT taslak'
+                      : isPropagated
+                        ? 'tekrardan yayılmış taslak'
                       : isEmptyTarget
                         ? 'boş'
                         : 'taslak'
@@ -84,6 +89,8 @@ export function SegmentStatusSpine({
                     ? 'Kilitli'
                     : isMachineDraft
                       ? 'MT Taslak'
+                      : isPropagated
+                        ? 'Tekrardan Yayılmış Taslak'
                       : isEmptyTarget
                         ? 'Boş'
                         : 'Taslak'
@@ -111,6 +118,8 @@ export function SegmentStatusSpine({
           <Lock className="h-3.5 w-3.5" aria-hidden="true" />
         ) : isMachineDraft ? (
           <Bot className="h-3.5 w-3.5" aria-hidden="true" />
+        ) : isPropagated ? (
+          <Repeat2 className="h-3.5 w-3.5" aria-hidden="true" />
         ) : hasWarning ? (
           <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
         ) : isEmptyTarget ? (

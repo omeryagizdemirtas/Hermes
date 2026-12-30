@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useState,
   type Dispatch,
   type RefObject,
   type SetStateAction,
@@ -11,6 +12,13 @@ import type {
   SegmentStatus,
 } from '../types/qa';
 import { applySegmentsToProject } from '../utils/projectModel';
+import {
+  findRepeats,
+  markAsOwn,
+  requestPropagation,
+  type PropagationChoice,
+  type PropagationRequest,
+} from '../utils/propagation';
 import { buildSegments } from '../utils/segmenter';
 import type { NotifyFn } from './useAppSettings';
 import { useEventCallback } from './useEventCallback';
@@ -35,6 +43,12 @@ export function useSegmentActions({
   dirtyProjectIdsRef,
   showToast,
 }: UseSegmentActionsOptions) {
+  // A confirmation waiting for "this segment / all repeats"
+  const [pendingPropagation, setPendingPropagation] = useState<
+    | (PropagationRequest & { onAfterConfirm?: (id: string) => void })
+    | null
+  >(null);
+
   // Stable identity (useEventCallback) so memoized rows are not invalidated on every keystroke.
   const handleSegmentTargetChange = useEventCallback(
     (segmentId: string, newTarget: string) => {
@@ -66,6 +80,7 @@ export function useSegmentActions({
           ...applySegmentsToProject(p, updatedSegments),
           confirmedSegmentIds: nextConfirmed,
           aiTranslatedSegmentIds: nextAiMap,
+          propagatedSegmentIds: markAsOwn(p.propagatedSegmentIds, [segmentId]),
         };
       });
     }
@@ -100,6 +115,7 @@ export function useSegmentActions({
           ...applySegmentsToProject(p, updatedSegments),
           confirmedSegmentIds: nextConfirmed,
           aiTranslatedSegmentIds: nextAiMap,
+          propagatedSegmentIds: markAsOwn(p.propagatedSegmentIds, changedIds),
         };
       });
     }
@@ -143,6 +159,7 @@ export function useSegmentActions({
             ...applySegmentsToProject(p, updatedSegments),
             confirmedSegmentIds: nextConfirmed,
             aiTranslatedSegmentIds: nextAiMap,
+            propagatedSegmentIds: markAsOwn(p.propagatedSegmentIds, [segmentId]),
             updatedAt: Date.now(),
           };
         })
@@ -152,33 +169,30 @@ export function useSegmentActions({
   );
 
   /**
-   * Confirms a segment and (optionally) auto-propagates its translation to every
-   * other unlocked segment with the exact same trimmed source text.
+   * Confirms a segment and copies its translation to the given repeats, except
+   * locked ones. Confirmed repeats are kept unless `overwriteConfirmed`.
    */
-  const confirmSegmentWithPropagation = useEventCallback(
-    (segmentId: string, onAfterConfirm?: (id: string) => void) => {
-      const seg = segments.find((s) => s.id === segmentId);
-      if (!seg) return;
-
+  const applyConfirmation = useEventCallback(
+    (
+      seg: Segment,
+      repeats: Segment[],
+      overwriteConfirmed: boolean,
+      onAfterConfirm?: (id: string) => void
+    ) => {
+      const segmentId = seg.id;
       const confirmedMap = activeProject.confirmedSegmentIds;
-      const sourceKey = seg.source.trim();
       const translation = seg.target;
       const propagateConfirm = qaEditorSettings.autoPropagationConfirm;
       const propagatedIds = new Set<string>();
 
-      if (
-        qaEditorSettings.autoPropagation &&
-        sourceKey.length > 0 &&
-        translation.trim().length > 0
-      ) {
-        for (const other of segments) {
-          if (other.id === seg.id || other.locked) continue;
-          if (other.source.trim() !== sourceKey) continue;
+      if (translation.trim().length > 0) {
+        for (const other of repeats) {
+          if (other.locked) continue;
 
           const isConfirmed = Boolean(confirmedMap[other.id]);
           const isEmpty = other.target.trim().length === 0;
           if (
-            !qaEditorSettings.autoPropagationOverwriteConfirmed &&
+            !overwriteConfirmed &&
             isConfirmed &&
             !isEmpty
           ) {
@@ -205,6 +219,11 @@ export function useSegmentActions({
         const nextConfirmed = { ...p.confirmedSegmentIds, [segmentId]: true };
         const nextAiMap = { ...(p.aiTranslatedSegmentIds ?? {}) };
         delete nextAiMap[segmentId];
+        const nextMarks = { ...(p.propagatedSegmentIds ?? {}) };
+        if (repeats.length > 0 || nextMarks[segmentId]) {
+          nextMarks[segmentId] = 'own';
+        }
+        for (const id of propagatedIds) nextMarks[id] = 'propagated';
         if (!updatedSegments) {
           const confirmedSegs = Array.isArray(p.structuredSegments)
             ? p.structuredSegments.map((s) =>
@@ -216,6 +235,7 @@ export function useSegmentActions({
             ...(confirmedSegs ? { structuredSegments: confirmedSegs } : {}),
             confirmedSegmentIds: nextConfirmed,
             aiTranslatedSegmentIds: nextAiMap,
+            propagatedSegmentIds: nextMarks,
           };
         }
         for (const id of propagatedIds) {
@@ -242,6 +262,7 @@ export function useSegmentActions({
           ...applySegmentsToProject(p, finalSegs),
           confirmedSegmentIds: nextConfirmed,
           aiTranslatedSegmentIds: nextAiMap,
+          propagatedSegmentIds: nextMarks,
         };
       });
 
@@ -257,6 +278,52 @@ export function useSegmentActions({
       }
     }
   );
+
+  /**
+   * Confirms a segment. Its first translation fills the repeats at once; a later
+   * change waits in `pendingPropagation` for the translator's choice.
+   * `onAfterConfirm` runs only when the segment is really confirmed.
+   */
+  const confirmSegmentWithPropagation = useEventCallback(
+    (segmentId: string, onAfterConfirm?: (id: string) => void) => {
+      const seg = segments.find((s) => s.id === segmentId);
+      if (!seg) return;
+      const repeats = qaEditorSettings.autoPropagation
+        ? findRepeats(segments, seg)
+        : [];
+      const request = requestPropagation(
+        seg,
+        repeats,
+        activeProject.propagatedSegmentIds
+      );
+      // Editing reopens a segment, so a confirmed one was not changed: its
+      // differing repeats were already decided on
+      const isUnchanged = Boolean(activeProject.confirmedSegmentIds[segmentId]);
+      if (request && !isUnchanged) {
+        setPendingPropagation({ ...request, onAfterConfirm });
+        return;
+      }
+      applyConfirmation(
+        seg,
+        request ? [] : repeats,
+        qaEditorSettings.autoPropagationOverwriteConfirmed,
+        onAfterConfirm
+      );
+    }
+  );
+
+  const resolvePropagation = useEventCallback((choice: PropagationChoice) => {
+    if (!pendingPropagation) return;
+    setPendingPropagation(null);
+    const seg = segments.find((s) => s.id === pendingPropagation.segmentId);
+    if (!seg || choice === 'cancel') return;
+    applyConfirmation(
+      seg,
+      choice === 'all' ? findRepeats(segments, seg) : [],
+      true,
+      pendingPropagation.onAfterConfirm
+    );
+  });
 
   const confirmSegmentWithoutTm = useEventCallback((segmentId: string) => {
     const seg = segments.find((s) => s.id === segmentId);
@@ -276,6 +343,7 @@ export function useSegmentActions({
         ...(confirmedSegs ? { structuredSegments: confirmedSegs } : {}),
         confirmedSegmentIds: nextConfirmed,
         aiTranslatedSegmentIds: nextAiMap,
+        propagatedSegmentIds: markAsOwn(p.propagatedSegmentIds, [segmentId]),
       };
     });
 
@@ -461,14 +529,17 @@ export function useSegmentActions({
     updateActiveProject((p) => {
       const nextConfirmed = { ...p.confirmedSegmentIds };
       const nextAiMap = { ...(p.aiTranslatedSegmentIds ?? {}) };
+      const nextMarks = { ...(p.propagatedSegmentIds ?? {}) };
       for (const id of clearIds) {
         delete nextConfirmed[id];
         delete nextAiMap[id];
+        delete nextMarks[id];
       }
       return {
         ...applySegmentsToProject(p, updatedSegments),
         confirmedSegmentIds: nextConfirmed,
         aiTranslatedSegmentIds: nextAiMap,
+        propagatedSegmentIds: nextMarks,
         errorSpans: (p.errorSpans ?? []).filter((s) => !clearIds.has(s.segmentId)),
       };
     });
@@ -486,6 +557,8 @@ export function useSegmentActions({
     handleBulkUpdateTargets,
     applyAiTranslatedTarget,
     confirmSegmentWithPropagation,
+    pendingPropagation,
+    resolvePropagation,
     confirmSegmentWithoutTm,
     toggleConfirmSegment,
     handleToggleLockSegment,

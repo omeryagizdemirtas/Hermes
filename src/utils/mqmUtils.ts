@@ -295,6 +295,10 @@ const CATEGORY_TO_MQM: Record<
     dimension: 'linguistic_conventions',
     subType: 'Punctuation',
   },
+  spelling: {
+    dimension: 'linguistic_conventions',
+    subType: 'Spelling',
+  },
   whitespace_unicode: {
     dimension: 'linguistic_conventions',
     subType: 'Whitespace / Typography',

@@ -5,6 +5,7 @@ import type {
   ImportedFileInfo,
   LanguageCode,
   PendingAiSuggestion,
+  Project,
   QaEditorSettings,
   QaIssue,
   Segment,
@@ -87,13 +88,14 @@ export interface SideBySideEditorProps {
   glossaryTerms: GlossaryTerm[];
   confirmedSegmentIds: Record<string, boolean>;
   aiTranslatedSegmentIds: Record<string, boolean>;
+  propagatedSegmentIds?: Project['propagatedSegmentIds'];
   translatingSegmentId: string | null;
   batchProgress: BatchProgress | null;
   onPreTranslateSegment: (segmentId: string) => void;
   onPreTranslateEmptySegments: () => void;
   onCancelBatchPreTranslate: () => void;
   onToggleConfirmSegment: (segmentId: string) => void;
-  onConfirmSegment: (segmentId: string) => void;
+  onConfirmSegment: (segmentId: string, onConfirmed?: () => void) => void;
   onConfirmSegmentWithoutTm: (segmentId: string) => void;
   onAddGlossaryTerm: (term: Omit<GlossaryTerm, 'id'>) => void;
   onSegmentTargetChange: (segmentId: string, newTarget: string) => void;
@@ -144,6 +146,8 @@ export interface SegmentRowProps {
   initialSelection?: { start: number; end: number } | null;
   isConfirmed: boolean;
   isAiDraft: boolean;
+  /** Filled from a repeated segment and not reviewed yet. */
+  isPropagated: boolean;
   pendingSuggestion?: PendingAiSuggestion | null;
   onAcceptPendingSuggestion?: (segmentId: string) => void;
   onDismissPendingSuggestion?: (segmentId: string) => void;

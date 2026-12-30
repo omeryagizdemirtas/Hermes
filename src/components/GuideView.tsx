@@ -193,7 +193,7 @@ function buildGuideSections(bindings: ShortcutBindings): GuideSectionConfig[] {
         },
         {
           title: 'Otomatik Yayılım (Auto-Propagation)',
-          body: 'Bir segment onaylandığında aynı kaynak metne sahip diğer kilitsiz tekrarların hedefi otomatik doldurulur. Onaylı tekrarların üzerine yazma ve yayılanları doğrudan onaylama seçeneklerini Ayarlar → QA & Editör altından yönetebilirsiniz.',
+          body: 'Bir segment onaylandığında aynı kaynak metne sahip diğer kilitsiz tekrarların hedefi otomatik doldurulur ve "Tekrardan yayıldı" olarak işaretlenir. Yayılmış bir çeviriyi sonradan değiştirip onayladığınızda yalnızca o segmente mi (1) yoksa tüm tekrarlara mı (2) uygulanacağını seçersiniz; kilitli segmentler hiç değişmez. Onaylı tekrarların üzerine yazma ve yayılanları doğrudan onaylama seçeneklerini Ayarlar → QA & Editör altından yönetebilirsiniz.',
         },
         {
           title: 'Standart TMX 1.4 İçe ve Dışa Aktarma',
@@ -212,6 +212,10 @@ function buildGuideSections(bindings: ShortcutBindings): GuideSectionConfig[] {
           title: 'Deterministik Kural Denetimi',
           body: `Üst çubuktaki Denetle butonu veya ${runQaKey} ile eksik çeviri, sayı/tarih uyuşmazlığı, uzunluk anomalisi, sözlükçe ve yasaklı terim ihlalleri, etiket uyuşmazlığı, altyazı CPS/satır limiti ve kaynak↔hedef tutarsızlıkları taranır.`,
           keys: comboToKeys(bindings.run_qa),
+        },
+        {
+          title: 'Çevrimdışı Yazım Denetimi (TR / EN)',
+          body: 'Hata Raporu panelindeki Yazım Denetimi anahtarı açıkken denetim, hedef metni uygulamayla gelen Türkçe ve İngilizce sözlüklerle karşılaştırır; metin bilgisayarınızdan çıkmaz. Etiketler, bağlantılar, kodlar, sayılar ve sözlükçe terimleri atlanır. Doğru bir kelime işaretlenirse projeye veya kişisel sözlüğünüze ekleyebilirsiniz; ekli biçimleri de kabul edilir.',
         },
         {
           title: 'ISO 5060 / MQM 2.0 Kalibreli Puanlama ve LQA Profilleri',

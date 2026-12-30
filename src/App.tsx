@@ -8,6 +8,7 @@ import { GuideView } from './components/GuideView';
 import { Header } from './components/Header';
 import { ImportExportView } from './components/ImportExportView';
 import { StatusBar } from './components/layout/StatusBar';
+import { PropagationChoiceModal } from './components/PropagationChoiceModal';
 import { SettingsView } from './components/SettingsView';
 import { Sidebar, type NavSection } from './components/Sidebar';
 import { SideBySideEditor } from './components/SideBySideEditor';
@@ -16,6 +17,7 @@ import { TxtImportModal } from './components/TxtImportModal';
 import { XlsxImportModal } from './components/XlsxImportModal';
 import { EditorContextPanel } from './components/editor/EditorContextPanel';
 import type { RightPanelTab } from './components/editor/types';
+import type { DictionaryScope } from './components/QaReportPanel';
 import { useAppSettings } from './hooks/useAppSettings';
 import { useGlobalEditorShortcuts } from './hooks/useEditorShortcuts';
 import { useEventCallback } from './hooks/useEventCallback';
@@ -84,6 +86,7 @@ export default function App() {
     geminiKeyStatus: settings.geminiKeyStatus,
     qaEditorSettings: settings.qaEditorSettings,
     globalChecklistRules: settings.globalChecklistRules,
+    personalDictionary: settings.personalDictionary,
     onSaveAiSettings: settings.handleSaveAiSettings,
     updateActiveProject: proj.updateActiveProject,
     applyAiTranslatedTarget: proj.applyAiTranslatedTarget,
@@ -135,9 +138,14 @@ export default function App() {
     [proj.handleDeleteProject, qa.clearProjectQa]
   );
 
-  const handleConfirmSegment = useEventCallback((segmentId: string) => {
-    proj.confirmSegmentWithPropagation(segmentId, tm.saveSegmentToTm);
-  });
+  const handleConfirmSegment = useEventCallback(
+    (segmentId: string, onConfirmed?: () => void) => {
+      proj.confirmSegmentWithPropagation(segmentId, (id) => {
+        tm.saveSegmentToTm(id);
+        onConfirmed?.();
+      });
+    }
+  );
 
   const handleConfirmSegmentWithoutTm = useEventCallback((segmentId: string) => {
     proj.confirmSegmentWithoutTm(segmentId);
@@ -145,6 +153,29 @@ export default function App() {
 
   const handleToggleConfirmSegment = useEventCallback((segmentId: string) => {
     proj.toggleConfirmSegment(segmentId, tm.saveSegmentToTm);
+  });
+
+  const handleAddToDictionary = useEventCallback(
+    (word: string, scope: DictionaryScope) => {
+      const isProject = scope === 'project';
+      const words = isProject
+        ? (proj.activeProject.customDictionary ?? [])
+        : settings.personalDictionary;
+      const save = isProject
+        ? proj.handleSaveCustomDictionary
+        : settings.handleSavePersonalDictionary;
+      if (!words.includes(word)) save([...words, word]);
+      showToast(
+        `"${word}" ${isProject ? 'proje sözlüğüne' : 'kişisel sözlüğe'} eklendi.`
+      );
+    }
+  );
+
+  const handleToggleSpelling = useEventCallback(() => {
+    settings.handleSaveQaEditorSettings({
+      ...settings.qaEditorSettings,
+      checkSpelling: !settings.qaEditorSettings.checkSpelling,
+    });
   });
 
   const handleSplitSegment = useEventCallback(
@@ -218,6 +249,7 @@ export default function App() {
     isEditorActive: activeSection === 'editor',
     isModalBlocking:
       pendingReset !== null ||
+      proj.pendingPropagation !== null ||
       Boolean(fileImport.pendingTxtImport) ||
       Boolean(fileImport.pendingXlsxImport) ||
       Boolean(exportFlow.pendingEmptyExport),
@@ -385,6 +417,9 @@ export default function App() {
                     aiTranslatedSegmentIds={
                       proj.activeProject.aiTranslatedSegmentIds ?? {}
                     }
+                    propagatedSegmentIds={
+                      proj.activeProject.propagatedSegmentIds
+                    }
                     translatingSegmentId={qa.translatingSegmentId}
                     batchProgress={qa.batchProgress}
                     onPreTranslateSegment={qa.handlePreTranslateSegmentStable}
@@ -455,6 +490,9 @@ export default function App() {
                     onFocusSegment={proj.handleFocusSegment}
                     onApplyFix={qa.handleApplyFix}
                     onToggleIgnoreIssue={proj.handleToggleIgnoreQaFingerprint}
+                    isSpellingEnabled={settings.qaEditorSettings.checkSpelling}
+                    onToggleSpelling={handleToggleSpelling}
+                    onAddToDictionary={handleAddToDictionary}
                     onExportMqmHtml={(list) =>
                       void exportFlow.handleExportMqmHtml(list)
                     }
@@ -604,6 +642,8 @@ export default function App() {
                 qaEditorSettings={settings.qaEditorSettings}
                 globalChecklistRules={settings.globalChecklistRules}
                 projectChecklistRules={proj.activeProject.qaChecklistRules ?? []}
+                personalDictionary={settings.personalDictionary}
+                projectDictionary={proj.activeProject.customDictionary ?? []}
                 shortcutConfig={settings.shortcutConfig}
                 shortcutBindings={settings.shortcutBindings}
                 shortcutConflicts={settings.shortcutConflicts}
@@ -614,6 +654,8 @@ export default function App() {
                 onSaveQaEditor={settings.handleSaveQaEditorSettings}
                 onSaveGlobalChecklistRules={settings.handleSaveGlobalChecklistRules}
                 onSaveProjectChecklistRules={proj.handleSaveProjectChecklistRules}
+                onSavePersonalDictionary={settings.handleSavePersonalDictionary}
+                onSaveProjectDictionary={proj.handleSaveCustomDictionary}
                 onSelectShortcutProfile={settings.handleSelectShortcutProfile}
                 onUpdateShortcutOverride={settings.handleUpdateShortcutOverride}
                 onResetShortcuts={settings.handleResetShortcuts}
@@ -656,6 +698,12 @@ export default function App() {
           onCancel={fileImport.cancelXlsxImport}
         />
       )}
+
+      <PropagationChoiceModal
+        request={proj.pendingPropagation}
+        confirmsRepeats={settings.qaEditorSettings.autoPropagationConfirm}
+        onChoose={proj.resolvePropagation}
+      />
 
       <EmptySegmentsExportModal
         isOpen={Boolean(exportFlow.pendingEmptyExport)}

@@ -27,6 +27,7 @@ import { isTauriRuntime } from '../services/tmService';
 import { HermesLogo } from './HermesLogo';
 import { QaChecklistEditor } from './QaChecklistEditor';
 import { ShortcutSettingsPanel } from './ShortcutSettingsPanel';
+import { SpellDictionaryEditor } from './SpellDictionaryEditor';
 import { SrxSettingsCard } from './SrxSettingsCard';
 import {
   AI_TONE_PROFILES,
@@ -61,6 +62,8 @@ interface SettingsViewProps {
   qaEditorSettings: QaEditorSettings;
   globalChecklistRules: QaChecklistRule[];
   projectChecklistRules: QaChecklistRule[];
+  personalDictionary: string[];
+  projectDictionary: string[];
   shortcutConfig: ShortcutConfig;
   shortcutBindings: ShortcutBindings;
   shortcutConflicts: ShortcutConflict[];
@@ -71,6 +74,8 @@ interface SettingsViewProps {
   onSaveQaEditor: (next: QaEditorSettings) => void;
   onSaveGlobalChecklistRules: (rules: QaChecklistRule[]) => void;
   onSaveProjectChecklistRules: (rules: QaChecklistRule[]) => void;
+  onSavePersonalDictionary: (words: string[]) => void;
+  onSaveProjectDictionary: (words: string[]) => void;
   onSelectShortcutProfile: (profileId: ShortcutProfileId) => void;
   onUpdateShortcutOverride: (actionId: ShortcutActionId, combo: string) => void;
   onResetShortcuts: () => void;
@@ -89,6 +94,8 @@ export function SettingsView({
   qaEditorSettings,
   globalChecklistRules,
   projectChecklistRules,
+  personalDictionary,
+  projectDictionary,
   shortcutConfig,
   shortcutBindings,
   shortcutConflicts,
@@ -99,6 +106,8 @@ export function SettingsView({
   onSaveQaEditor,
   onSaveGlobalChecklistRules,
   onSaveProjectChecklistRules,
+  onSavePersonalDictionary,
+  onSaveProjectDictionary,
   onSelectShortcutProfile,
   onUpdateShortcutOverride,
   onResetShortcuts,
@@ -545,6 +554,10 @@ export function SettingsView({
                         label: 'Özel Kontrol Listesi (Genel + Proje)',
                       },
                       {
+                        key: 'checkSpelling',
+                        label: 'Yazım Denetimi (TR / EN, çevrimdışı)',
+                      },
+                      {
                         key: 'checkIdenticalSourceTarget',
                         label: 'Kaynakla Birebir Aynı Hedef (opsiyonel)',
                       },
@@ -577,6 +590,16 @@ export function SettingsView({
                     </label>
                   ))}
                 </div>
+              </section>
+
+              <section className="py-5">
+                <SpellDictionaryEditor
+                  personalWords={personalDictionary}
+                  projectWords={projectDictionary}
+                  activeProjectName={activeProjectName}
+                  onSavePersonalWords={onSavePersonalDictionary}
+                  onSaveProjectWords={onSaveProjectDictionary}
+                />
               </section>
 
               {/* Personal & Project Custom QA Checklist */}
@@ -732,7 +755,7 @@ export function SettingsView({
                         key: 'autoPropagation',
                         label: 'Otomatik Yayılım (Auto-Propagation)',
                         description:
-                          'Bir segment onaylandığında, birebir aynı kaynak metne sahip kilitsiz tekrarların hedefi bu çeviriyle otomatik doldurulur.',
+                          'Bir segment onaylandığında aynı kaynak metne sahip kilitsiz tekrarlar bu çeviriyle doldurulur ve işaretlenir. Yayılmış bir çeviriyi sonradan değiştirirseniz nereye uygulanacağı sorulur.',
                         dependsOnMain: false,
                       },
                       {

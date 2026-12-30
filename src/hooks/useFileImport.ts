@@ -96,6 +96,7 @@ export function useFileImport({
             structuredSegments: payload.segments,
             confirmedSegmentIds: importedConfirmed,
             aiTranslatedSegmentIds: {},
+            propagatedSegmentIds: {},
             lockedSegmentIds: {},
             segmentComments: {},
           }));

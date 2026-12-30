@@ -1342,14 +1342,17 @@ export function commitSplitOrMergeToProject(
 ): Project {
   const nextConfirmed = { ...project.confirmedSegmentIds };
   const nextAiMap = { ...(project.aiTranslatedSegmentIds ?? {}) };
+  const nextMarks = { ...(project.propagatedSegmentIds ?? {}) };
 
   for (const id of draftSegmentIds) {
     delete nextConfirmed[id];
     delete nextAiMap[id];
+    delete nextMarks[id];
   }
   for (const id of removedSegmentIds) {
     delete nextConfirmed[id];
     delete nextAiMap[id];
+    delete nextMarks[id];
   }
 
   if (project.importedFile) {
@@ -1360,6 +1363,7 @@ export function commitSplitOrMergeToProject(
       targetText: nextSegments.map((s) => s.target).join('\n'),
       confirmedSegmentIds: nextConfirmed,
       aiTranslatedSegmentIds: nextAiMap,
+      propagatedSegmentIds: nextMarks,
     };
   }
 
@@ -1381,6 +1385,7 @@ export function commitSplitOrMergeToProject(
     targetText: reconstructTargetText(nextSegments),
     confirmedSegmentIds: nextConfirmed,
     aiTranslatedSegmentIds: nextAiMap,
+    propagatedSegmentIds: nextMarks,
     lockedSegmentIds: nextLocks,
     segmentComments: nextComments,
     maxCharsBySegmentId: nextMaxChars,
@@ -1451,9 +1456,11 @@ export function undoSplitOrMergeOnProject(
 
   const nextConfirmed = { ...project.confirmedSegmentIds };
   const nextAiMap = { ...(project.aiTranslatedSegmentIds ?? {}) };
+  const nextMarks = { ...(project.propagatedSegmentIds ?? {}) };
   for (const row of [...editedRows, ...originalRows]) {
     delete nextConfirmed[row.id];
     delete nextAiMap[row.id];
+    delete nextMarks[row.id];
   }
 
   const restoredRows = originalRows.map((original, i): Segment => {
@@ -1490,6 +1497,7 @@ export function undoSplitOrMergeOnProject(
     structuredSegments: restored,
     confirmedSegmentIds: nextConfirmed,
     aiTranslatedSegmentIds: nextAiMap,
+    propagatedSegmentIds: nextMarks,
     errorSpans: project.errorSpans?.filter((s) => restoredIds.has(s.segmentId)),
   };
   if (project.importedFile) {

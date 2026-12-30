@@ -272,6 +272,13 @@ export function useProjects({
     }
   );
 
+  const handleSaveCustomDictionary = useCallback(
+    (words: string[]) => {
+      updateActiveProject((p) => ({ ...p, customDictionary: words }));
+    },
+    [updateActiveProject]
+  );
+
   const handleSaveProjectChecklistRules = useCallback(
     (rules: QaChecklistRule[]) => {
       const normalized = rules.map((r) => ({
@@ -372,6 +379,7 @@ export function useProjects({
         glossaryEntries: SAMPLE_GLOSSARY_ENTRIES,
         confirmedSegmentIds: {},
         aiTranslatedSegmentIds: {},
+        propagatedSegmentIds: {},
         lockedSegmentIds: {},
         segmentComments: {},
         maxCharsBySegmentId: {},
@@ -396,6 +404,7 @@ export function useProjects({
         targetText: '',
         confirmedSegmentIds: {},
         aiTranslatedSegmentIds: {},
+        propagatedSegmentIds: {},
         lockedSegmentIds: {},
         segmentComments: {},
         maxCharsBySegmentId: {},
@@ -437,6 +446,7 @@ export function useProjects({
     handleSetProjectToneProfile,
     handleToggleIgnoreQaFingerprint,
     handleSaveProjectChecklistRules,
+    handleSaveCustomDictionary,
     handleUpdateMqmConfig,
     handleAddErrorSpan,
     handleDeleteErrorSpan,
