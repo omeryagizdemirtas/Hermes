@@ -5,6 +5,8 @@
  * identically across Rust SQLite FTS5 indexing and frontend matching/highlighting.
  */
 
+import { hasHangul, hasUnspacedChars } from './scripts';
+
 export function isTurkicLang(lang?: string): boolean {
   if (!lang) return false;
   const lower = lang.trim().toLowerCase();
@@ -208,6 +210,12 @@ export function splitTextForHighlight(
 
 const WORD_CHAR_RE = /[\p{L}\p{N}]/u;
 
+/** Whether two neighbouring characters belong to one word. */
+function isInsideWord(left: string | undefined, right: string | undefined): boolean {
+  if (!left || !right || !WORD_CHAR_RE.test(left) || !WORD_CHAR_RE.test(right)) return false;
+  return !hasUnspacedChars(left) && !hasUnspacedChars(right);
+}
+
 /**
  * Finds all whole-word occurrences of normalized `terms` inside `text` using
  * Unicode `\p{L}\p{N}` word boundaries and language-aware normalization
@@ -235,10 +243,12 @@ export function findNormalizedWordMatches(
       const idx = normalized.indexOf(term, from);
       if (idx === -1) break;
 
-      const beforeOk = idx === 0 || !WORD_CHAR_RE.test(normalized[idx - 1]);
+      const beforeOk = !isInsideWord(normalized[idx - 1], normalized[idx]);
       const afterPos = idx + term.length;
+      // Korean particles are written on the word: 회의 -> 회의를
       const afterOk =
-        afterPos >= normalized.length || !WORD_CHAR_RE.test(normalized[afterPos]);
+        hasHangul(normalized[afterPos - 1]) ||
+        !isInsideWord(normalized[afterPos - 1], normalized[afterPos]);
 
       if (beforeOk && afterOk) {
         rawHits.push({

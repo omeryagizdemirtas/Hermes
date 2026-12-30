@@ -17,6 +17,7 @@ import {
   loadProjectBlob,
   setDocxBinaryBuffer,
 } from '../projectStorage';
+import { sentenceGap } from '../scripts';
 import { splitLineIntoSentences } from '../segmenter';
 
 const DRAWINGML_NS = 'http://schemas.openxmlformats.org/drawingml/2006/main';
@@ -55,7 +56,7 @@ function combineGroupTexts(
       acc =
         sep === '\n'
           ? `${acc.trimEnd()}\n${next.trimStart()}`
-          : `${acc.trimEnd()} ${next.trimStart()}`;
+          : `${acc.trimEnd()}${sentenceGap(acc, next)}${next.trimStart()}`;
     }
   }
   return acc;

@@ -4,7 +4,7 @@ import {
   connectPreviewChannel,
   type PreviewChannel,
 } from '../../services/previewChannel';
-import { groupIntoParagraphs, readingParts } from '../../utils/documentFlow';
+import { groupIntoParagraphs, joinBetween, readingParts } from '../../utils/documentFlow';
 import {
   applyPreviewUpdate,
   type PreviewSegment,
@@ -50,7 +50,7 @@ const Paragraph = memo(
       <p className="hm-preview-paragraph py-2">
         {segments.map((segment, i) => (
           <span key={segment.id}>
-            {i > 0 && (segment.meta?.joinWithPrev ?? ' ')}
+            {i > 0 && joinBetween(segments[i - 1], segment)}
             <Sentence segment={segment} isActive={segment.id === activeId} />
           </span>
         ))}

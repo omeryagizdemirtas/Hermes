@@ -35,6 +35,14 @@ interface BuiltinSource extends WebSource {
 const has = (pair: LangPair, lang: LanguageCode) =>
   pair.source === lang || pair.target === lang;
 
+const NOT_ON_LINGUEE: [LanguageCode, string][] = [
+  ['TR', 'Türkçe'],
+  ['AR', 'Arapça'],
+  ['AZ', 'Azerbaycan Türkçesi'],
+  ['KO', 'Korece'],
+  ['UK', 'Ukraynaca'],
+];
+
 export const BUILTIN_WEB_SOURCES: readonly BuiltinSource[] = [
   {
     id: 'tureng',
@@ -58,7 +66,10 @@ export const BUILTIN_WEB_SOURCES: readonly BuiltinSource[] = [
       'https://www.linguee.com/{sourceName}-{targetName}/search?source=auto&query={query}',
     enabled: true,
     // Linguee answers a Turkish pair with German results instead of an error
-    unsupported: (pair) => (has(pair, 'TR') ? 'Türkçe çifti yok' : null),
+    unsupported: (pair) => {
+      const missing = NOT_ON_LINGUEE.find(([code]) => has(pair, code));
+      return missing ? `${missing[1]} çifti yok` : null;
+    },
   },
   {
     id: 'iate',
@@ -72,10 +83,28 @@ export const BUILTIN_WEB_SOURCES: readonly BuiltinSource[] = [
 const ENGLISH_NAMES: Record<LanguageCode, string> = {
   EN: 'english',
   TR: 'turkish',
-  JA: 'japanese',
   DE: 'german',
   FR: 'french',
   ES: 'spanish',
+  JA: 'japanese',
+  AR: 'arabic',
+  AZ: 'azerbaijani',
+  BG: 'bulgarian',
+  CS: 'czech',
+  DA: 'danish',
+  EL: 'greek',
+  FI: 'finnish',
+  HU: 'hungarian',
+  IT: 'italian',
+  KO: 'korean',
+  NL: 'dutch',
+  PL: 'polish',
+  PT: 'portuguese',
+  RO: 'romanian',
+  RU: 'russian',
+  SV: 'swedish',
+  UK: 'ukrainian',
+  ZH: 'chinese',
 };
 
 export const DEFAULT_WEB_LOOKUP_SETTINGS: WebLookupSettings = {

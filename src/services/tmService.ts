@@ -11,6 +11,7 @@ import {
   containsTurkishSpecificChars,
   normalizeForSearch,
 } from '../utils/textNorm';
+import { splitWords } from '../utils/scripts';
 import { GENERAL_MEMORY_ID } from '../utils/tmMemories';
 import { computeTmDiffParts } from '../utils/wordDiff';
 
@@ -118,10 +119,6 @@ function levenshteinBounded(
   return prev[n] <= maxDist ? prev[n] : null;
 }
 
-export function tokenizeWords(norm: string): string[] {
-  return norm.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 0);
-}
-
 function wordSorensenDice(aWords: string[], bWords: string[]): number {
   if (aWords.length === 0 && bWords.length === 0) return 1;
   if (aWords.length === 0 || bWords.length === 0) return 0;
@@ -166,7 +163,7 @@ export function computeSimilarityScore(
     return 0;
   }
 
-  const diceSim = wordSorensenDice(qWords, tokenizeWords(candidateNorm));
+  const diceSim = wordSorensenDice(qWords, splitWords(candidateNorm));
   if ((0.65 * lenRatio + 0.35 * diceSim) * 100 < minRequiredBlended) {
     return 0;
   }
@@ -366,7 +363,7 @@ export async function searchTmFuzzy(
     matchesTmLangPair(e, sourceLang, targetLang)
   );
   const qChars = Array.from(queryNorm);
-  const qWords = tokenizeWords(queryNorm);
+  const qWords = splitWords(queryNorm);
   const matches: TmMatch[] = [];
 
   for (const entry of entries) {
@@ -449,7 +446,7 @@ export async function batchBestTmScores(
     }
 
     const qChars = Array.from(qNorm);
-    const qWords = tokenizeWords(qNorm);
+    const qWords = splitWords(qNorm);
     let best = 0;
     for (const cand of norms) {
       const dynamicMin = Math.max(minScore, best + 1);
@@ -501,12 +498,12 @@ export async function searchTmSubsegments(
   }
 
   const effLang = resolveFallbackLang(source, sourceLang, 'en');
-  const words = tokenizeWords(normalizeForSearch(source, effLang));
+  const words = splitWords(normalizeForSearch(source, effLang));
   return loadScope(memoryIds)
     .filter((e) => matchesTmLangPair(e, sourceLang, targetLang))
     .map((entry) => ({
       entry,
-      ...sharedWords(words, tokenizeWords(normalizeForSearch(entry.source_text, effLang))),
+      ...sharedWords(words, splitWords(normalizeForSearch(entry.source_text, effLang))),
     }))
     .filter(({ run, count }) => run >= 2 || (words.length === 1 && count === 1))
     .sort(

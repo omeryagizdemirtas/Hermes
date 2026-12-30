@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef } from 'react';
 import { AlertCircle, AlertTriangle, Eye, Lock } from 'lucide-react';
 import type { RevisionBaseline, Segment } from '../../types/qa';
-import { readingParts } from '../../utils/documentFlow';
+import { joinBetween, readingParts } from '../../utils/documentFlow';
 import { AtomicTargetEditor, type TargetEditorHandle } from './AtomicTargetEditor';
 import { TaggedText } from './TaggedText';
 import type { SegmentIssueCounts } from './types';
@@ -232,7 +232,7 @@ export function ProofreadingParagraph(props: ProofreadingParagraphProps) {
         const counts = issuesBySegment.get(segment.id);
         return (
           <span key={segment.id}>
-            {i > 0 && (segment.meta?.joinWithPrev ?? ' ')}
+            {i > 0 && joinBetween(segments[i - 1], segment)}
             <Sentence
               segment={segment}
               isHighlighted={segment.id === props.highlightedSegmentId}

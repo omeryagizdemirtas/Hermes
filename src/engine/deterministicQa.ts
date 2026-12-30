@@ -12,6 +12,18 @@ import {
 } from '../types/qa';
 import { summarizeInvisibleChars } from '../utils/invisibleChars';
 import {
+  formatLongDate,
+  groupsWithSpaces,
+  monthNamesOf,
+  usesDecimalComma,
+} from '../utils/localDates';
+import {
+  comparableLength,
+  toAsciiDigits,
+  TOKEN_END,
+  TOKEN_START,
+} from '../utils/scripts';
+import {
   computeSubtitleMetrics,
   countTextCharsWithoutTags,
   extractTags,
@@ -22,7 +34,7 @@ import {
   findNormalizedWordMatches,
   normalizeForSearch,
 } from '../utils/textNorm';
-import { matchesGlossaryTermInText } from '../utils/turkishMorph';
+import { hasInflectedTerm, matchesGlossaryTermInText } from '../utils/turkishMorph';
 
 export interface DeterministicQaOptions {
   defaultMaxChars?: number;
@@ -54,13 +66,15 @@ interface ExtractedDate {
   month: number;
   day: number;
   ambiguousSwap?: { year: number; month: number; day: number };
-  style: 'tr-named' | 'en-named' | 'iso' | 'slash' | 'dot';
+  style: 'tr-named' | 'named' | 'iso' | 'slash' | 'dot';
 }
 
 interface ExtractedNumber {
   raw: string;
   start: number;
   end: number;
+  /** The number of a month, 5月: other languages write its name. */
+  isMonth: boolean;
   candidates: number[]; // Possible numeric interpretations (handles 1,250 vs 1.250)
 }
 
@@ -139,11 +153,6 @@ function escapeRegex(input: string): string {
   return input.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-const MONTH_PATTERN = Object.keys(MONTH_MAP)
-  .sort((a, b) => b.length - a.length)
-  .map(escapeRegex)
-  .join('|');
-
 const TR_MONTH_KEYS = new Set([
   'ocak',
   'şubat',
@@ -166,14 +175,59 @@ const TR_MONTH_KEYS = new Set([
 ]);
 
 const ISO_DATE_RE = /\b(\d{4})([-/.])(\d{1,2})\2(\d{1,2})\b/g;
-const EN_NAMED_DATE_RE = new RegExp(
-  `(?<![\\p{L}\\p{N}])(${MONTH_PATTERN})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,\\s*|\\s+)(\\d{4})(?![\\p{L}\\p{N}])`,
-  'giu'
-);
-const DMY_NAMED_DATE_RE = new RegExp(
-  `(?<![\\p{L}\\p{N}])(\\d{1,2})\\s+(${MONTH_PATTERN})\\.?\\s+(\\d{4})(?![\\p{L}\\p{N}])`,
-  'giu'
-);
+/** 2026年5月14日, 2026년 5월 14일 */
+const CJK_DATE_RE = /(\d{4})\s*[年년]\s*(\d{1,2})\s*[月월]\s*(\d{1,2})\s*[日일号]/g;
+/** 14. 5. 2026 (Czech), 2026. 5. 14. (Korean, Hungarian) */
+const SPACED_DMY_DATE_RE = /(?<!\d)(\d{1,2})\.\s(\d{1,2})\.\s(\d{4})(?!\d)/g;
+const SPACED_YMD_DATE_RE = /(?<!\d)(\d{4})\.\s(\d{1,2})\.\s(\d{1,2})(?!\d)/g;
+
+interface NamedDatePatterns {
+  months: ReadonlyMap<string, number>;
+  monthFirst: RegExp;
+  dayFirst: RegExp;
+  yearFirst: RegExp;
+}
+
+const namedDatePatterns = new Map<LanguageCode | undefined, NamedDatePatterns>();
+
+/** Dates with a month name: English and Turkish ones, and those of the language. */
+function namedDatesOf(lang: LanguageCode | undefined): NamedDatePatterns {
+  const cached = namedDatePatterns.get(lang);
+  if (cached) return cached;
+  const months = new Map([
+    ...Object.entries(MONTH_MAP),
+    ...(lang && lang !== 'TR' && lang !== 'EN' ? monthNamesOf(lang) : []),
+  ]);
+  const month = [...months.keys()]
+    .sort((a, b) => b.length - a.length)
+    .map(escapeRegex)
+    .join('|');
+  const patterns = {
+    months,
+    monthFirst: new RegExp(
+      `(?<![\\p{L}\\p{N}])(${month})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,\\s*|\\s+)(\\d{4})(?![\\p{L}\\p{N}])`,
+      'giu'
+    ),
+    dayFirst: new RegExp(
+      `(?<![\\p{L}\\p{N}])(\\d{1,2})(?:er|[.º°])?\\s+(?:de\\s+)?(${month})\\.?,?\\s+(?:de\\s+|del\\s+)?(\\d{4})(?![\\p{L}\\p{N}])`,
+      'giu'
+    ),
+    yearFirst: new RegExp(
+      `(?<![\\p{L}\\p{N}])(\\d{4})\\.?\\s+(${month})\\.?\\s+(\\d{1,2})(?!\\d)`,
+      'giu'
+    ),
+  };
+  namedDatePatterns.set(lang, patterns);
+  return patterns;
+}
+
+function monthNumber(
+  name: string,
+  months: ReadonlyMap<string, number>
+): number | undefined {
+  return months.get(name.toLocaleLowerCase('tr-TR')) ?? months.get(name.toLowerCase());
+}
+
 const NUMERIC_DATE_RE = /\b(\d{1,2})([-/.])(\d{1,2})\2(\d{2,4})\b/g;
 
 function normalizeYear(rawYear: number): number {
@@ -183,7 +237,9 @@ function normalizeYear(rawYear: number): number {
   return rawYear;
 }
 
-function extractDates(text: string): ExtractedDate[] {
+function extractDates(original: string, lang?: LanguageCode): ExtractedDate[] {
+  const text = toAsciiDigits(original);
+  const { months, monthFirst, dayFirst, yearFirst } = namedDatesOf(lang);
   const results: ExtractedDate[] = [];
   const occupied: Array<[number, number]> = [];
 
@@ -194,7 +250,7 @@ function extractDates(text: string): ExtractedDate[] {
     if (d.month < 1 || d.month > 12 || d.day < 1 || d.day > 31) return;
     if (isOverlapping(d.start, d.end)) return;
     occupied.push([d.start, d.end]);
-    results.push(d);
+    results.push({ ...d, raw: original.slice(d.start, d.end) });
   };
 
   // 1. ISO dates: YYYY-MM-DD, YYYY/MM/DD, YYYY.MM.DD
@@ -211,9 +267,48 @@ function extractDates(text: string): ExtractedDate[] {
     });
   }
 
+  for (const m of text.matchAll(CJK_DATE_RE)) {
+    const start = m.index ?? 0;
+    addMatch({
+      raw: m[0],
+      start,
+      end: start + m[0].length,
+      year: Number(m[1]),
+      month: Number(m[2]),
+      day: Number(m[3]),
+      style: 'named',
+    });
+  }
+
+  for (const m of text.matchAll(SPACED_YMD_DATE_RE)) {
+    const start = m.index ?? 0;
+    addMatch({
+      raw: m[0],
+      start,
+      end: start + m[0].length,
+      year: Number(m[1]),
+      month: Number(m[2]),
+      day: Number(m[3]),
+      style: 'iso',
+    });
+  }
+
+  for (const m of text.matchAll(SPACED_DMY_DATE_RE)) {
+    const start = m.index ?? 0;
+    addMatch({
+      raw: m[0],
+      start,
+      end: start + m[0].length,
+      year: Number(m[3]),
+      month: Number(m[2]),
+      day: Number(m[1]),
+      style: 'dot',
+    });
+  }
+
   // 2. Named Month DD, YYYY (e.g., "May 14, 2026" or "May 14th, 2026")
-  for (const m of text.matchAll(EN_NAMED_DATE_RE)) {
-    const month = MONTH_MAP[m[1].toLocaleLowerCase('tr-TR')];
+  for (const m of text.matchAll(monthFirst)) {
+    const month = monthNumber(m[1], months);
     if (!month) continue;
     const start = m.index ?? 0;
     addMatch({
@@ -223,14 +318,14 @@ function extractDates(text: string): ExtractedDate[] {
       year: Number(m[3]),
       month,
       day: Number(m[2]),
-      style: 'en-named',
+      style: 'named',
     });
   }
 
   // 3. DD Month YYYY (e.g., "14 Mayıs 2026", "14 May 2026")
-  for (const m of text.matchAll(DMY_NAMED_DATE_RE)) {
+  for (const m of text.matchAll(dayFirst)) {
     const monthKey = m[2].toLocaleLowerCase('tr-TR');
-    const month = MONTH_MAP[monthKey];
+    const month = monthNumber(m[2], months);
     if (!month) continue;
     const start = m.index ?? 0;
     addMatch({
@@ -240,7 +335,23 @@ function extractDates(text: string): ExtractedDate[] {
       year: Number(m[3]),
       month,
       day: Number(m[1]),
-      style: TR_MONTH_KEYS.has(monthKey) ? 'tr-named' : 'en-named',
+      style: TR_MONTH_KEYS.has(monthKey) ? 'tr-named' : 'named',
+    });
+  }
+
+  // YYYY Month DD (Hungarian)
+  for (const m of text.matchAll(yearFirst)) {
+    const month = monthNumber(m[2], months);
+    if (!month) continue;
+    const start = m.index ?? 0;
+    addMatch({
+      raw: m[0],
+      start,
+      end: start + m[0].length,
+      year: Number(m[1]),
+      month,
+      day: Number(m[3]),
+      style: 'named',
     });
   }
 
@@ -286,7 +397,14 @@ function datesEqual(a: ExtractedDate, b: ExtractedDate): boolean {
   );
 }
 
-function formatDateMatchingStyle(srcDate: ExtractedDate, targetStyle: ExtractedDate['style']): string {
+function formatDateMatchingStyle(
+  srcDate: ExtractedDate,
+  targetStyle: ExtractedDate['style'],
+  targetLang: LanguageCode = 'TR'
+): string {
+  if (targetLang !== 'TR' && (targetStyle === 'named' || targetStyle === 'tr-named')) {
+    return formatLongDate(srcDate, targetLang);
+  }
   const dd = String(srcDate.day).padStart(2, '0');
   const mm = String(srcDate.month).padStart(2, '0');
   switch (targetStyle) {
@@ -302,6 +420,16 @@ function formatDateMatchingStyle(srcDate: ExtractedDate, targetStyle: ExtractedD
       return `${srcDate.day} ${TR_MONTH_NAMES[srcDate.month]} ${srcDate.year}`;
   }
 }
+
+const NUMBER = '\\d+(?:[.,]\\d+)*';
+const NUMBER_RE = new RegExp(
+  `${TOKEN_START}(?:\\d{1,3}(?:[\\u00a0\\u202f]\\d{3})+(?!\\d)(?:[.,]\\d+)*|${NUMBER})`,
+  'gu'
+);
+const SPACE_GROUPED_NUMBER_RE = new RegExp(
+  `${TOKEN_START}(?:\\d{1,3}(?:[ \\u00a0\\u202f]\\d{3})+(?!\\d)(?:[.,]\\d+)*|${NUMBER})`,
+  'gu'
+);
 
 function parseNumberCandidates(raw: string): number[] {
   const hasDot = raw.includes('.');
@@ -344,7 +472,11 @@ function parseNumberCandidates(raw: string): number[] {
   return Number.isFinite(asDecimal) ? [asDecimal] : [];
 }
 
-function extractNumbers(text: string, dateSpans: Array<[number, number]>): ExtractedNumber[] {
+function extractNumbers(
+  text: string,
+  dateSpans: Array<[number, number]>,
+  allowSpaceGroups = false
+): ExtractedNumber[] {
   // Mask out date spans so date digits aren't double-checked as standalone numbers
   const chars = text.split('');
   for (const [start, end] of dateSpans) {
@@ -355,18 +487,19 @@ function extractNumbers(text: string, dateSpans: Array<[number, number]>): Extra
   const masked = chars.join('');
 
   const results: ExtractedNumber[] = [];
-  const numRe = /(?<![\p{L}\p{N}])\d+(?:[.,]\d+)*/gu;
+  const numRe = allowSpaceGroups ? SPACE_GROUPED_NUMBER_RE : NUMBER_RE;
 
-  for (const m of masked.matchAll(numRe)) {
-    const raw = m[0];
+  for (const m of toAsciiDigits(masked).matchAll(numRe)) {
     const start = m.index ?? 0;
-    const candidates = parseNumberCandidates(raw);
+    const raw = masked.slice(start, start + m[0].length);
+    const candidates = parseNumberCandidates(m[0].replace(/\s/g, ''));
     if (candidates.length > 0) {
       results.push({
         raw,
         start,
         end: start + raw.length,
         candidates,
+        isMonth: /^\s*[月월]/.test(masked.slice(start + raw.length)),
       });
     }
   }
@@ -378,19 +511,30 @@ function numbersMatch(a: ExtractedNumber, b: ExtractedNumber): boolean {
   return a.candidates.some((av) => b.candidates.some((bv) => Math.abs(av - bv) < 1e-9));
 }
 
-function formatNumberForTurkish(rawSourceNumber: string): string {
-  // Convert US decimal style (e.g., 149.90) to TR comma decimal if applicable
-  if (/^\d+\.\d{1,2}$/.test(rawSourceNumber)) {
-    return rawSourceNumber.replace('.', ',');
+/** The source number as the target text would write it. */
+function formatNumberForTarget(
+  rawSourceNumber: string,
+  replaced: string,
+  targetLang: LanguageCode = 'TR'
+): string {
+  let number = toAsciiDigits(rawSourceNumber);
+  if (usesDecimalComma(targetLang) && /^\d+\.\d{1,2}$/.test(number)) {
+    number = number.replace('.', ',');
   }
-  return rawSourceNumber;
+  if (!/[\u0660-\u0669]/.test(replaced)) return number;
+  return number
+    .replace(/\d/g, (digit) => String.fromCharCode(0x660 + Number(digit)))
+    .replace(/\./g, '\u066b')
+    .replace(/,/g, '\u066c');
 }
 
 function replaceAtSpan(text: string, start: number, end: number, replacement: string): string {
   return text.slice(0, start) + replacement + text.slice(end);
 }
 
-const URL_RE = /(?:https?:\/\/|www\.)[^\s<>'")\]]+/gi;
+// Chinese, Japanese and Korean text may follow a link without a space
+const URL_RE =
+  /(?:https?:\/\/|www\.)[^\s<>'")\]\u3000-\u30ff\u3400-\u9fff\uac00-\ud7af\uff00-\uffef]+/gi;
 const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
 
 const ORDINAL_OR_UNIT_RE =
@@ -442,7 +586,7 @@ function extractUrlsAndEmails(text: string): {
 
   for (const m of text.matchAll(URL_RE)) {
     const start = m.index ?? 0;
-    const raw = m[0].replace(/[.,;:!?)]+$/, '');
+    const raw = m[0].replace(/[.,;:!?)»”…،؛؟]+$/, '');
     if (!raw || seenSpan(start, start + raw.length)) continue;
     spans.push([start, start + raw.length]);
     items.push(raw.toLowerCase());
@@ -456,8 +600,10 @@ function extractAlphanumericCodes(text: string): string[] {
   const { spans } = extractUrlsAndEmails(tagMasked);
   const cleaned = maskSpansWithSpaces(tagMasked, spans);
 
-  const re =
-    /(?<![\p{L}\p{N}])(?=[A-Za-z0-9_-]*[A-Za-z])(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*(?![\p{L}\p{N}])/gu;
+  const re = new RegExp(
+    `${TOKEN_START}(?=[A-Za-z0-9_-]*[A-Za-z])(?=[A-Za-z0-9_-]*\\d)[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*${TOKEN_END}`,
+    'gu'
+  );
   const codes: string[] = [];
   for (const m of cleaned.matchAll(re)) {
     const token = m[0];
@@ -468,12 +614,19 @@ function extractAlphanumericCodes(text: string): string[] {
 }
 
 function findUnpairedBrackets(source: string, target: string): string[] {
-  const cleanSrc = stripInlineTagsToPlain(source);
-  const cleanTgt = stripInlineTagsToPlain(target);
+  // Full-width brackets close the same pairs
+  const clean = (text: string) =>
+    stripInlineTagsToPlain(text).replace(/（/g, '(').replace(/）/g, ')');
+  const cleanSrc = clean(source);
+  const cleanTgt = clean(target);
   const pairs: Array<[string, string, string]> = [
     ['(', ')', '()'],
     ['[', ']', '[]'],
     ['{', '}', '{}'],
+    ['「', '」', '「」'],
+    ['『', '』', '『』'],
+    ['【', '】', '【】'],
+    ['《', '》', '《》'],
   ];
 
   const countChar = (s: string, ch: string) => {
@@ -494,7 +647,15 @@ function findUnpairedBrackets(source: string, target: string): string[] {
   return issues;
 }
 
-function findUnpairedQuotes(source: string, target: string): string[] {
+const LOW_OR_SAME_QUOTES = new Set<LanguageCode | undefined>([
+  'BG', 'CS', 'DA', 'DE', 'FI', 'HU', 'PL', 'RO', 'RU', 'SV', 'UK',
+]);
+
+function findUnpairedQuotes(
+  source: string,
+  target: string,
+  targetLang?: LanguageCode
+): string[] {
   const cleanSrc = stripInlineTagsToPlain(source);
   const cleanTgt = stripInlineTagsToPlain(target);
   const countChar = (s: string, ch: string) => {
@@ -522,7 +683,11 @@ function findUnpairedQuotes(source: string, target: string): string[] {
   // Curly double quotes “ ”
   const tgtCurlyDiff = countChar(cleanTgt, '“') - countChar(cleanTgt, '”');
   const srcCurlyDiff = countChar(cleanSrc, '“') - countChar(cleanSrc, '”');
-  if (tgtCurlyDiff !== 0 && tgtCurlyDiff !== srcCurlyDiff) {
+  if (LOW_OR_SAME_QUOTES.has(targetLang) || cleanTgt.includes('„')) {
+    // „…“, „…” and ”…”: the same mark opens in one language and closes in another
+    const marks = (text: string) => (text.match(/[„“”]/g) ?? []).length;
+    if (marks(cleanTgt) % 2 !== 0 && marks(cleanSrc) % 2 === 0) problems.push('“”');
+  } else if (tgtCurlyDiff !== 0 && tgtCurlyDiff !== srcCurlyDiff) {
     problems.push('“”');
   }
 
@@ -577,8 +742,10 @@ function extractCamelCaseWords(text: string): string[] {
   const tagMasked = maskTagsForNumberCheck(text);
   const { spans } = extractUrlsAndEmails(tagMasked);
   const cleaned = maskSpansWithSpaces(tagMasked, spans);
-  const re =
-    /(?<![\p{L}\p{N}])(?:[a-z]+[A-Z][a-zA-Z0-9]*|[A-Z][a-z]+[A-Z][a-zA-Z0-9]*)(?![\p{L}\p{N}])/gu;
+  const re = new RegExp(
+    `${TOKEN_START}(?:[a-z]+[A-Z][a-zA-Z0-9]*|[A-Z][a-z]+[A-Z][a-zA-Z0-9]*)${TOKEN_END}`,
+    'gu'
+  );
   const found = new Set<string>();
   for (const m of cleaned.matchAll(re)) {
     found.add(m[0]);
@@ -595,12 +762,14 @@ function extractAllCapsWords(text: string): string[] {
   const lettersOnly = cleaned.replace(/[^\p{L}]/gu, '');
   if (
     lettersOnly.length >= 4 &&
+    // Scripts without capitals are never "all caps"
+    !/\p{Lo}/u.test(lettersOnly) &&
     lettersOnly === lettersOnly.toLocaleUpperCase('tr-TR')
   ) {
     return [];
   }
 
-  const re = /(?<![\p{L}\p{N}])\p{Lu}{2,}(?![\p{L}\p{N}])/gu;
+  const re = new RegExp(`${TOKEN_START}\\p{Lu}{2,}${TOKEN_END}`, 'gu');
   const found = new Set<string>();
   for (const m of cleaned.matchAll(re)) {
     found.add(m[0]);
@@ -616,7 +785,7 @@ function targetContainsTokenWithInflection(
   const flags = caseSensitive ? 'u' : 'iu';
   const escaped = escapeRegex(token);
   const re = new RegExp(
-    `(?<![\\p{L}\\p{N}])${escaped}(?:['’]?[\\p{L}]*)?(?![\\p{L}\\p{N}])`,
+    `${TOKEN_START}${escaped}(?:['’]?[\\p{L}]*)?${TOKEN_END}`,
     flags
   );
   return re.test(target);
@@ -806,8 +975,8 @@ export function runDeterministicQa(
     if (qaSettings.checkNumbersAndDates) {
     const rawSrc = segment.source;
     const rawTgt = segment.target;
-    const srcDates = extractDates(rawSrc);
-    const tgtDates = extractDates(rawTgt);
+    const srcDates = extractDates(rawSrc, sourceLang);
+    const tgtDates = extractDates(rawTgt, targetLang);
 
     const matchedTgtDateIndices = new Set<number>();
     const missingSrcDates: ExtractedDate[] = [];
@@ -844,7 +1013,11 @@ export function runDeterministicQa(
 
       let suggestedFix: string | undefined;
       if (missingSrcDates.length === 1 && extraTgtDates.length === 1) {
-        const replacement = formatDateMatchingStyle(missingSrcDates[0], extraTgtDates[0].style);
+        const replacement = formatDateMatchingStyle(
+          missingSrcDates[0],
+          extraTgtDates[0].style,
+          targetLang
+        );
         suggestedFix = replaceAtSpan(
           segment.target,
           extraTgtDates[0].start,
@@ -869,13 +1042,17 @@ export function runDeterministicQa(
     const srcUrlSpans = extractUrlsAndEmails(rawSrc).spans;
     const tgtUrlSpans = extractUrlsAndEmails(rawTgt).spans;
 
+    const allowSpaceGroups =
+      groupsWithSpaces(sourceLang) || groupsWithSpaces(targetLang);
     const srcNumbers = extractNumbers(
       maskSpansWithSpaces(maskTagsForNumberCheck(rawSrc), srcUrlSpans),
-      srcDates.map((d) => [d.start, d.end])
+      srcDates.map((d) => [d.start, d.end]),
+      allowSpaceGroups
     );
     const tgtNumbers = extractNumbers(
       maskSpansWithSpaces(maskTagsForNumberCheck(rawTgt), tgtUrlSpans),
-      tgtDates.map((d) => [d.start, d.end])
+      tgtDates.map((d) => [d.start, d.end]),
+      allowSpaceGroups
     );
 
     const matchedTgtNumIndices = new Set<number>();
@@ -887,12 +1064,15 @@ export function runDeterministicQa(
       );
       if (matchIdx !== -1) {
         matchedTgtNumIndices.add(matchIdx);
-      } else {
+      } else if (!sn.isMonth || /[月월]/.test(rawTgt)) {
         missingSrcNums.push(sn);
       }
     }
 
-    const extraTgtNums = tgtNumbers.filter((_, idx) => !matchedTgtNumIndices.has(idx));
+    const extraTgtNums = tgtNumbers.filter(
+      (tn, idx) =>
+        !matchedTgtNumIndices.has(idx) && (!tn.isMonth || /[月월]/.test(rawSrc))
+    );
 
     if (missingSrcNums.length > 0 || extraTgtNums.length > 0) {
       const parts: string[] = [];
@@ -913,7 +1093,11 @@ export function runDeterministicQa(
 
       let suggestedFix: string | undefined;
       if (missingSrcNums.length === 1 && extraTgtNums.length === 1) {
-        const replacement = formatNumberForTurkish(missingSrcNums[0].raw);
+        const replacement = formatNumberForTarget(
+          missingSrcNums[0].raw,
+          extraTgtNums[0].raw,
+          targetLang
+        );
         suggestedFix = replaceAtSpan(
           segment.target,
           extraTgtNums[0].start,
@@ -937,8 +1121,14 @@ export function runDeterministicQa(
     }
 
     // 3. Length Anomaly Check
-    if (qaSettings.checkLengthAnomaly && src.length >= 18) {
-      const ratio = tgt.length / src.length;
+    const srcLength = comparableLength(src);
+    if (qaSettings.checkLengthAnomaly && srcLength >= 18) {
+      const tgtLength = comparableLength(tgt);
+      const weighted =
+        srcLength !== src.length || tgtLength !== tgt.length
+          ? '; Çince, Japonca ve Korece harfler 2–3 sayılır'
+          : '';
+      const ratio = tgtLength / srcLength;
       const pct = Math.round(ratio * 100);
       const minRatio = qaSettings.minLengthRatioPct / 100;
       const maxRatio = qaSettings.maxLengthRatioPct / 100;
@@ -952,7 +1142,7 @@ export function runDeterministicQa(
           categoryLabel: CATEGORY_LABELS.length_anomaly,
           severity: 'warning',
           title: 'Hedef metin aşırı kısa',
-          description: `Hedef metin, kaynak metnin yalnızca %${pct}'i uzunluğunda (${tgt.length} / ${src.length} karakter; alt sınır: %${qaSettings.minLengthRatioPct}). Atlanmış bilgi veya eksik çeviri olabilir.`,
+          description: `Hedef metin, kaynak metnin yalnızca %${pct}'i uzunluğunda (${tgtLength} / ${srcLength} karakter; alt sınır: %${qaSettings.minLengthRatioPct}${weighted}). Atlanmış bilgi veya eksik çeviri olabilir.`,
         });
       } else if (ratio > maxRatio) {
         pushIssue({
@@ -963,7 +1153,7 @@ export function runDeterministicQa(
           categoryLabel: CATEGORY_LABELS.length_anomaly,
           severity: 'warning',
           title: 'Hedef metin aşırı uzun',
-          description: `Hedef metin, kaynak metnin %${pct}'i uzunluğunda (${tgt.length} / ${src.length} karakter; üst sınır: %${qaSettings.maxLengthRatioPct}). Gereksiz ekleme veya tekrar bulunabilir.`,
+          description: `Hedef metin, kaynak metnin %${pct}'i uzunluğunda (${tgtLength} / ${srcLength} karakter; üst sınır: %${qaSettings.maxLengthRatioPct}${weighted}). Gereksiz ekleme veya tekrar bulunabilir.`,
         });
       }
     }
@@ -1009,7 +1199,8 @@ export function runDeterministicQa(
         if (
           srcTrim &&
           matchesGlossaryTermInText(src, srcTrim, effectiveSrcLang) &&
-          !hasTarget
+          !hasTarget &&
+          !hasInflectedTerm(tgt, tgtTrim, effectiveTgtLang)
         ) {
           let suggestedFix: string | undefined;
           const normSrcTerm = normalizeForSearch(srcTrim, effectiveSrcLang);
@@ -1236,7 +1427,11 @@ export function runDeterministicQa(
 
     // 4h. Unpaired Quotes Check (Xbench #9 — "", '', «», “”)
     if (qaSettings.checkUnpairedQuotes) {
-      const unpairedQuotes = findUnpairedQuotes(segment.source, segment.target);
+      const unpairedQuotes = findUnpairedQuotes(
+        segment.source,
+        segment.target,
+        targetLang
+      );
       if (unpairedQuotes.length > 0) {
         pushIssue({
           segmentId: segment.id,

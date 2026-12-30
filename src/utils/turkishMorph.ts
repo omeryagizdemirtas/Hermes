@@ -1,5 +1,7 @@
 import type { GlossaryTerm, LanguageCode } from '../types/qa';
+import { hasHangul, hasUnspacedChars } from './scripts';
 import {
+  findNormalizedWordMatches,
   containsTurkishSpecificChars,
   isTurkicLang,
   normalizeForSearch,
@@ -910,9 +912,17 @@ export function matchesGlossaryTermInText(
     containsTurkishSpecificChars(text);
   const effectiveLang = useTurkish ? 'tr' : (lang ?? 'en');
 
-  const normText = normalizeForSearch(text, effectiveLang);
-  const normTerm = normalizeForSearch(trimmedTerm, effectiveLang);
+  // Azerbaijani suffixes follow the Turkish ones, with ə for e and q for a hard k
+  const toTurkishLetters = (norm: string) =>
+    /^az/i.test(lang ?? '') ? norm.replace(/ə/g, 'e').replace(/q/g, 'k') : norm;
+  const normText = toTurkishLetters(normalizeForSearch(text, effectiveLang));
+  const normTerm = toTurkishLetters(normalizeForSearch(trimmedTerm, effectiveLang));
   if (!normText || !normTerm) return false;
+
+  // No spaces to find words by, or particles written on them
+  if (hasUnspacedChars(normTerm) || hasHangul(normTerm)) {
+    return findNormalizedWordMatches(text, [normTerm], effectiveLang).length > 0;
+  }
 
   const termWords = tokenizeNormalizedWords(normTerm).map((t) => t.word);
   if (termWords.length === 0) return false;
@@ -948,6 +958,30 @@ export function matchesGlossaryTermInText(
   }
 
   return false;
+}
+
+/** Languages the strict matcher knows, or that have no endings to allow for. */
+const EXACT_TERM_LANGS = /^(?:tr|en|zh|ja|ko)/i;
+
+/**
+ * Whether the text holds the term with other endings: программы for программа.
+ * It also accepts some related words, so it may only silence a warning.
+ */
+export function hasInflectedTerm(text: string, term: string, lang: string): boolean {
+  if (EXACT_TERM_LANGS.test(lang)) return false;
+  const words = (value: string) =>
+    tokenizeNormalizedWords(normalizeForSearch(value, lang)).map((t) => t.word);
+  const termWords = words(term);
+  const textWords = words(text);
+  if (termWords.length === 0) return false;
+  const isForm = (word: string, base: string) => {
+    if (word === base) return true;
+    const stem = base.slice(0, Math.max(3, base.length - 2));
+    return base.length > 3 && word.startsWith(stem) && word.length <= base.length + 4;
+  };
+  return textWords.some((_, i) =>
+    termWords.every((base, j) => i + j < textWords.length && isForm(textWords[i + j], base))
+  );
 }
 
 /**

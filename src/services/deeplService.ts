@@ -22,7 +22,11 @@ async function call<T>(command: string, args?: Record<string, unknown>): Promise
 }
 
 /** DeepL wants a variant for some targets; as a source the plain code is enough. */
-const TARGET_VARIANTS: Partial<Record<LanguageCode, string>> = { EN: 'EN-US' };
+const TARGET_VARIANTS: Partial<Record<LanguageCode, string>> = {
+  EN: 'EN-US',
+  PT: 'PT-PT',
+  ZH: 'ZH-HANS',
+};
 
 /** `prefer_*` is ignored for languages without a formal register, instead of failing. */
 const FORMALITY: Partial<Record<AiToneProfile, string>> = {

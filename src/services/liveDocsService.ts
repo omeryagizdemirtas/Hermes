@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { matchesTmLangPair, toTmLang, type TmDiffPart } from '../types/qa';
+import { splitWords } from '../utils/scripts';
 import { normalizeForSearch } from '../utils/textNorm';
 import { computeTmDiffParts } from '../utils/wordDiff';
 import {
@@ -7,7 +8,6 @@ import {
   isTauriRuntime,
   normalizeTmText,
   resolveFallbackLang,
-  tokenizeWords,
 } from './tmService';
 
 export interface LiveDocPair {
@@ -187,7 +187,7 @@ export async function searchLiveDocs(
   const norm = normalizeForSearch(query, lang);
   if (!norm) return [];
   const chars = Array.from(norm);
-  const words = tokenizeWords(norm);
+  const words = splitWords(norm);
   const matches: LiveDocMatch[] = [];
   for (const doc of docsForPair(sourceLang, targetLang)) {
     if (!isDocVisible(doc, memoryIds)) continue;

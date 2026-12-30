@@ -1,3 +1,4 @@
+import { sentenceGap } from './scripts';
 import type { ProjectFile, Segment } from '../types/qa';
 import { fileBounds, fileIdOf } from './projectFiles';
 import { parseAtomicTags, type AtomicTagKind } from './atomicTags';
@@ -108,4 +109,15 @@ export function readingParts(text: string): ReadingPart[] {
 export function estimateParagraphHeight(paragraph: Segment[] | undefined): number {
   const length = paragraph?.reduce((sum, s) => sum + s.target.length + 1, 0) ?? 0;
   return 16 + Math.max(1, Math.ceil(length / 78)) * 29;
+}
+
+/** What to draw between two sentences of a paragraph. */
+export function joinBetween(
+  previous: Pick<Segment, 'target'>,
+  next: { target: string; meta?: Pick<NonNullable<Segment['meta']>, 'joinWithPrev'> }
+): string {
+  if (next.meta?.joinWithPrev === '\n') return '\n';
+  // An untranslated sentence is shown as a note, which needs its space
+  if (!previous.target.trim() || !next.target.trim()) return ' ';
+  return sentenceGap(previous.target, next.target);
 }

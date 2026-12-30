@@ -7,6 +7,7 @@ import type {
 } from '../types/qa';
 import { computeSrtDurationSec } from './formats/srtFormat';
 import { fileBounds, fileIdOf, isFileProject } from './projectFiles';
+import { sentenceGap } from './scripts';
 import { reconstructSourceText, reconstructTargetText } from './segmenter';
 
 export type StructuralFormat = ImportedFileFormat | 'po' | 'txt';
@@ -373,7 +374,8 @@ export function findSmartSplitPosition(text: string): number {
   };
 
   // 1. Sentence-ending punctuation followed by whitespace, or explicit line break (\n)
-  const boundaryRe = /([.?!…]+["'”’)\]]*)(?=[ \t]+\S)|(\r?\n)/g;
+  const boundaryRe =
+    /([.?!…؟۔]+["'”’“»)\]]*(?=[ \t]+\S)|[。！？]+[」』）】”’》〉]*(?=\s*\S))|(\r?\n)/g;
   let fallbackAbbrevPos: number | null = null;
 
   for (const m of text.matchAll(boundaryRe)) {
@@ -399,7 +401,7 @@ export function findSmartSplitPosition(text: string): number {
         token.length === 1 ||
         COMMON_ABBREVIATIONS.has(token) ||
         (/^\d+$/.test(token) &&
-          /^[a-zçğıöşü]/.test(text.slice(candidatePos).trimStart()))
+          /^\p{Ll}/u.test(text.slice(candidatePos).trimStart()))
       ) {
         if (fallbackAbbrevPos === null) {
           fallbackAbbrevPos = candidatePos;
@@ -872,7 +874,7 @@ function smartJoinTexts(
   ) {
     return `${textA.trimEnd()}\n${textB.trimStart()}`;
   }
-  return `${textA.trimEnd()} ${textB.trimStart()}`;
+  return `${textA.trimEnd()}${sentenceGap(textA, textB)}${textB.trimStart()}`;
 }
 
 /** Numeric bracket markers (`[12]`) in `source` that are literal text (e.g. citations), not tags. */

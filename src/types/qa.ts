@@ -50,7 +50,31 @@ export interface ErrorSpanAnnotation {
 
 export type IssueEngine = 'deterministic' | 'ai';
 
-export type LanguageCode = 'EN' | 'TR' | 'JA' | 'DE' | 'FR' | 'ES';
+export type LanguageCode =
+  | 'EN'
+  | 'TR'
+  | 'DE'
+  | 'FR'
+  | 'ES'
+  | 'JA'
+  | 'AR'
+  | 'AZ'
+  | 'BG'
+  | 'CS'
+  | 'DA'
+  | 'EL'
+  | 'FI'
+  | 'HU'
+  | 'IT'
+  | 'KO'
+  | 'NL'
+  | 'PL'
+  | 'PT'
+  | 'RO'
+  | 'RU'
+  | 'SV'
+  | 'UK'
+  | 'ZH';
 
 export interface LanguageOption {
   code: LanguageCode;
@@ -61,10 +85,28 @@ export interface LanguageOption {
 export const LANGUAGE_OPTIONS: LanguageOption[] = [
   { code: 'EN', label: 'İngilizce (EN)', iso: 'en-US' },
   { code: 'TR', label: 'Türkçe (TR)', iso: 'tr-TR' },
-  { code: 'JA', label: 'Japonca (JA)', iso: 'ja-JP' },
   { code: 'DE', label: 'Almanca (DE)', iso: 'de-DE' },
   { code: 'FR', label: 'Fransızca (FR)', iso: 'fr-FR' },
   { code: 'ES', label: 'İspanyolca (ES)', iso: 'es-ES' },
+  { code: 'AR', label: 'Arapça (AR)', iso: 'ar' },
+  { code: 'AZ', label: 'Azerbaycan Türkçesi (AZ)', iso: 'az-AZ' },
+  { code: 'BG', label: 'Bulgarca (BG)', iso: 'bg-BG' },
+  { code: 'CS', label: 'Çekçe (CS)', iso: 'cs-CZ' },
+  { code: 'ZH', label: 'Çince, Basitleştirilmiş (ZH)', iso: 'zh-CN' },
+  { code: 'DA', label: 'Danca (DA)', iso: 'da-DK' },
+  { code: 'NL', label: 'Felemenkçe (NL)', iso: 'nl-NL' },
+  { code: 'FI', label: 'Fince (FI)', iso: 'fi-FI' },
+  { code: 'SV', label: 'İsveççe (SV)', iso: 'sv-SE' },
+  { code: 'IT', label: 'İtalyanca (IT)', iso: 'it-IT' },
+  { code: 'JA', label: 'Japonca (JA)', iso: 'ja-JP' },
+  { code: 'KO', label: 'Korece (KO)', iso: 'ko-KR' },
+  { code: 'PL', label: 'Lehçe (PL)', iso: 'pl-PL' },
+  { code: 'HU', label: 'Macarca (HU)', iso: 'hu-HU' },
+  { code: 'PT', label: 'Portekizce (PT)', iso: 'pt-PT' },
+  { code: 'RO', label: 'Rumence (RO)', iso: 'ro-RO' },
+  { code: 'RU', label: 'Rusça (RU)', iso: 'ru-RU' },
+  { code: 'UK', label: 'Ukraynaca (UK)', iso: 'uk-UA' },
+  { code: 'EL', label: 'Yunanca (EL)', iso: 'el-GR' },
 ];
 
 export type TermDomain =

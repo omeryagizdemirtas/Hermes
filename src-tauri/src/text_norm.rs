@@ -21,6 +21,41 @@ pub fn is_turkic_lang(lang: Option<&str>) -> bool {
         || lower.starts_with("az_")
 }
 
+/// Kana and Han: written without spaces. Mirrors `UNSPACED` in `src/utils/scripts.ts`.
+pub fn is_unspaced(c: char) -> bool {
+    matches!(c,
+        '\u{3040}'..='\u{30ff}'
+        | '\u{3400}'..='\u{4dbf}'
+        | '\u{4e00}'..='\u{9fff}'
+        | '\u{f900}'..='\u{faff}'
+        | '\u{20000}'..='\u{3ffff}')
+}
+
+/// Words of a normalized text. Text without spaces has no visible words, so it
+/// is cut into overlapping character pairs. Mirrors `splitWords` in `scripts.ts`.
+pub fn split_words(norm: &str) -> Vec<&str> {
+    let mut words = Vec::new();
+    for run in norm.split(|c: char| !c.is_alphanumeric()).filter(|r| !r.is_empty()) {
+        let chars: Vec<(usize, char)> = run.char_indices().collect();
+        let end_of = |i: usize| chars.get(i + 1).map_or(run.len(), |(at, _)| *at);
+        let mut start = 0;
+        while start < chars.len() {
+            let unspaced = is_unspaced(chars[start].1);
+            let mut last = start;
+            while last + 1 < chars.len() && is_unspaced(chars[last + 1].1) == unspaced {
+                last += 1;
+            }
+            if unspaced && last > start {
+                words.extend((start..last).map(|i| &run[chars[i].0..end_of(i + 1)]));
+            } else {
+                words.push(&run[chars[start].0..end_of(last)]);
+            }
+            start = last + 1;
+        }
+    }
+    words
+}
+
 /// Heuristic helper used ONLY when migrating legacy rows that had no stored
 /// `source_lang` / `target_lang` metadata.
 pub fn contains_turkish_specific_chars(text: &str) -> bool {
@@ -132,6 +167,14 @@ mod tests {
             normalize_for_search("ISPARTA", Some("tr")),
             normalize_for_search("İSPARTA", Some("tr"))
         );
+    }
+
+    #[test]
+    fn splits_text_without_spaces_into_character_pairs() {
+        assert_eq!(split_words("save the file"), ["save", "the", "file"]);
+        assert_eq!(split_words("保存文件"), ["保存", "存文", "文件"]);
+        assert_eq!(split_words("使用api时。"), ["使用", "api", "时"]);
+        assert_eq!(split_words("파일을 저장"), ["파일을", "저장"]);
     }
 
     #[test]
