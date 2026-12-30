@@ -23,7 +23,8 @@ class GhostWidget extends WidgetType {
     span.className = 'hermes-cm-ghost';
     span.setAttribute('aria-hidden', 'true');
     span.setAttribute('data-testid', 'ghost-completion');
-    span.textContent = this.text;
+    // Drawn by CSS: text in the DOM would read as part of the translation
+    span.dataset.ghost = this.text;
     return span;
   }
 }

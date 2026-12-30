@@ -1925,7 +1925,7 @@ mod tests {
             ("Power off the device", "Cihazı kapatın", "TR"),
             ("The power supply is included", "Netzteil enthalten", "DE"),
         ] {
-            upsert_entry_inner(&mut conn, source, target, "P", Some("EN"), Some(tgt_lang))
+            upsert_entry_inner(&conn, source, target, "P", Some("EN"), Some(tgt_lang))
                 .expect("upsert");
         }
 

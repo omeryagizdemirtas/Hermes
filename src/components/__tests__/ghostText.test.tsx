@@ -23,7 +23,10 @@ describe('ghost completion', () => {
   it('is drawn after the caret without touching the document', () => {
     open('güç ');
     showGhostText(view, 'kaynağı');
-    expect(view.dom.querySelector('.hermes-cm-ghost')?.textContent).toBe('kaynağı');
+    const ghost = view.dom.querySelector<HTMLElement>('.hermes-cm-ghost');
+    expect(ghost?.dataset.ghost).toBe('kaynağı');
+    // Whoever reads the editor's text sees only the translation
+    expect(view.contentDOM.textContent).toBe('güç ');
     expect(view.state.doc.toString()).toBe('güç ');
     showGhostText(view, null);
     expect(view.dom.querySelector('.hermes-cm-ghost')).toBeNull();

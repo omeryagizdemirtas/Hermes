@@ -1,5 +1,10 @@
 import { useEffect, useRef } from 'react';
-import { history, historyKeymap, standardKeymap } from '@codemirror/commands';
+import {
+  history,
+  historyKeymap,
+  isolateHistory,
+  standardKeymap,
+} from '@codemirror/commands';
 import {
   Compartment,
   EditorState,
@@ -517,6 +522,8 @@ export function AtomicTargetEditor({
           changes: { from, to, insert: text },
           selection: { anchor: nextPos, head: nextPos },
           userEvent: 'input',
+          // Undo takes back the insertion alone, not the words typed before it
+          annotations: isolateHistory.of('full'),
         });
         view.contentDOM.focus({ preventScroll: true });
       },

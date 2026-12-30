@@ -61,6 +61,8 @@ export function useRowAutoSuggest({
   // Row-local CodeMirror handle & AutoSuggest state (isolated to this active row)
   const localHandleRef = useRef<TargetEditorHandle | null>(null);
   const suggestDismissedRef = useRef(false);
+  /** Text and caret after the last keystroke that may still get a completion. */
+  const lastTypedRef = useRef<{ value: string; caret: number } | null>(null);
   const [suggestState, setSuggestState] = useState<{
     items: AutoSuggestItem[];
     token: ActiveToken;
@@ -281,6 +283,7 @@ export function useRowAutoSuggest({
         if (nativeEvent.key === 'Tab') {
           localHandleRef.current?.insertTextAtCursor(ghost);
         } else {
+          lastTypedRef.current = null;
           localHandleRef.current?.setGhostText(null);
         }
         return true;
@@ -330,14 +333,27 @@ export function useRowAutoSuggest({
   /** Typing re-enables suggestions that were dismissed with Esc. */
   const handleTyped = (value: string, caretPos: number) => {
     suggestDismissedRef.current = false;
+    lastTypedRef.current = null;
     if (runAutoSuggest(value, caretPos, false)) return;
     // Deleting must not offer back what was just removed
     const isDeleting = value.length < segment.target.length;
+    if (!isDeleting) lastTypedRef.current = { value, caret: caretPos };
     const prediction = isDeleting
       ? null
       : predictCompletion(predictionIndex, value, caretPos);
     localHandleRef.current?.setGhostText(prediction?.suffix ?? null);
   };
+
+  // The TM answers a moment after a segment opens; a fast typist is already writing
+  useEffect(() => {
+    const typed = lastTypedRef.current;
+    const handle = localHandleRef.current;
+    if (!typed || !handle?.isFocused() || handle.getValue() !== typed.value) return;
+    const { start, end } = handle.getSelectionRange();
+    if (start !== typed.caret || end !== typed.caret) return;
+    const prediction = predictCompletion(predictionIndex, typed.value, typed.caret);
+    handle.setGhostText(prediction?.suffix ?? null);
+  }, [predictionIndex]);
 
   return {
     suggestState,
