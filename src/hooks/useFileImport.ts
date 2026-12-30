@@ -39,6 +39,8 @@ export interface UseFileImportOptions {
   onResetActiveQa: () => void;
   onHighlightSegment: (segmentId: string | null) => void;
   onSwitchToEditor: () => void;
+  /** Images are screenshots for the segment they were dropped on. */
+  onImagesDropped: (files: File[], dropTarget: Element) => void;
   showToast: NotifyFn;
 }
 
@@ -56,6 +58,7 @@ export function useFileImport({
   onResetActiveQa,
   onHighlightSegment,
   onSwitchToEditor,
+  onImagesDropped,
   showToast,
 }: UseFileImportOptions) {
   const [txtImportMode, setTxtImportMode] =
@@ -64,7 +67,7 @@ export function useFileImport({
     useState<PendingTxtImport | null>(null);
   const [pendingXlsxImport, setPendingXlsxImport] =
     useState<PendingXlsxImport | null>(null);
-  const [isDraggingFile, setIsDraggingFile] = useState(false);
+  const [dragging, setDragging] = useState<'file' | 'image' | null>(null);
   const dragDepthRef = useRef(0);
   const fileImportInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -97,6 +100,11 @@ export function useFileImport({
             confirmedSegmentIds: importedConfirmed,
             aiTranslatedSegmentIds: {},
             propagatedSegmentIds: {},
+            workMode: undefined,
+            revisionBaselines: {},
+            reviewedSegmentIds: {},
+            images: {},
+            segmentImageIds: {},
             lockedSegmentIds: {},
             segmentComments: {},
           }));
@@ -251,7 +259,10 @@ export function useFileImport({
     e.preventDefault();
     if (e.dataTransfer.types.includes('Files')) {
       dragDepthRef.current++;
-      setIsDraggingFile(true);
+      const items = [...e.dataTransfer.items];
+      const isImage =
+        items.length > 0 && items.every((i) => i.type.startsWith('image/'));
+      setDragging(isImage ? 'image' : 'file');
     }
   }, []);
 
@@ -266,22 +277,27 @@ export function useFileImport({
     e.preventDefault();
     dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
     if (dragDepthRef.current === 0) {
-      setIsDraggingFile(false);
+      setDragging(null);
     }
   }, []);
 
   const handleDrop = useCallback(
     (e: React.DragEvent<HTMLDivElement>) => {
-      e.preventDefault();
       dragDepthRef.current = 0;
-      setIsDraggingFile(false);
+      setDragging(null);
+      const files = [...e.dataTransfer.files];
+      if (files.length === 0) return;
+      // Runs in the capture phase: the text editor would insert the file's content
+      e.preventDefault();
+      e.stopPropagation();
 
-      const file = e.dataTransfer.files?.[0];
-      if (file) {
-        void handleImportTranslationFile(file);
+      if (files.every((f) => f.type.startsWith('image/'))) {
+        onImagesDropped(files, e.target as Element);
+      } else {
+        void handleImportTranslationFile(files[0]);
       }
     },
-    [handleImportTranslationFile]
+    [handleImportTranslationFile, onImagesDropped]
   );
 
   const triggerFileImport = useCallback(() => {
@@ -296,7 +312,7 @@ export function useFileImport({
     pendingXlsxImport,
     handleConfirmXlsxImport,
     cancelXlsxImport,
-    isDraggingFile,
+    dragging,
     fileImportInputRef,
     triggerFileImport,
     handleConfirmTxtImport,

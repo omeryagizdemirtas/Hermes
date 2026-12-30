@@ -1,6 +1,8 @@
 import { useCallback, useEffect, type RefObject } from 'react';
+import { EditorView } from '@codemirror/view';
 import type { TargetEditorHandle } from '../components/editor/AtomicTargetEditor';
 import type { Segment, TmMatch } from '../types/qa';
+import { cleanLookupQuery, wordAt } from '../utils/webLookup';
 import {
   resolveShortcutAction,
   TM_INSERT_ACTION_IDS,
@@ -89,11 +91,30 @@ export function getSelectedTextWithOrigin(): SelectedTextInfo {
   return { text: '', origin: 'other' };
 }
 
+/** What to look up on the web: the selection, or the word at the caret. */
+export function getLookupQuery(): string {
+  const { text } = getSelectedTextWithOrigin();
+  if (text) return cleanLookupQuery(text);
+  const activeEl = document.activeElement;
+  if (
+    activeEl instanceof HTMLTextAreaElement ||
+    (activeEl instanceof HTMLInputElement && activeEl.type !== 'password')
+  ) {
+    return wordAt(activeEl.value, activeEl.selectionStart ?? 0);
+  }
+  const editor =
+    activeEl instanceof HTMLElement ? EditorView.findFromDOM(activeEl) : null;
+  return editor
+    ? wordAt(editor.state.doc.toString(), editor.state.selection.main.head)
+    : '';
+}
+
 const GLOBAL_WORKSPACE_ACTIONS: readonly ShortcutActionId[] = [
   'toggle_guide',
   'toggle_sidebar',
   'run_qa',
   'concordance',
+  'web_lookup',
 ];
 
 const EDITOR_MODAL_ACTIONS: readonly ShortcutActionId[] = [
@@ -115,6 +136,16 @@ const SEGMENT_ACTIONS: readonly ShortcutActionId[] = [
   'ai_translate',
 ];
 
+/** Son Okuma: no bilingual tools, and nothing that needs the source column. */
+const PROOFREADING_ACTIONS: readonly ShortcutActionId[] = [
+  'confirm_next_unconfirmed',
+  'confirm_next',
+  'confirm_without_tm',
+  'insert_next_tag',
+  'toggle_lock',
+  'peek_source',
+];
+
 export interface UseGlobalEditorShortcutsOptions {
   bindings: ShortcutBindings;
   isEditorActive: boolean;
@@ -126,6 +157,7 @@ export interface UseGlobalEditorShortcutsOptions {
   onToggleSidebar: () => void;
   onRunQa: () => void;
   onOpenConcordance: (selectedText: string) => void;
+  onWebLookup: (query: string) => void;
   onApplyTmTarget: (targetText: string, label?: string) => void;
   onNotify?: (msg: string, variant?: 'success' | 'error' | 'info') => void;
 }
@@ -145,6 +177,7 @@ export function useGlobalEditorShortcuts({
   onToggleSidebar,
   onRunQa,
   onOpenConcordance,
+  onWebLookup,
   onApplyTmTarget,
   onNotify,
 }: UseGlobalEditorShortcutsOptions): void {
@@ -186,6 +219,11 @@ export function useGlobalEditorShortcuts({
           e.preventDefault();
           const { text } = getSelectedTextWithOrigin();
           onOpenConcordance(text);
+          return;
+        }
+        if (globalAction === 'web_lookup') {
+          e.preventDefault();
+          onWebLookup(getLookupQuery());
           return;
         }
       }
@@ -249,6 +287,7 @@ export function useGlobalEditorShortcuts({
     onToggleSidebar,
     onRunQa,
     onOpenConcordance,
+    onWebLookup,
     onApplyTmTarget,
     onNotify,
   ]);
@@ -275,6 +314,9 @@ export interface UseSegmentEditorShortcutsOptions {
   onConfirmSegmentWithoutTm: (segmentId: string) => void;
   onCopySourceToTarget: (segmentId: string) => void;
   onInsertNextTag: (segmentId: string) => void;
+  /** Reads sentence by sentence: confirming never skips one. */
+  isProofreading: boolean;
+  onTogglePeekSource: () => void;
   onSelectSegment: (segmentId: string) => void;
   onScrollAndFocusSegment?: (segmentId: string) => void;
   onNotify?: (msg: string) => void;
@@ -306,10 +348,14 @@ export function useSegmentEditorShortcuts({
   onConfirmSegmentWithoutTm,
   onCopySourceToTarget,
   onInsertNextTag,
+  isProofreading,
+  onTogglePeekSource,
   onSelectSegment,
   onScrollAndFocusSegment,
   onNotify,
 }: UseSegmentEditorShortcutsOptions) {
+  const segmentActions = isProofreading ? PROOFREADING_ACTIONS : SEGMENT_ACTIONS;
+
   const focusSegmentById = useCallback(
     (segmentId: string) => {
       if (onScrollAndFocusSegment) {
@@ -394,7 +440,9 @@ export function useSegmentEditorShortcuts({
       switch (action) {
         case 'confirm_next_unconfirmed':
           onConfirmSegment(segmentId, () =>
-            advanceToNextUnconfirmed(segmentId, visibleIdx)
+            isProofreading
+              ? advanceToImmediateNext(visibleIdx)
+              : advanceToNextUnconfirmed(segmentId, visibleIdx)
           );
           return true;
         case 'confirm_next':
@@ -402,7 +450,8 @@ export function useSegmentEditorShortcuts({
           return true;
         case 'confirm_without_tm':
           onConfirmSegmentWithoutTm(segmentId);
-          advanceToNextUnconfirmed(segmentId, visibleIdx);
+          if (isProofreading) advanceToImmediateNext(visibleIdx);
+          else advanceToNextUnconfirmed(segmentId, visibleIdx);
           return true;
         case 'copy_source_to_target':
           onCopySourceToTarget(segmentId);
@@ -422,6 +471,9 @@ export function useSegmentEditorShortcuts({
         case 'ai_translate':
           onPreTranslateSegment(segmentId);
           return true;
+        case 'peek_source':
+          onTogglePeekSource();
+          return true;
         default:
           return false;
       }
@@ -435,6 +487,8 @@ export function useSegmentEditorShortcuts({
       onRequestSplitSegment,
       onRequestMergeWithNext,
       onPreTranslateSegment,
+      isProofreading,
+      onTogglePeekSource,
       advanceToNextUnconfirmed,
       advanceToImmediateNext,
     ]
@@ -500,7 +554,7 @@ export function useSegmentEditorShortcuts({
 
       if (otherEditable || !highlightedSegmentId) return;
 
-      const segAction = resolveShortcutAction(e, bindings, SEGMENT_ACTIONS);
+      const segAction = resolveShortcutAction(e, bindings, segmentActions);
       if (segAction) {
         const list = visibleSegmentsRef.current ?? [];
         const visIdx = list.findIndex((s) => s.id === highlightedSegmentId);
@@ -517,6 +571,7 @@ export function useSegmentEditorShortcuts({
     highlightedSegmentId,
     isModalBlocking,
     visibleSegmentsRef,
+    segmentActions,
     executeEditorModalAction,
     executeSegmentAction,
   ]);
@@ -543,7 +598,7 @@ export function useSegmentEditorShortcuts({
       const segAction = resolveShortcutAction(
         nativeEvent,
         bindings,
-        SEGMENT_ACTIONS
+        segmentActions
       );
       if (segAction && executeSegmentAction(segAction, segmentId, visibleIdx)) {
         nativeEvent.preventDefault();
@@ -553,7 +608,13 @@ export function useSegmentEditorShortcuts({
 
       return false;
     },
-    [bindings, isModalBlocking, executeEditorModalAction, executeSegmentAction]
+    [
+      bindings,
+      isModalBlocking,
+      segmentActions,
+      executeEditorModalAction,
+      executeSegmentAction,
+    ]
   );
 
   return { handleSegmentKeyDown, focusSegmentById };

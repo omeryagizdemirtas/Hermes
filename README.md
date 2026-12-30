@@ -2,7 +2,7 @@
 
 **Çevirmenler için ücretsiz, hızlı ve tamamen yerel çalışan masaüstü çeviri (CAT) ve kalite kontrol (QA) aracı.**
 
-👉 **[Windows için İndir (v1.7.0)](https://github.com/omeryagizdemirtas/Hermes/releases/latest)**
+👉 **[Windows için İndir (v2.0.0)](https://github.com/omeryagizdemirtas/Hermes/releases/latest)**
 
 > *Not: Açık kaynaklı ve imzasız bir uygulama olduğu için Windows kurulumda uyarı gösterebilir — devam etmek için **Ek bilgi → Yine de çalıştır** adımlarını izleyin.*
 
@@ -24,6 +24,10 @@
 * **Geniş format yelpazesi, kayıpsız round-trip & SRX 2.0:** `.docx`, `.xlsx`, `.pptx`, `.resx`, `.sdlxliff`, `.mqxliff`, `.xliff`, `.po/.pot`, `.yaml`, `.json`, `.md`, `.srt` ve `.txt` dosyalarını dipnotları, formülleri, yorumları, kod bloklarını ve bağlantıları bozmadan çevirin. Yerleşik Türkçe/İngilizce kısaltma duyarlı **SRX 2.0** segmentasyon motoru (özel `.srx` yükleme destekli) cümleleri doğru böler.
 * **Atomik etiket editörü & Trados / memoQ kısayol profilleri:** CodeMirror 6 tabanlı bölünmez satır içi etiket çipleri (`<1>` kısa mod + ICU MessageFormat koruması) etiketlerin bozulmasını önler. Trados Studio, memoQ veya Hermes kısayol düzenini tek tıkla seçip 10.000+ satırlık dosyalarda akıcı sanallaştırma ve görünmez karakter (`¶`) görünümüyle çalışın.
 * **Hızlı Çeviri Belleği (TM), Türkçe Kök/Ek Uyumu & CAT Grid:** Yerel SQLite (WAL + FTS5) çeviri belleği on binlerce kayıt arasında anında benzer öneriler sunar; ünsüz yumuşaması (`kitap` ↔ `kitabın`) ve `İ/i/I/ı` ayrımıyla terimleri doğru eşleştirir. 9 bantlı **CAT Grid** (`%103`, `%101–102` bağlam eşleşmesi, bulanık bantlar) ile ağırlıklı kelime ve bütçe özeti çıkarın.
+* **ISO 17100 çalışma modları:** `Çeviri | Revizyon | Son Okuma`. Revizyon değişiklikleri izler, tek tek ya da toplu kabul/ret sunar ve revizyon onayını çevirmen onayından ayrı tutar. Son Okuma hedef metni kesintisiz bir belge olarak gösterir; düzeltmeler aynı segmentlere ve belleğe yazılır.
+* **LiveDocs ve LiveAlign:** Eski çevirilerinizi (`.docx`, `.txt`, `.md`, `.srt`, yapıştırılan metin, `.tmx`, `.xliff`) çevrimdışı hizalayıp ana belleği kirletmeden ayrı bir SQLite deposunda saklayın. Benzer cümleler **Bağlam** panelinde ve `F3` aramasında, komşu cümleleriyle görünür.
+* **Canlı önizleme penceresi:** Çeviriyi ikinci monitörde salt okunur bir belge olarak izleyin; yazdıkça güncellenir ve etkin cümleyi takip eder.
+* **Öngörülü yazım, web sözlükleri ve ekran görüntüleri:** Sözlükçe terimleri, bellekteki öbekler ve sayılar yazarken satır içinde önerilir (`Tab`). `Ctrl+F3` seçili metni Tureng, TDK, Linguee, IATE ve kendi eklediğiniz sitelerde arar (NDA Modunda kapalıdır). Yazılım dizelerine ekran görüntüsü iliştirip **Bağlam** panelinde görün.
 * **Xbench Düzeyinde 17 QA Kuralı & ISO 5060 / MQM 2.0:** Eksik çeviri, çift yönlü tutarsızlık, sayı/URL/kod/etiket uyuşmazlığı, karakter limiti ve kendi Regex kontrol listenizle denetim yapın; yanlış pozitifleri yoksayın. **Yazım denetimi** Türkçe ve İngilizce hedefleri uygulamayla gelen sözlüklerle, tamamen çevrimdışı tarar. **LQA İşaretle (Error Span)** modu, alan profilleri ve 7 boyutlu kök neden grafiğiyle kalibreli HTML/PDF, CSV ve XML raporları alın.
 * **TM ve Sözlükçe Beslemeli AGT Yapay Zekâ & NDA Kilidi:** API anahtarları işletim sistemi kasasında (OS Keychain) saklanır. Gemini veya Ollama / LM Studio yerel modelleri TM eşleşmeleri, terimce ve ton profiliyle bağlamlı ön çeviri yapar (`machine_draft` ve hayalet öneri modu); gizli projeler **NDA Modu** ile ağa kapatılır.
 * **Sade, erişilebilir çalışma alanı:** Açık ve göz yormayan Koyu tema, segment bölme/birleştirme, segment kilitleme, yorum ekleme ve profilinize göre canlı güncellenen yerleşik kısayol rehberi (`F1`).
@@ -32,7 +36,7 @@
 
 ## Kurulum
 
-1. [Son sürüm sayfasından](https://github.com/omeryagizdemirtas/Hermes/releases/latest) **`Hermes_1.7.0_x64-setup.exe`** dosyasını indirip kurun.
+1. [Son sürüm sayfasından](https://github.com/omeryagizdemirtas/Hermes/releases/latest) **`Hermes_2.0.0_x64-setup.exe`** dosyasını indirip kurun.
 2. Kurulum yapmadan kullanmak isterseniz taşınabilir **`hermes.exe`** dosyasını indirip doğrudan çalıştırabilirsiniz.
 
 ---

@@ -114,6 +114,16 @@ export type IssueCategory =
 
 export type SegmentStatus = 'empty' | 'draft' | 'machine_draft' | 'confirmed';
 
+/** ISO 17100 stages: translate, revise bilingually, proofread the target alone. */
+export type WorkMode = 'translation' | 'revision' | 'proofreading';
+
+/** A target before revision touched it. */
+export interface RevisionBaseline {
+  target: string;
+  /** The translator had confirmed that text. */
+  confirmed: boolean;
+}
+
 export type AiToneProfile = 'default' | 'formal' | 'casual' | 'technical';
 
 export type AiSuggestionMode = 'direct' | 'ghost';
@@ -358,6 +368,8 @@ export interface AiSettings {
   // v1.5.0 — AGT tone/formality default & ghost-text suggestion mode
   toneProfile: AiToneProfile;
   suggestionMode: AiSuggestionMode;
+  /** Adds matching LiveDocs sentences to the translation prompt. */
+  useLiveDocs: boolean;
 }
 
 export const DEFAULT_LOCAL_LLM_BASE_URL = 'http://localhost:11434/v1';
@@ -371,6 +383,7 @@ export const DEFAULT_AI_SETTINGS: AiSettings = {
   localModel: 'qwen3:14b',
   toneProfile: 'default',
   suggestionMode: 'direct',
+  useLiveDocs: false,
 };
 
 export interface QaEditorSettings {
@@ -403,6 +416,8 @@ export interface QaEditorSettings {
   autoPropagationConfirm: boolean;
   // v1.1.0 Faz 2 — Inline AutoSuggest
   autoSuggestEnabled: boolean;
+  // v2.0.0 — inline completion from glossary terms, TM phrases and placeables
+  predictiveTypingEnabled: boolean;
   // v1.2 — Optional browser spellcheck on target textareas (default off to prevent false red underlines)
   spellCheckEnabled: boolean;
 }
@@ -433,8 +448,17 @@ export const DEFAULT_QA_EDITOR_SETTINGS: QaEditorSettings = {
   autoPropagationOverwriteConfirmed: false,
   autoPropagationConfirm: false,
   autoSuggestEnabled: true,
+  predictiveTypingEnabled: true,
   spellCheckEnabled: false,
 };
+
+/** A screenshot shown next to segments; its bytes live in the image store. */
+export interface SegmentImage {
+  id: string;
+  name: string;
+  mime: 'image/png' | 'image/jpeg' | 'image/webp';
+  size: number;
+}
 
 export interface Project {
   id: string;
@@ -450,6 +474,10 @@ export interface Project {
   aiTranslatedSegmentIds?: Record<string, boolean>;
   /** Auto-propagation history, see `utils/propagation.ts`. */
   propagatedSegmentIds?: Record<string, 'propagated' | 'own'>;
+  // v2.0.0 — ISO 17100 work mode and revision state, see `utils/revision.ts`
+  workMode?: WorkMode;
+  revisionBaselines?: Record<string, RevisionBaseline>;
+  reviewedSegmentIds?: Record<string, boolean>;
   // v1.1.0 — lock / comment maps for plain-text (derived) segments.
   // Structured (imported) projects store these inline on `structuredSegments`.
   lockedSegmentIds?: Record<string, boolean>;
@@ -457,6 +485,9 @@ export interface Project {
   // v1.4.0 — per-segment & project-wide character limit overrides
   maxCharsBySegmentId?: Record<string, number>;
   defaultMaxChars?: number;
+  // v2.0.0 — screenshots, see `utils/segmentImages.ts`
+  images?: Record<string, SegmentImage>;
+  segmentImageIds?: Record<string, string[]>;
   importedFile?: ImportedFileInfo;
   structuredSegments?: Segment[];
   // v1.3.0 — Project-level NDA / Local-Only lock (enforced in Rust network layer)

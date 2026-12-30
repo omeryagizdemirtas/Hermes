@@ -95,6 +95,12 @@ describe('useProjects persistence & split undo', () => {
     expect(mocks.calls.at(-1)?.cmd).toBe('confirm_window_close:done');
   });
 
+  it('saves the last edit when a crash takes the editor down', async () => {
+    act(() => api.handleSegmentTargetChange(api.segments[0].id, 'CRASH'));
+    await act(async () => root.render(null));
+    expect(savedJson().at(-1)).toContain('CRASH');
+  });
+
   const commands = () => mocks.calls.map((c) => c.cmd);
   const lastToast = () => showToast.mock.calls.at(-1) ?? [];
 

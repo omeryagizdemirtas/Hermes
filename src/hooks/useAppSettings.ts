@@ -30,6 +30,12 @@ import {
   type ShortcutProfileId,
 } from '../utils/shortcutProfiles';
 
+import {
+  loadWebLookupSettings,
+  saveWebLookupSettings,
+  type WebLookupSettings,
+} from '../utils/webLookup';
+
 export type NotifyFn = (
   msg: string,
   variant?: 'success' | 'error' | 'info',
@@ -123,6 +129,7 @@ function loadInitialAiSettings(): AiSettings {
           typeof parsed.localModel === 'string' ? parsed.localModel : '',
         toneProfile: normalizeToneProfile(parsed.toneProfile),
         suggestionMode: normalizeSuggestionMode(parsed.suggestionMode),
+        useLiveDocs: parsed.useLiveDocs === true,
       };
     }
 
@@ -185,6 +192,9 @@ export function useAppSettings({ showToast }: UseAppSettingsOptions) {
   const [personalDictionary, setPersonalDictionary] = useState<string[]>(
     loadInitialPersonalDictionary
   );
+  const [webLookup, setWebLookup] = useState<WebLookupSettings>(
+    loadWebLookupSettings
+  );
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('qa-editor');
 
   const shortcutBindings = useMemo(
@@ -236,6 +246,7 @@ export function useAppSettings({ showToast }: UseAppSettingsOptions) {
       localModel: next.localModel.trim(),
       toneProfile: normalizeToneProfile(next.toneProfile),
       suggestionMode: normalizeSuggestionMode(next.suggestionMode),
+      useLiveDocs: next.useLiveDocs === true,
     };
     setAiSettings(normalized);
     try {
@@ -330,6 +341,11 @@ export function useAppSettings({ showToast }: UseAppSettingsOptions) {
     }
   }, []);
 
+  const handleSaveWebLookup = useCallback((next: WebLookupSettings) => {
+    setWebLookup(next);
+    saveWebLookupSettings(next);
+  }, []);
+
   const handleSelectShortcutProfile = useCallback(
     (profileId: ShortcutProfileId) => {
       const next: ShortcutConfig = { profileId, overrides: {} };
@@ -414,6 +430,8 @@ export function useAppSettings({ showToast }: UseAppSettingsOptions) {
     shortcutBindings,
     shortcutConflicts,
     hasCustomShortcuts,
+    webLookup,
+    handleSaveWebLookup,
     settingsTab,
     setSettingsTab,
     handleSaveAiSettings,

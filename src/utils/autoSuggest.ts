@@ -257,7 +257,7 @@ function maskRange(chars: string[], start: number, end: number): void {
   }
 }
 
-function extractSourcePlaceables(source: string): ExtractedPlaceable[] {
+export function extractSourcePlaceables(source: string): ExtractedPlaceable[] {
   if (!source) return [];
 
   const results: ExtractedPlaceable[] = [];

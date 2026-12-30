@@ -4,6 +4,7 @@ import {
   Check,
   ChevronDown,
   Eraser,
+  Eye,
   Filter,
   Highlighter,
   Loader2,
@@ -11,19 +12,34 @@ import {
   MessageSquare,
   MoreHorizontal,
   PanelRightOpen,
+  PencilLine,
+  PictureInPicture2,
   RotateCcw,
   Search,
   Sparkles,
   StopCircle,
+  Undo2,
+  X,
 } from 'lucide-react';
 import {
   AI_TONE_PROFILES,
   type AiToneProfile,
+  type WorkMode,
 } from '../../types/qa';
+import { WORK_MODES } from '../../utils/revision';
 import { FindReplaceBar, type FindScope } from '../FindReplaceBar';
 import type { BatchProgress, ClearAction, FilterCounts, SegmentFilter } from './types';
 
 interface EditorToolbarProps {
+  isPreviewOpen: boolean;
+  onTogglePreview: () => void;
+  workMode: WorkMode;
+  onWorkModeChange: (mode: WorkMode) => void;
+  /** Accept or reject every tracked change; asks before it acts. */
+  onRequestBulkDecision: (decision: 'accept' | 'reject') => void;
+  showSource: boolean;
+  onToggleShowSource: () => void;
+  peekSourceShortcut?: string;
   hasSegments: boolean;
   activeFilter: SegmentFilter;
   onSelectFilter: (filter: SegmentFilter) => void;
@@ -80,6 +96,14 @@ interface EditorToolbarProps {
  * overflow menu so the bar never wraps onto a second line.
  */
 export function EditorToolbar({
+  isPreviewOpen,
+  onTogglePreview,
+  workMode,
+  onWorkModeChange,
+  onRequestBulkDecision,
+  showSource,
+  onToggleShowSource,
+  peekSourceShortcut,
   hasSegments,
   activeFilter,
   onSelectFilter,
@@ -132,9 +156,13 @@ export function EditorToolbar({
   const filterMenuRef = useRef<HTMLDivElement | null>(null);
   const overflowMenuRef = useRef<HTMLDivElement | null>(null);
   const isBatchRunning = Boolean(batchProgress);
+  const isRevision = workMode === 'revision';
+  const isProofreading = workMode === 'proofreading';
+  const [changesMenuOpen, setChangesMenuOpen] = useState(false);
+  const changesMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!filterMenuOpen && !overflowMenuOpen) return;
+    if (!filterMenuOpen && !overflowMenuOpen && !changesMenuOpen) return;
     const onPointerDown = (e: MouseEvent) => {
       if (
         filterMenuOpen &&
@@ -150,11 +178,15 @@ export function EditorToolbar({
       ) {
         setOverflowMenuOpen(false);
       }
+      if (!changesMenuRef.current?.contains(e.target as Node)) {
+        setChangesMenuOpen(false);
+      }
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setFilterMenuOpen(false);
         setOverflowMenuOpen(false);
+        setChangesMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', onPointerDown);
@@ -163,7 +195,7 @@ export function EditorToolbar({
       document.removeEventListener('mousedown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [filterMenuOpen, overflowMenuOpen]);
+  }, [filterMenuOpen, overflowMenuOpen, changesMenuOpen]);
 
   const filterItems: ReadonlyArray<{
     id: SegmentFilter;
@@ -177,6 +209,16 @@ export function EditorToolbar({
     { id: 'ai_translated', label: 'AI', count: filterCounts.ai_translated },
     { id: 'locked', label: 'Kilitli', count: filterCounts.locked },
     { id: 'commented', label: 'Yorumlu', count: filterCounts.commented },
+    ...(isRevision
+      ? ([
+          { id: 'changed', label: 'Değişen', count: filterCounts.changed },
+          {
+            id: 'unreviewed',
+            label: 'Revizyon bekleyen',
+            count: filterCounts.unreviewed,
+          },
+        ] as const)
+      : []),
   ];
 
   const activeFilterItem =
@@ -192,26 +234,41 @@ export function EditorToolbar({
           {/* Left: Compact Single Filter Dropdown + Optional Quick Error Toggle */}
           {hasSegments ? (
             <div className="flex min-w-0 items-center gap-1.5">
-              <div className="relative" ref={filterMenuRef}>
+              <div className="hm-seg shrink-0" role="group" aria-label="Çalışma modu">
+                {WORK_MODES.map((mode) => (
+                  <button
+                    key={mode.id}
+                    type="button"
+                    aria-pressed={workMode === mode.id}
+                    title={mode.hint}
+                    onClick={() => onWorkModeChange(mode.id)}
+                  >
+                    {mode.label}
+                  </button>
+                ))}
+              </div>
+
+              {!isProofreading && (
+              <div className="relative min-w-0" ref={filterMenuRef}>
                 <button
                   type="button"
                   onClick={() => setFilterMenuOpen((v) => !v)}
                   aria-haspopup="menu"
                   aria-expanded={filterMenuOpen}
                   aria-label="Segment filtresi"
-                  className={`hm-btn ${
+                  className={`hm-btn max-w-full ${
                     activeFilter !== 'all'
                       ? 'bg-accent-soft text-accent-fg hover:text-accent-fg'
                       : ''
                   }`}
                 >
                   <Filter aria-hidden="true" />
-                  <span>{activeFilterItem.label}</span>
+                  <span className="min-w-0 truncate">{activeFilterItem.label}</span>
                   <span className="tabular-nums text-fg-muted">
                     {activeFilterItem.count}
                   </span>
                   <ChevronDown
-                    className={`ui-transition h-3 w-3 ${
+                    className={`ui-transition h-3 w-3 shrink-0 ${
                       filterMenuOpen ? 'rotate-180' : ''
                     }`}
                     aria-hidden="true"
@@ -273,13 +330,14 @@ export function EditorToolbar({
                   </div>
                 )}
               </div>
+              )}
 
-              {filterCounts.qa_errors > 0 && activeFilter !== 'qa_errors' && (
+              {filterCounts.qa_errors > 0 && !isProofreading && activeFilter !== 'qa_errors' && (
                 <button
                   type="button"
                   onClick={() => onSelectFilter('qa_errors')}
                   title="Yalnızca QA hatalı segmentleri filtrele"
-                  className="hm-btn hm-btn-danger hm-btn-sm hidden tabular-nums sm:inline-flex"
+                  className="hm-btn hm-btn-danger hm-btn-sm hidden tabular-nums xl:inline-flex"
                 >
                   <AlertCircle aria-hidden="true" />
                   <span>Hatalı {filterCounts.qa_errors}</span>
@@ -290,9 +348,11 @@ export function EditorToolbar({
                 <button
                   type="button"
                   onClick={() => onSelectFilter('all')}
-                  className="hm-btn hidden sm:inline-flex"
+                  aria-label="Filtreyi temizle"
+                  title="Filtreyi temizle"
+                  className="hm-btn hm-btn-icon hidden sm:inline-flex"
                 >
-                  Filtreyi temizle
+                  <X aria-hidden="true" />
                 </button>
               )}
             </div>
@@ -304,7 +364,71 @@ export function EditorToolbar({
           <div className="flex shrink-0 flex-nowrap items-center gap-0.5">
             {hasSegments && (
               <>
-                {/* Compact AI Tone (xl+) + Batch Pre-Translate */}
+                {isProofreading && (
+                  <button
+                    type="button"
+                    onClick={onToggleShowSource}
+                    aria-pressed={showSource}
+                    title={`Düzenlenen cümlenin kaynağını altında göster${
+                      peekSourceShortcut ? ` (${peekSourceShortcut})` : ''
+                    }`}
+                    className="hm-btn mr-2"
+                  >
+                    <Eye aria-hidden="true" />
+                    <span className="hidden md:inline">Kaynağı göster</span>
+                  </button>
+                )}
+
+                {isRevision && (
+                  <div className="relative mr-2" ref={changesMenuRef}>
+                    <button
+                      type="button"
+                      disabled={filterCounts.changed === 0}
+                      onClick={() => setChangesMenuOpen((v) => !v)}
+                      aria-haspopup="menu"
+                      aria-expanded={changesMenuOpen}
+                      className="hm-btn"
+                    >
+                      <PencilLine aria-hidden="true" />
+                      <span className="tabular-nums">
+                        {filterCounts.changed} değişiklik
+                      </span>
+                      <ChevronDown className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                    {changesMenuOpen && (
+                      <div
+                        role="menu"
+                        aria-label="İzlenen değişiklikler"
+                        className="hm-menu absolute right-0 top-full z-40 mt-1 w-56"
+                      >
+                        {(
+                          [
+                            ['Yalnızca değişenleri göster', Filter, () => onSelectFilter('changed')],
+                            ['Tümünü kabul et', Check, () => onRequestBulkDecision('accept')],
+                            ['Tümünü reddet', Undo2, () => onRequestBulkDecision('reject')],
+                          ] as const
+                        ).map(([label, Icon, run]) => (
+                          <button
+                            key={label}
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setChangesMenuOpen(false);
+                              run();
+                            }}
+                            className="hm-menu-item"
+                          >
+                            <Icon aria-hidden="true" />
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Compact AI Tone (2xl+) + Batch Pre-Translate */}
+                {workMode === 'translation' && (
                 <div className="mr-2 inline-flex items-center gap-0.5">
                   <select
                     aria-label="AI Ton ve Resmiyet Profili"
@@ -313,7 +437,7 @@ export function EditorToolbar({
                       onToneProfileChange(e.target.value as AiToneProfile)
                     }
                     title="AGT AI ön-çeviri ton ve resmiyet profili"
-                    className="ui-transition hidden h-7 cursor-pointer rounded-control bg-transparent px-1.5 text-ui text-fg-secondary hover:bg-subtle-hover xl:inline-block"
+                    className="ui-transition hidden h-7 cursor-pointer rounded-control bg-transparent px-1.5 text-ui text-fg-secondary hover:bg-subtle-hover 2xl:inline-block"
                   >
                     {AI_TONE_PROFILES.map((opt) => (
                       <option
@@ -351,6 +475,7 @@ export function EditorToolbar({
                     </span>
                   </button>
                 </div>
+                )}
 
                 {/* Compact View & LQA Toggles */}
                 <div
@@ -384,7 +509,7 @@ export function EditorToolbar({
                     &lt;1&gt;
                   </button>
 
-                  {onToggleAnnotationMode && (
+                  {onToggleAnnotationMode && !isProofreading && (
                     <button
                       type="button"
                       onClick={onToggleAnnotationMode}
@@ -422,6 +547,21 @@ export function EditorToolbar({
                   >
                     <Search aria-hidden="true" />
                     <span className="hidden lg:inline">Bul</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={onTogglePreview}
+                    aria-pressed={isPreviewOpen}
+                    aria-label="Canlı önizleme penceresi"
+                    title={
+                      isPreviewOpen
+                        ? 'Canlı önizleme penceresini kapat'
+                        : 'Canlı önizlemeyi ayrı pencerede aç (ikinci monitör varsa orada açılır)'
+                    }
+                    className="hm-btn hm-btn-icon"
+                  >
+                    <PictureInPicture2 aria-hidden="true" />
                   </button>
 
                   <div className="relative flex" ref={overflowMenuRef}>
@@ -465,7 +605,7 @@ export function EditorToolbar({
                         className="hm-menu absolute right-0 top-full z-40 mt-1 w-72 p-1.5"
                       >
                         {/* Tone selector for viewports < xl */}
-                        <div className="px-1.5 pb-3 pt-1 xl:hidden">
+                        <div className="px-1.5 pb-3 pt-1 2xl:hidden">
                           <label className="block text-meta text-fg-muted">
                             AI Ton ve Resmiyet Profili
                             <select

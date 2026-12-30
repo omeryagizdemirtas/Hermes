@@ -20,10 +20,12 @@ import {
   serializeGlossaryToText,
 } from '../utils/glossary';
 import { createProject } from '../utils/projectModel';
+import { pruneImages } from '../services/imageService';
 import {
   deleteDocxBinaryBuffer,
   deleteProjectFromStorage,
 } from '../utils/projectStorage';
+import { trackProjectUpdate } from '../utils/revision';
 import type { NotifyFn } from './useAppSettings';
 import { useDerivedSegments } from './useDerivedSegments';
 import { useEventCallback } from './useEventCallback';
@@ -75,7 +77,7 @@ export function useProjects({
       setProjects((prev) =>
         prev.map((p) =>
           p.id === activeProject.id
-            ? { ...updater(p), updatedAt: Date.now() }
+            ? { ...trackProjectUpdate(p, updater(p)), updatedAt: Date.now() }
             : p
         )
       );
@@ -196,7 +198,12 @@ export function useProjects({
       // Wait for any in-flight save so it cannot re-insert the deleted project.
       void Promise.resolve(inFlightSavePromiseRef.current)
         .catch(() => {})
-        .then(() => deleteProjectFromStorage(projectId))
+        .then(() =>
+          Promise.all([
+            deleteProjectFromStorage(projectId),
+            pruneImages(projectId, []),
+          ])
+        )
         .catch((err) => {
           showToast(
             err instanceof Error
@@ -380,6 +387,11 @@ export function useProjects({
         confirmedSegmentIds: {},
         aiTranslatedSegmentIds: {},
         propagatedSegmentIds: {},
+        workMode: undefined,
+        revisionBaselines: {},
+        reviewedSegmentIds: {},
+        images: {},
+        segmentImageIds: {},
         lockedSegmentIds: {},
         segmentComments: {},
         maxCharsBySegmentId: {},
@@ -405,6 +417,11 @@ export function useProjects({
         confirmedSegmentIds: {},
         aiTranslatedSegmentIds: {},
         propagatedSegmentIds: {},
+        workMode: undefined,
+        revisionBaselines: {},
+        reviewedSegmentIds: {},
+        images: {},
+        segmentImageIds: {},
         lockedSegmentIds: {},
         segmentComments: {},
         maxCharsBySegmentId: {},

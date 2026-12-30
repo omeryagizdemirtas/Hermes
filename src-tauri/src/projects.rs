@@ -5,6 +5,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::State;
 
 use crate::db::DbPool;
+use crate::images::delete_images_of_project;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct LoadedProjectsPayload {
@@ -231,6 +232,7 @@ fn delete_project_inner(conn: &mut Connection, project_id: &str) -> Result<bool,
         params![project_id],
     )
     .map_err(|e| format!("Proje dosyası silinemedi: {e}"))?;
+    delete_images_of_project(&tx, project_id)?;
 
     let affected = tx
         .execute("DELETE FROM projects WHERE id = ?1", params![project_id])
@@ -373,6 +375,7 @@ mod tests {
         let conn = Connection::open_in_memory().expect("in-memory sqlite");
         conn.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
         init_project_tables(&conn).expect("init_project_tables");
+        crate::images::init_image_tables(&conn).expect("init_image_tables");
         conn
     }
 

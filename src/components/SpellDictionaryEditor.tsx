@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useState } from 'react';
 import { Plus, X } from 'lucide-react';
 
 interface SpellDictionaryEditorProps {
@@ -56,8 +56,7 @@ function WordList({
   const [draft, setDraft] = useState('');
   const inputId = useId();
 
-  const handleAdd = (e: FormEvent) => {
-    e.preventDefault();
+  const handleAdd = () => {
     const added = draft.split(/[\s,;]+/).filter((w) => /\p{L}/u.test(w));
     if (added.length > 0) onSave([...new Set([...words, ...added])]);
     setDraft('');
@@ -71,18 +70,25 @@ function WordList({
           · {hint} · {words.length} kelime
         </span>
       </label>
-      <form onSubmit={handleAdd} className="flex gap-1.5">
+      {/* Not a form: this sits inside the settings form */}
+      <div className="flex gap-1.5">
         <input
           id={inputId}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            handleAdd();
+          }}
           placeholder="Kelime ekleyin"
           spellCheck={false}
           autoComplete="off"
           className="hm-field min-w-0 flex-1"
         />
         <button
-          type="submit"
+          type="button"
+          onClick={handleAdd}
           disabled={!draft.trim()}
           aria-label={`${title}: kelimeyi ekle`}
           className="hm-btn hm-btn-tonal hm-btn-lg"
@@ -90,7 +96,7 @@ function WordList({
           <Plus aria-hidden="true" />
           Ekle
         </button>
-      </form>
+      </div>
       {words.length > 0 && (
         <ul
           aria-label={title}

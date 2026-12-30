@@ -87,6 +87,7 @@ function buildGuideSections(bindings: ShortcutBindings): GuideSectionConfig[] {
   const mergeKey = comboDisplay(bindings.merge_segment);
   const autoSuggestKey = comboDisplay(bindings.auto_suggest);
   const quickTermKey = comboDisplay(bindings.quick_add_term);
+  const webLookupKey = comboDisplay(bindings.web_lookup);
   const concordanceKey = comboDisplay(bindings.concordance);
   const tmSummary = formatTmShortcutSummary(bindings);
   const runQaKey = comboDisplay(bindings.run_qa);
@@ -106,6 +107,19 @@ function buildGuideSections(bindings: ShortcutBindings): GuideSectionConfig[] {
           title: 'Onayla ve Sonraki Onaysıza Geç / Revizyon Akışı',
           body: `${confirmKey} segmenti onaylayıp TM’ye yazar ve kilitli/onaylı satırları atlayarak sıradaki onaysız segmente odaklanır. Revizyon için ${confirmNextKey} hemen sonraki satıra geçer; istisnai çevirilerde ${confirmNoTmKey} TM’ye yazmadan onaylar.`,
           keys: comboToKeys(bindings.confirm_next_unconfirmed),
+        },
+        {
+          title: 'Çalışma Modları: Çeviri, Revizyon, Son Okuma',
+          body: `Araç çubuğunun solundan geçin. Revizyon’da değişiklikler eklenen ve silinen metin olarak izlenir; tek tek ya da toplu kabul veya reddedersiniz, ${confirmKey} ise revizyon onayı verir. Bir segmenti bölmek veya birleştirmek o segmentin izlenen değişikliğini kapatır. Son Okuma’da cümleye tıklayıp yerinde düzeltirsiniz; cümleden çıkınca segment onaylanır ve belleğe yazılır, ${comboDisplay(bindings.peek_source)} kaynağını gösterir.`,
+          keys: comboToKeys(bindings.peek_source),
+        },
+        {
+          title: 'Canlı Önizleme Penceresi',
+          body: 'Araç çubuğundaki pencere simgesi belgenin çevirisini ayrı, salt okunur bir pencerede açar; ikinci monitör varsa orada açılır. Yazdıkça güncellenir, etkin cümleyi izler ve Hermes kapanınca kapanır.',
+        },
+        {
+          title: 'Ekran Görüntüsü İliştirme',
+          body: 'Bağlam panelindeki Ekle düğmesiyle seçin, panodan yapıştırın veya bir satırın üzerine sürükleyin (PNG, JPG, WebP). Küçük resme tıklayınca büyür; aynı ekranda görünen diğer dizeleri "3, 5-8" gibi yazarak aynı görsele bağlayabilirsiniz. Görseller yalnızca bu bilgisayarda saklanır.',
         },
         {
           title: 'Kaynağı Hedefe Kopyala, Sıradaki Etiket & Segmente Git',
@@ -163,6 +177,11 @@ function buildGuideSections(bindings: ShortcutBindings): GuideSectionConfig[] {
           keys: comboToKeys(bindings.auto_suggest),
         },
         {
+          title: 'Öngörülü Yazım',
+          body: 'Yazarken sözlükçe terimi, bellekteki benzer cümlelerden bir öbek veya kaynaktaki bir sayı imlecin sağında soluk yazıyla belirir. Tab ekler, Esc kapatır; yazmaya devam ederseniz kaybolur. Ayarlar → QA & Editör altından kapatabilirsiniz.',
+          keys: ['Tab'],
+        },
+        {
           title: 'Hızlı Terim Ekleme (Fare-Bağımsız)',
           body: `Kaynak veya hedef metinde bir terimi seçip ${quickTermKey} tuşuna bastığınızda seçimle ön doldurulmuş mini pencere açılır; Enter ile sözlükçeye ekleyip odağı anında aktif segmente geri alırsınız.`,
           keys: comboToKeys(bindings.quick_add_term),
@@ -192,8 +211,17 @@ function buildGuideSections(bindings: ShortcutBindings): GuideSectionConfig[] {
           keys: comboToKeys(bindings.concordance, 'Seç'),
         },
         {
+          title: 'Web Sözlüklerinde Arama',
+          body: `Bir ifadeyi seçip (veya imleci bir kelimeye koyup) ${webLookupKey} tuşuna basın: Enter dil çiftine uyan tüm kaynakları, Alt+1–9 tek bir kaynağı tarayıcınızda açar. Kaynakları Ayarlar → QA & Editör altından sıralayabilir, kapatabilir veya {query} içeren kendi adresinizi ekleyebilirsiniz. NDA modunda arama yapılmaz.`,
+          keys: comboToKeys(bindings.web_lookup),
+        },
+        {
           title: 'Otomatik Yayılım (Auto-Propagation)',
           body: 'Bir segment onaylandığında aynı kaynak metne sahip diğer kilitsiz tekrarların hedefi otomatik doldurulur ve "Tekrardan yayıldı" olarak işaretlenir. Yayılmış bir çeviriyi sonradan değiştirip onayladığınızda yalnızca o segmente mi (1) yoksa tüm tekrarlara mı (2) uygulanacağını seçersiniz; kilitli segmentler hiç değişmez. Onaylı tekrarların üzerine yazma ve yayılanları doğrudan onaylama seçeneklerini Ayarlar → QA & Editör altından yönetebilirsiniz.',
+        },
+        {
+          title: 'LiveDocs: Referans Belgeler',
+          body: `Sol menüdeki LiveDocs sayfasında eski bir belgeyi çevirisiyle birlikte ekleyin; cümleler otomatik hizalanır ve kaydetmeden önce kayan satırları kaydırıp bölebilir, birleştirebilir veya çıkarabilirsiniz. Benzer cümleler Bağlam panelinde önceki ve sonraki cümlesiyle listelenir, ${concordanceKey} araması da bu belgelere bakar. Kayıtlar çeviri belleğine karışmaz.`,
         },
         {
           title: 'Standart TMX 1.4 İçe ve Dışa Aktarma',

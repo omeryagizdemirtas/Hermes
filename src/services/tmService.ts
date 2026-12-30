@@ -31,13 +31,13 @@ export function getTmBackendLabel(): 'SQLite (WAL + FTS5)' | 'localStorage' {
   return isTauriRuntime() ? 'SQLite (WAL + FTS5)' : 'localStorage';
 }
 
-function resolveFallbackLang(text: string, lang?: string, fallback = 'en'): string {
+export function resolveFallbackLang(text: string, lang?: string, fallback = 'en'): string {
   const trimmed = lang?.trim();
   if (trimmed) return trimmed;
   return containsTurkishSpecificChars(text) ? 'tr' : fallback;
 }
 
-function normalizeTmText(text: string, lang?: string, fallback = 'en'): string {
+export function normalizeTmText(text: string, lang?: string, fallback = 'en'): string {
   return normalizeForSearch(text, resolveFallbackLang(text, lang, fallback));
 }
 
@@ -105,7 +105,7 @@ function levenshteinBounded(
   return prev[n] <= maxDist ? prev[n] : null;
 }
 
-function tokenizeWords(norm: string): string[] {
+export function tokenizeWords(norm: string): string[] {
   return norm.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 0);
 }
 
@@ -130,7 +130,7 @@ function wordSorensenDice(aWords: string[], bWords: string[]): number {
   return (2 * intersection) / (aWords.length + bWords.length);
 }
 
-function computeSimilarityScore(
+export function computeSimilarityScore(
   queryNorm: string,
   qChars: string[],
   qWords: string[],
@@ -425,6 +425,59 @@ export async function batchBestTmScores(
     memo.set(qNorm, best);
     return best;
   });
+}
+
+/** Longest run of words both lists share, and how many words they share at all. */
+function sharedWords(a: string[], b: string[]): { run: number; count: number } {
+  let run = 0;
+  let row = new Array<number>(b.length + 1).fill(0);
+  for (const word of a) {
+    const next = new Array<number>(b.length + 1).fill(0);
+    b.forEach((other, j) => {
+      if (word !== other) return;
+      next[j + 1] = row[j] + 1;
+      run = Math.max(run, next[j + 1]);
+    });
+    row = next;
+  }
+  const known = new Set(b);
+  return { run, count: new Set(a.filter((w) => known.has(w))).size };
+}
+
+/** TM entries that share a phrase with the source, however different the rest is. */
+export async function searchTmSubsegments(
+  source: string,
+  limit = 30,
+  sourceLang?: string,
+  targetLang?: string
+): Promise<TmEntry[]> {
+  if (!source.trim()) return [];
+  if (isTauriRuntime()) {
+    return invoke<TmEntry[]>('tm_subsegment_search', {
+      source,
+      limit,
+      sourceLang: sourceLang ?? null,
+      targetLang: targetLang ?? null,
+    });
+  }
+
+  const effLang = resolveFallbackLang(source, sourceLang, 'en');
+  const words = tokenizeWords(normalizeForSearch(source, effLang));
+  return loadLocalEntries()
+    .filter((e) => matchesTmLangPair(e, sourceLang, targetLang))
+    .map((entry) => ({
+      entry,
+      ...sharedWords(words, tokenizeWords(normalizeForSearch(entry.source_text, effLang))),
+    }))
+    .filter(({ run, count }) => run >= 2 || (words.length === 1 && count === 1))
+    .sort(
+      (a, b) =>
+        b.run - a.run ||
+        b.count - a.count ||
+        b.entry.updated_at - a.entry.updated_at
+    )
+    .slice(0, limit)
+    .map(({ entry }) => stripNorm(entry));
 }
 
 export async function searchTmConcordance(

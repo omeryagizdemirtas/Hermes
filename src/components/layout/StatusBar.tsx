@@ -10,6 +10,8 @@ import { countTextCharsWithoutTags, evaluateCharLimit } from '../../utils/tagUti
 interface StatusBarProps {
   segments: Segment[];
   confirmedSegmentIds: Record<string, boolean>;
+  /** Reviser approvals; shown while revising. */
+  reviewedSegmentIds?: Record<string, boolean>;
   activeSegment: Segment | null;
   defaultMaxChars?: number;
   localOnlyPolicy?: boolean;
@@ -34,6 +36,7 @@ function countWords(text: string): number {
 export function StatusBar({
   segments,
   confirmedSegmentIds,
+  reviewedSegmentIds,
   activeSegment,
   defaultMaxChars,
   localOnlyPolicy = false,
@@ -68,6 +71,13 @@ export function StatusBar({
       targetWords,
     };
   }, [segments, confirmedSegmentIds]);
+
+  const reviewedCount = useMemo(
+    () =>
+      reviewedSegmentIds &&
+      segments.filter((s) => reviewedSegmentIds[s.id]).length,
+    [segments, reviewedSegmentIds]
+  );
 
   const activeCharMetrics = useMemo(() => {
     if (!activeSegment) return null;
@@ -125,6 +135,11 @@ export function StatusBar({
           <span>
             {progress.confirmedCount}/{progress.totalSegments} onaylı
           </span>
+          {reviewedCount !== undefined && (
+            <span data-testid="statusbar-reviewed">
+              {reviewedCount}/{progress.totalSegments} revize
+            </span>
+          )}
         </span>
 
         <span

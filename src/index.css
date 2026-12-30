@@ -72,6 +72,20 @@
   line-height: var(--hm-editor-line-height);
 }
 
+/* Son Okuma: the target as a document, in a larger reading size */
+.hm-doc {
+  --hm-editor-font-size: 17px;
+  --hm-editor-line-height: 1.7;
+  font-size: var(--hm-editor-font-size);
+  line-height: var(--hm-editor-line-height);
+}
+
+/* Paragraphs outside the preview's view are not laid out until scrolled to */
+.hm-preview-paragraph {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 60px;
+}
+
 /* Virtual rows are separate stacking contexts. The action strip sits on a row's
  * bottom hairline, so the row that shows it must paint above its neighbour. */
 .hm-row:hover,
@@ -187,6 +201,14 @@
 .hermes-cm-root .cm-selectionBackground,
 .hermes-cm-root .cm-content ::selection {
   background-color: var(--hm-selection-bg) !important;
+}
+
+/* Inline completion: shown after the caret, not part of the text */
+.hermes-cm-ghost::after {
+  content: attr(data-ghost);
+  color: var(--hm-fg-subtle);
+  pointer-events: none;
+  user-select: none;
 }
 
 .hermes-cm-root .cm-placeholder {

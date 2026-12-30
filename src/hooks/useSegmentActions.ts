@@ -10,6 +10,7 @@ import type {
   QaEditorSettings,
   Segment,
   SegmentStatus,
+  WorkMode,
 } from '../types/qa';
 import { applySegmentsToProject } from '../utils/projectModel';
 import {
@@ -19,6 +20,13 @@ import {
   type PropagationChoice,
   type PropagationRequest,
 } from '../utils/propagation';
+import {
+  acceptChanges,
+  rejectableIds,
+  rejectChanges,
+  setReviewed,
+  trackProjectUpdate,
+} from '../utils/revision';
 import { buildSegments } from '../utils/segmenter';
 import type { NotifyFn } from './useAppSettings';
 import { useEventCallback } from './useEventCallback';
@@ -155,13 +163,13 @@ export function useSegmentActions({
             [segmentId]: true,
           };
 
-          return {
+          return trackProjectUpdate(p, {
             ...applySegmentsToProject(p, updatedSegments),
             confirmedSegmentIds: nextConfirmed,
             aiTranslatedSegmentIds: nextAiMap,
             propagatedSegmentIds: markAsOwn(p.propagatedSegmentIds, [segmentId]),
             updatedAt: Date.now(),
-          };
+          });
         })
       );
     },
@@ -325,9 +333,8 @@ export function useSegmentActions({
     );
   });
 
-  const confirmSegmentWithoutTm = useEventCallback((segmentId: string) => {
-    const seg = segments.find((s) => s.id === segmentId);
-    if (!seg) return;
+  /** Confirms only this segment: no propagation, no question. */
+  const confirmSegmentOnly = useEventCallback((segmentId: string) => {
 
     updateActiveProject((p) => {
       const nextConfirmed = { ...p.confirmedSegmentIds, [segmentId]: true };
@@ -346,7 +353,12 @@ export function useSegmentActions({
         propagatedSegmentIds: markAsOwn(p.propagatedSegmentIds, [segmentId]),
       };
     });
+  });
 
+  const confirmSegmentWithoutTm = useEventCallback((segmentId: string) => {
+    const seg = segments.find((s) => s.id === segmentId);
+    if (!seg) return;
+    confirmSegmentOnly(segmentId);
     showToast(
       `Segment #${seg.index} TM'ye yazılmadan onaylandı.`,
       'info'
@@ -377,6 +389,8 @@ export function useSegmentActions({
               ? { structuredSegments: updatedStructured }
               : {}),
             confirmedSegmentIds: nextMap,
+            // Without the translator's approval there is nothing reviewed
+            reviewedSegmentIds: setReviewed(p, segmentId, false).reviewedSegmentIds,
           };
         });
         return;
@@ -384,6 +398,35 @@ export function useSegmentActions({
       confirmSegmentWithPropagation(segmentId, onAfterConfirm);
     }
   );
+
+  const handleSetWorkMode = useEventCallback((workMode: WorkMode) => {
+    updateActiveProject((p) => ({ ...p, workMode }));
+  });
+
+  /** The reviser's approval, on top of the translator's confirmation. */
+  const handleSetReviewed = useEventCallback(
+    (segmentId: string, reviewed: boolean) => {
+      updateActiveProject((p) => setReviewed(p, segmentId, reviewed));
+    }
+  );
+
+  const handleAcceptChanges = useEventCallback((segmentIds: string[]) => {
+    updateActiveProject((p) => acceptChanges(p, segmentIds));
+  });
+
+  /** Returns the segments whose earlier text came back. */
+  const handleRejectChanges = useEventCallback((segmentIds: string[]) => {
+    const ids = rejectableIds(activeProject, segmentIds);
+    const skipped = segmentIds.length - ids.length;
+    if (ids.length > 0) updateActiveProject((p) => rejectChanges(p, ids));
+    if (skipped > 0) {
+      showToast(
+        `${skipped} kilitli segmentteki değişiklik reddedilmedi. Önce kilidi açın.`,
+        'info'
+      );
+    }
+    return ids;
+  });
 
   // Segment Lock / Unlock
   const handleToggleLockSegment = useEventCallback((segmentId: string) => {
@@ -559,8 +602,13 @@ export function useSegmentActions({
     confirmSegmentWithPropagation,
     pendingPropagation,
     resolvePropagation,
+    confirmSegmentOnly,
     confirmSegmentWithoutTm,
     toggleConfirmSegment,
+    handleSetWorkMode,
+    handleSetReviewed,
+    handleAcceptChanges,
+    handleRejectChanges,
     handleToggleLockSegment,
     handleSetSegmentComment,
     handleSetSegmentMaxChars,

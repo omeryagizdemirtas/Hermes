@@ -9,9 +9,12 @@ import type {
   QaEditorSettings,
   QaIssue,
   Segment,
+  RevisionBaseline,
   SegmentationMode,
+  WorkMode,
 } from '../../types/qa';
 import type { CompiledAutoSuggestGlossary } from '../../utils/autoSuggest';
+import type { TmPhrase } from '../../utils/predictiveTyping';
 import type { ShortcutBindings } from '../../utils/shortcutProfiles';
 import type { CompiledGlossaryHighlighter } from '../HighlightedSourceText';
 import type { TargetEditorHandle } from './AtomicTargetEditor';
@@ -23,7 +26,9 @@ export type SegmentFilter =
   | 'qa_errors'
   | 'ai_translated'
   | 'locked'
-  | 'commented';
+  | 'commented'
+  | 'changed'
+  | 'unreviewed';
 
 export type ClearAction = 'targets' | 'reset';
 
@@ -49,6 +54,8 @@ export interface FilterCounts {
   ai_translated: number;
   locked: number;
   commented: number;
+  changed: number;
+  unreviewed: number;
 }
 
 export interface FlatMatch {
@@ -59,6 +66,22 @@ export interface FlatMatch {
 }
 
 export interface SideBySideEditorProps {
+  isPreviewOpen: boolean;
+  onTogglePreview: () => void;
+  /** Predictive typing phrases for the active segment. */
+  tmPhrases?: { segmentId: string; phrases: readonly TmPhrase[] } | null;
+  // ISO 17100 work mode & revision state
+  workMode: WorkMode;
+  onWorkModeChange: (mode: WorkMode) => void;
+  /** Markdown layout; tells which sentences share a paragraph. */
+  mdTemplate?: string;
+  segmentImageIds?: Record<string, string[]>;
+  revisionBaselines?: Record<string, RevisionBaseline>;
+  reviewedSegmentIds?: Record<string, boolean>;
+  onAcceptChanges: (segmentIds: string[]) => void;
+  onRejectChanges: (segmentIds: string[]) => void;
+  /** A sentence edited in Son Okuma was left. */
+  onCommitProofread: (segmentId: string) => void;
   segmentationMode: SegmentationMode;
   importedFile?: ImportedFileInfo;
   qaEditorSettings?: QaEditorSettings;
@@ -131,6 +154,11 @@ export interface SegmentRowProps {
   compiledGlossary: CompiledGlossaryHighlighter | null;
   autoSuggestGlossary: CompiledAutoSuggestGlossary | null;
   autoSuggestEnabled: boolean;
+  /** How many screenshots the segment has. */
+  imageCount: number;
+  predictiveTypingEnabled: boolean;
+  /** Only set on the row the phrases were looked up for. */
+  tmPhrases?: readonly TmPhrase[];
   spellCheckEnabled: boolean;
   showInvisibles: boolean;
   compactTags: boolean;
@@ -148,6 +176,12 @@ export interface SegmentRowProps {
   isAiDraft: boolean;
   /** Filled from a repeated segment and not reviewed yet. */
   isPropagated: boolean;
+  /** Revizyon: show tracked changes and the reviser's approval. */
+  isRevision: boolean;
+  baseline?: string;
+  isReviewed: boolean;
+  onAcceptChanges: (segmentIds: string[]) => void;
+  onRejectChanges: (segmentIds: string[]) => void;
   pendingSuggestion?: PendingAiSuggestion | null;
   onAcceptPendingSuggestion?: (segmentId: string) => void;
   onDismissPendingSuggestion?: (segmentId: string) => void;

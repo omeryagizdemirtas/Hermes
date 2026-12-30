@@ -1,15 +1,13 @@
-import { memo, useMemo } from 'react';
-import {
-  getAtomicTagChipClasses,
-  parseAtomicTags,
-} from '../../utils/atomicTags';
-import { InvisibleText } from '../InvisibleText';
+import { memo } from 'react';
+import { TaggedText, TrackedText } from './TaggedText';
 
 interface PassiveTargetDisplayProps {
   segmentId: string;
   segmentIndex: number;
   targetText: string;
   sourceText: string;
+  /** Text from before revision: the difference is marked in place. */
+  baseline?: string;
   placeholder: string;
   compactTags: boolean;
   showInvisibles: boolean;
@@ -29,6 +27,7 @@ export const PassiveTargetDisplay = memo(function PassiveTargetDisplay({
   segmentIndex,
   targetText,
   sourceText,
+  baseline,
   placeholder,
   compactTags,
   showInvisibles,
@@ -36,43 +35,7 @@ export const PassiveTargetDisplay = memo(function PassiveTargetDisplay({
   surfaceClassName,
   onActivate,
 }: PassiveTargetDisplayProps) {
-  const parts = useMemo(() => {
-    if (!targetText) return [];
-    const tokens = parseAtomicTags(targetText, { referenceSource: sourceText });
-    if (tokens.length === 0) {
-      return [{ type: 'text' as const, content: targetText }];
-    }
-
-    const out: Array<
-      | { type: 'text'; content: string }
-      | {
-          type: 'tag';
-          raw: string;
-          label: string;
-          kind: (typeof tokens)[number]['kind'];
-        }
-    > = [];
-
-    let cursor = 0;
-    for (const token of tokens) {
-      if (token.start > cursor) {
-        out.push({ type: 'text', content: targetText.slice(cursor, token.start) });
-      }
-      out.push({
-        type: 'tag',
-        raw: token.raw,
-        label: compactTags ? token.compactLabel : token.raw,
-        kind: token.kind,
-      });
-      cursor = token.end;
-    }
-
-    if (cursor < targetText.length) {
-      out.push({ type: 'text', content: targetText.slice(cursor) });
-    }
-    return out;
-  }, [targetText, sourceText, compactTags]);
-
+  const display = { text: targetText, sourceText, compactTags, showInvisibles };
   return (
     <div
       role="textbox"
@@ -91,35 +54,12 @@ export const PassiveTargetDisplay = memo(function PassiveTargetDisplay({
       }}
       className={`hm-text ui-transition min-h-[34px] w-full cursor-text whitespace-pre-wrap break-words rounded-control border px-2.5 py-1 ${surfaceClassName}`}
     >
-      {targetText.length === 0 ? (
+      {baseline !== undefined ? (
+        <TrackedText baseline={baseline} {...display} />
+      ) : targetText.length === 0 ? (
         <span className="select-none text-fg-subtle">{placeholder}</span>
       ) : (
-        parts.map((part, idx) => {
-          if (part.type === 'tag') {
-            return (
-              <span
-                key={idx}
-                title={
-                  compactTags && part.label !== part.raw
-                    ? `Ham etiket: ${part.raw}`
-                    : `Korumalı etiket: ${part.raw}`
-                }
-                className={`hermes-cm-tag ${getAtomicTagChipClasses(part.kind)}`}
-              >
-                {part.label}
-              </span>
-            );
-          }
-          return (
-            <span key={idx}>
-              {showInvisibles ? (
-                <InvisibleText text={part.content} />
-              ) : (
-                part.content
-              )}
-            </span>
-          );
-        })
+        <TaggedText {...display} />
       )}
     </div>
   );

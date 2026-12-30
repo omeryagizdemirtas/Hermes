@@ -79,7 +79,7 @@ struct CandidateRow {
 const TM_KEY_SEPARATOR: char = '\u{1f}';
 
 /// Canonical stored language: upper-case primary subtag ("en-US" -> "EN"), or "" when unknown.
-fn canonical_lang(lang: Option<&str>) -> String {
+pub(crate) fn canonical_lang(lang: Option<&str>) -> String {
     lang.unwrap_or("")
         .trim()
         .split(['-', '_'])
@@ -171,14 +171,14 @@ fn migrate_language_aware_keys(conn: &mut Connection) -> Result<(), String> {
     tx.commit().map_err(err)
 }
 
-fn now_millis() -> i64 {
+pub(crate) fn now_millis() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
 }
 
-fn resolve_effective_langs<'a>(
+pub(crate) fn resolve_effective_langs<'a>(
     source_text: &str,
     target_text: &str,
     source_lang: Option<&'a str>,
@@ -448,13 +448,13 @@ pub fn init_tm_schema_and_migrate(conn: &mut Connection) -> Result<(), String> {
 }
 
 /// Escapes a phrase for safe inclusion inside an FTS5 double-quoted literal.
-fn escape_fts5_phrase(input: &str) -> String {
+pub(crate) fn escape_fts5_phrase(input: &str) -> String {
     let cleaned = input.replace('\0', "").replace('"', "\"\"");
     format!("\"{cleaned}\"")
 }
 
 /// Escapes `%`, `_`, and `\` for SQLite `LIKE ... ESCAPE '\'`.
-fn escape_like_pattern(input: &str) -> String {
+pub(crate) fn escape_like_pattern(input: &str) -> String {
     let mut out = String::with_capacity(input.len() + 4);
     for ch in input.chars() {
         match ch {
@@ -471,7 +471,7 @@ fn escape_like_pattern(input: &str) -> String {
 /// Builds a high-recall, low-latency FTS5 trigram OR expression for Stage 1
 /// fuzzy candidate retrieval on `source_normalized`.
 /// Returns `None` for queries shorter than 3 characters (handled via `LIKE` fallback).
-fn build_fuzzy_fts5_query(query_norm: &str) -> Option<String> {
+pub(crate) fn build_fuzzy_fts5_query(query_norm: &str) -> Option<String> {
     let total_chars = query_norm.chars().count();
     if total_chars < 3 {
         return None;
@@ -673,7 +673,7 @@ fn levenshtein_bounded(
 }
 
 /// Pre-computed query context for zero-allocation-per-row Stage 2 fuzzy scoring.
-struct PreparedFuzzyQuery {
+pub(crate) struct PreparedFuzzyQuery {
     query_norm: String,
     q_chars: Vec<char>,
     q_word_total: usize,
@@ -685,7 +685,7 @@ struct PreparedFuzzyQuery {
 }
 
 impl PreparedFuzzyQuery {
-    fn new(query_norm: String) -> Self {
+    pub(crate) fn new(query_norm: String) -> Self {
         let q_chars: Vec<char> = query_norm.chars().collect();
         let mut q_word_counts: HashMap<String, usize> = HashMap::new();
         let mut q_word_total = 0usize;
@@ -747,7 +747,7 @@ impl PreparedFuzzyQuery {
         (2.0 * intersection as f64) / ((self.q_word_total + c_word_total) as f64)
     }
 
-    fn score_against(&mut self, candidate_norm: &str, threshold: u8) -> u8 {
+    pub(crate) fn score_against(&mut self, candidate_norm: &str, threshold: u8) -> u8 {
         if self.query_norm.is_empty() || candidate_norm.is_empty() {
             return 0;
         }
@@ -1211,6 +1211,84 @@ pub(crate) fn fuzzy_search_inner(
     Ok(matches)
 }
 
+/// Longest run of words both sides share, and how many distinct words they share.
+fn shared_words(a: &[&str], b: &[&str]) -> (usize, usize) {
+    let mut run = 0;
+    let mut row = vec![0usize; b.len() + 1];
+    for word in a {
+        let mut next = vec![0usize; b.len() + 1];
+        for (j, other) in b.iter().enumerate() {
+            if word == other {
+                next[j + 1] = row[j] + 1;
+                run = run.max(next[j + 1]);
+            }
+        }
+        row = next;
+    }
+    let known: HashSet<&str> = b.iter().copied().collect();
+    let shared: HashSet<&str> = a.iter().copied().filter(|w| known.contains(w)).collect();
+    (run, shared.len())
+}
+
+fn split_words(norm: &str) -> Vec<&str> {
+    norm.split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect()
+}
+
+/// TM entries that share a phrase with the source, however different the rest is.
+pub(crate) fn subsegment_search_inner(
+    conn: &Connection,
+    source: &str,
+    max_results: usize,
+    source_lang: Option<&str>,
+    target_lang: Option<&str>,
+) -> Result<Vec<TmEntry>, String> {
+    let eff_lang = source_lang
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or_else(|| contains_turkish_specific_chars(source).then_some("tr"));
+    let source_norm = normalize_for_search(source, eff_lang);
+    let words = split_words(&source_norm);
+    if words.is_empty() || max_results == 0 {
+        return Ok(Vec::new());
+    }
+
+    let mut ranked: Vec<(usize, usize, CandidateRow)> = fetch_fuzzy_candidates(
+        conn,
+        &source_norm,
+        FUZZY_CANDIDATE_LIMIT,
+        &canonical_lang(source_lang),
+        &canonical_lang(target_lang),
+    )?
+    .into_iter()
+    .filter_map(|cand| {
+        let (run, count) = shared_words(&words, &split_words(&cand.source_normalized));
+        (run >= 2 || (words.len() == 1 && count == 1)).then_some((run, count, cand))
+    })
+    .collect();
+    ranked.sort_by(|a, b| {
+        b.0.cmp(&a.0)
+            .then_with(|| b.1.cmp(&a.1))
+            .then_with(|| b.2.updated_at.cmp(&a.2.updated_at))
+    });
+    ranked.truncate(max_results);
+
+    Ok(ranked
+        .into_iter()
+        .map(|(_, _, cand)| TmEntry {
+            id: cand.id,
+            source_text: cand.source_text,
+            target_text: cand.target_text,
+            project_name: cand.project_name,
+            created_at: cand.created_at,
+            updated_at: cand.updated_at,
+            source_lang: cand.source_lang,
+            target_lang: cand.target_lang,
+        })
+        .collect())
+}
+
 pub(crate) fn concordance_search_inner(
     conn: &Connection,
     query: &str,
@@ -1612,6 +1690,30 @@ pub async fn tm_batch_best_scores(
 }
 
 #[tauri::command]
+pub async fn tm_subsegment_search(
+    state: State<'_, DbPool>,
+    source: String,
+    limit: Option<usize>,
+    source_lang: Option<String>,
+    target_lang: Option<String>,
+) -> Result<Vec<TmEntry>, String> {
+    let pool = state.inner().clone();
+    tokio::task::spawn_blocking(move || {
+        pool.with_reader(|conn| {
+            subsegment_search_inner(
+                conn,
+                &source,
+                limit.unwrap_or(30),
+                source_lang.as_deref(),
+                target_lang.as_deref(),
+            )
+        })
+    })
+    .await
+    .map_err(|e| format!("TM alt-parça arama görevi başarısız oldu: {e}"))?
+}
+
+#[tauri::command]
 pub async fn tm_concordance_search(
     state: State<'_, DbPool>,
     query: String,
@@ -1811,6 +1913,36 @@ mod tests {
 
         drop(pool);
         cleanup_db_files(&path);
+    }
+
+    #[test]
+    fn subsegment_search_finds_shared_phrases_in_unlike_sentences() {
+        let mut conn = Connection::open_in_memory().expect("in-memory sqlite");
+        init_tm_schema_and_migrate(&mut conn).expect("schema");
+        for (source, target, tgt_lang) in [
+            ("Check the power supply before you call support", "Güç kaynağını kontrol edin", "TR"),
+            ("The power supply is not included", "Güç kaynağı dahil değildir", "TR"),
+            ("Power off the device", "Cihazı kapatın", "TR"),
+            ("The power supply is included", "Netzteil enthalten", "DE"),
+        ] {
+            upsert_entry_inner(&conn, source, target, "P", Some("EN"), Some(tgt_lang))
+                .expect("upsert");
+        }
+
+        let hits = subsegment_search_inner(
+            &conn,
+            "Replace the power supply every two years",
+            30,
+            Some("EN"),
+            Some("TR"),
+        )
+        .expect("search");
+        // "Power off" shares one word only; the German entry is another language pair
+        assert_eq!(hits.len(), 2);
+        assert!(hits.iter().all(|h| h.source_text.contains("power supply")));
+
+        let none = subsegment_search_inner(&conn, "  ", 30, None, None).expect("empty");
+        assert!(none.is_empty());
     }
 
     #[test]

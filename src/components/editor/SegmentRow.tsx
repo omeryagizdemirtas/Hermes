@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   Bot,
   Highlighter,
+  Image as ImageIcon,
   Info,
   MessageSquare,
   Repeat2,
@@ -24,6 +25,7 @@ import {
   ErrorSpanChipsStrip,
   TargetErrorSpanSurface,
 } from './TargetErrorSpanSurface';
+import { TrackedChangeBar } from './TrackedChangeBar';
 import type { SegmentRowProps } from './types';
 import { useRowAutoSuggest } from './useRowAutoSuggest';
 
@@ -38,6 +40,9 @@ export const SegmentRow = memo(function SegmentRow({
   compiledGlossary,
   autoSuggestGlossary,
   autoSuggestEnabled,
+  predictiveTypingEnabled,
+  imageCount,
+  tmPhrases,
   spellCheckEnabled,
   showInvisibles,
   compactTags,
@@ -53,6 +58,11 @@ export const SegmentRow = memo(function SegmentRow({
   isConfirmed,
   isAiDraft,
   isPropagated,
+  isRevision,
+  baseline,
+  isReviewed,
+  onAcceptChanges,
+  onRejectChanges,
   pendingSuggestion,
   onAcceptPendingSuggestion,
   onDismissPendingSuggestion,
@@ -110,6 +120,9 @@ export const SegmentRow = memo(function SegmentRow({
     isEditingActive,
     autoSuggestEnabled,
     autoSuggestGlossary,
+    predictiveTypingEnabled,
+    tmPhrases,
+    targetLangIso,
     shortcutBindings,
     pendingSuggestion,
     onAcceptPendingSuggestion,
@@ -153,6 +166,7 @@ export const SegmentRow = memo(function SegmentRow({
     isConfirmed ? { [segment.id]: true } : undefined,
     isAiDraft ? { [segment.id]: true } : undefined
   );
+  const trackedBaseline = isRevision ? baseline : undefined;
   const isMachineDraft = segmentStatus === 'machine_draft';
 
   // Only the row being worked on draws a box; every other target reads as plain text.
@@ -198,6 +212,7 @@ export const SegmentRow = memo(function SegmentRow({
   return (
     <div
       id={segment.id}
+      data-segment-row={segment.id}
       ref={(el) => registerRowRef(segment.id, el)}
       onClick={() => onSelectSegment(segment.id)}
       className={`ui-transition group/row relative flex flex-col gap-1 px-3 py-1.5 ${
@@ -270,6 +285,15 @@ export const SegmentRow = memo(function SegmentRow({
                 {issueCounts?.suggestion}
               </span>
             )}
+            {imageCount > 0 && (
+              <span
+                className="inline-flex items-center gap-0.5 text-fg-muted"
+                title={`${imageCount} ekran görüntüsü (Bağlam panelinde)`}
+              >
+                <ImageIcon className="h-3 w-3" role="img" aria-label="Ekran görüntüsü var" />
+                {imageCount > 1 && imageCount}
+              </span>
+            )}
             {segmentErrorSpans && segmentErrorSpans.length > 0 && (
               <span
                 className="inline-flex items-center gap-0.5 text-warning-fg"
@@ -299,6 +323,8 @@ export const SegmentRow = memo(function SegmentRow({
           hasError={hasCritical || isCharLimitExceeded || hasSubtitleAlert}
           hasWarning={hasWarning}
           isConfirmed={isConfirmed}
+          isRevision={isRevision}
+          isReviewed={isReviewed}
           isLocked={isLocked}
           isMachineDraft={isMachineDraft}
           isPropagated={isPropagated}
@@ -332,7 +358,15 @@ export const SegmentRow = memo(function SegmentRow({
                 showInvisibles={showInvisibles}
                 ariaLabel={`Hedef segment ${segment.index}`}
                 ariaAutocomplete={
-                  autoSuggestEnabled && !isLocked ? 'list' : 'none'
+                  isLocked
+                    ? 'none'
+                    : autoSuggestEnabled
+                      ? predictiveTypingEnabled
+                        ? 'both'
+                        : 'list'
+                      : predictiveTypingEnabled
+                        ? 'inline'
+                        : 'none'
                 }
                 surfaceClassName={targetSurfaceClass}
                 autoFocus
@@ -364,6 +398,7 @@ export const SegmentRow = memo(function SegmentRow({
                 segmentIndex={segment.index}
                 targetText={segment.target}
                 sourceText={segment.source}
+                baseline={trackedBaseline}
                 placeholder={passivePlaceholder}
                 compactTags={compactTags}
                 showInvisibles={showInvisibles}
@@ -388,6 +423,21 @@ export const SegmentRow = memo(function SegmentRow({
               />
             )}
           </div>
+          )}
+
+          {trackedBaseline !== undefined && !annotationMode && (
+            <TrackedChangeBar
+              segmentIndex={segment.index}
+              baseline={trackedBaseline}
+              target={segment.target}
+              sourceText={segment.source}
+              compactTags={compactTags}
+              showInvisibles={showInvisibles}
+              isLocked={isLocked}
+              isEditing={isEditingActive}
+              onAccept={() => onAcceptChanges([segment.id])}
+              onReject={() => onRejectChanges([segment.id])}
+            />
           )}
 
           {isPropagated && (

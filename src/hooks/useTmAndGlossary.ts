@@ -6,6 +6,7 @@ import {
   listAllTmEntries,
   searchTmConcordance,
   searchTmFuzzy,
+  searchTmSubsegments,
   upsertTmEntry,
 } from '../services/tmService';
 import type {
@@ -23,6 +24,7 @@ import {
   parseGlossaryCsv,
   parseGlossaryTbx,
 } from '../utils/tbxUtils';
+import { extractTmPhrases, type TmPhrase } from '../utils/predictiveTyping';
 import { downloadTmxFile, parseTmxXml } from '../utils/tmxUtils';
 import type { NotifyFn } from './useAppSettings';
 import { getLangIso } from '../utils/projectModel';
@@ -62,6 +64,10 @@ export function useTmAndGlossary({
   const [tmVersion, setTmVersion] = useState(0);
   const [fuzzyMatches, setFuzzyMatches] = useState<TmMatch[]>([]);
   const [isSearchingFuzzy, setIsSearchingFuzzy] = useState(false);
+  const [tmPhrases, setTmPhrases] = useState<{
+    segmentId: string;
+    phrases: TmPhrase[];
+  } | null>(null);
   const [concordanceQuery, setConcordanceQuery] = useState('');
   const [concordanceResults, setConcordanceResults] = useState<TmEntry[]>([]);
   const [isSearchingConcordance, setIsSearchingConcordance] = useState(false);
@@ -120,6 +126,39 @@ export function useTmAndGlossary({
     tmVersion,
   ]);
 
+  // Phrases for predictive typing: looked up once per segment, never while typing
+  const isPredicting = qaEditorSettings.predictiveTypingEnabled;
+  useEffect(() => {
+    const source = activeSegment?.source.trim() ?? '';
+    setTmPhrases(null);
+    if (!isPredicting || !activeSegment || !source) return;
+
+    let cancelled = false;
+    const segmentId = activeSegment.id;
+    const timer = setTimeout(() => {
+      searchTmSubsegments(source, 30, sourceLang, targetLang)
+        .then((entries) => {
+          if (cancelled) return;
+          setTmPhrases({
+            segmentId,
+            phrases: extractTmPhrases(source, entries, sourceLang, targetLang),
+          });
+        })
+        .catch(() => {});
+    }, 100);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [
+    isPredicting,
+    activeSegment?.id,
+    activeSegment?.source,
+    sourceLang,
+    targetLang,
+    tmVersion,
+  ]);
+
   // Concordance TM search
   useEffect(() => {
     const trimmed = concordanceQuery.trim();
@@ -155,14 +194,15 @@ export function useTmAndGlossary({
   }, [concordanceQuery, sourceLang, targetLang, tmVersion]);
 
   const saveSegmentToTm = useCallback(
-    (segmentId: string) => {
+    (segmentId: string, text?: string) => {
       if (!qaEditorSettings.autoSaveToTmOnConfirm) return;
       const seg = segments.find((s) => s.id === segmentId);
-      if (!seg || !seg.source.trim() || !seg.target.trim()) return;
+      const target = text ?? seg?.target ?? '';
+      if (!seg || !seg.source.trim() || !target.trim()) return;
 
       void upsertTmEntry(
         seg.source,
-        seg.target,
+        target,
         activeProject.name,
         sourceLang,
         targetLang
@@ -429,6 +469,7 @@ export function useTmAndGlossary({
   return {
     tmCount,
     tmVersion,
+    tmPhrases,
     fuzzyMatches,
     isSearchingFuzzy,
     concordanceQuery,

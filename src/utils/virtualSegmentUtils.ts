@@ -6,6 +6,9 @@ export interface VirtualFilterContext {
   confirmedSegmentIds: Record<string, boolean>;
   aiTranslatedSegmentIds: Record<string, boolean>;
   issuesBySegment: Map<string, SegmentIssueCounts>;
+  /** Revision state: open tracked changes and reviser approvals. */
+  revisionBaselines?: Record<string, unknown>;
+  reviewedSegmentIds?: Record<string, boolean>;
 }
 
 /**
@@ -25,6 +28,10 @@ export function filterSegmentsForView(
   switch (activeFilter) {
     case 'unconfirmed':
       return segments.filter((s) => !confirmedSegmentIds[s.id]);
+    case 'changed':
+      return segments.filter((s) => ctx.revisionBaselines?.[s.id]);
+    case 'unreviewed':
+      return segments.filter((s) => !ctx.reviewedSegmentIds?.[s.id]);
     case 'empty':
       return segments.filter(
         (s) => s.source.trim().length > 0 && s.target.trim().length === 0

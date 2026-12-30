@@ -3,8 +3,10 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { useEditorCursorInsert } from '../hooks/useEditorCursorInsert';
 import { useEditorFindReplace } from '../hooks/useEditorFindReplace';
 import { useSegmentEditorShortcuts } from '../hooks/useEditorShortcuts';
-import type { ErrorSpanAnnotation, Segment } from '../types/qa';
+import type { ErrorSpanAnnotation, Segment, WorkMode } from '../types/qa';
 import { compileAutoSuggestGlossary } from '../utils/autoSuggest';
+import { estimateParagraphHeight, groupIntoParagraphs } from '../utils/documentFlow';
+import { getLangIso } from '../utils/projectModel';
 import {
   canMergeWithNext,
   getSplitSegmentCheck,
@@ -23,6 +25,7 @@ import { QuickAddTermModal } from './QuickAddTermModal';
 import { SplitSegmentModal } from './SplitSegmentModal';
 import { EditorEmptyState } from './editor/EditorEmptyState';
 import { EditorToolbar } from './editor/EditorToolbar';
+import { ProofreadingParagraph } from './editor/ProofreadingParagraph';
 import { SegmentRow } from './editor/SegmentRow';
 import type { TargetEditorHandle } from './editor/AtomicTargetEditor';
 import type {
@@ -42,6 +45,18 @@ interface ScrollFocusOptions {
 }
 
 export function SideBySideEditor({
+  workMode,
+  onWorkModeChange,
+  isPreviewOpen,
+  onTogglePreview,
+  mdTemplate,
+  tmPhrases,
+  segmentImageIds,
+  revisionBaselines,
+  reviewedSegmentIds,
+  onAcceptChanges,
+  onRejectChanges,
+  onCommitProofread,
   segmentationMode,
   importedFile,
   qaEditorSettings,
@@ -120,6 +135,25 @@ export function SideBySideEditor({
     selection: { start: number; end: number } | null;
   } | null>(null);
 
+  const isRevision = workMode === 'revision';
+  const isProofreading = workMode === 'proofreading';
+  const [showSource, setShowSource] = useState(false);
+  const toggleShowSource = useCallback(() => setShowSource((v) => !v), []);
+  const [pendingBulk, setPendingBulk] = useState<'accept' | 'reject' | null>(null);
+
+  const handleWorkModeChange = (mode: WorkMode) => {
+    setActiveEdit(null);
+    // The document is read whole; the revision filters exist only in Revizyon
+    if (
+      mode === 'proofreading' ||
+      activeFilter === 'changed' ||
+      activeFilter === 'unreviewed'
+    ) {
+      setActiveFilter('all');
+    }
+    onWorkModeChange(mode);
+  };
+
   // Unmount active CodeMirror instance when replacing imported file or resetting project segments
   const prevImportedFileRef = useRef(importedFile);
   useEffect(() => {
@@ -161,6 +195,8 @@ export function SideBySideEditor({
   const maxSubtitleCps = qaEditorSettings?.maxSubtitleCps ?? 20;
   const maxSubtitleLineLength = qaEditorSettings?.maxSubtitleLineLength ?? 42;
   const autoSuggestEnabled = qaEditorSettings?.autoSuggestEnabled ?? true;
+  const predictiveTypingEnabled =
+    qaEditorSettings?.predictiveTypingEnabled ?? true;
   const spellCheckEnabled = qaEditorSettings?.spellCheckEnabled ?? false;
 
   const compiledGlossary = useMemo(
@@ -207,6 +243,8 @@ export function SideBySideEditor({
     let aiTranslated = 0;
     let locked = 0;
     let commented = 0;
+    let changed = 0;
+    let unreviewed = 0;
 
     for (const seg of segments) {
       const isConfirmed = Boolean(confirmedSegmentIds[seg.id]);
@@ -227,6 +265,8 @@ export function SideBySideEditor({
       if (aiTranslatedSegmentIds[seg.id] && !isConfirmed) aiTranslated++;
       if (isLocked) locked++;
       if (hasComment) commented++;
+      if (revisionBaselines?.[seg.id]) changed++;
+      if (!reviewedSegmentIds?.[seg.id]) unreviewed++;
     }
 
     return {
@@ -238,8 +278,17 @@ export function SideBySideEditor({
       ai_translated: aiTranslated,
       locked,
       commented,
+      changed,
+      unreviewed,
     };
-  }, [segments, confirmedSegmentIds, aiTranslatedSegmentIds, issuesBySegment]);
+  }, [
+    segments,
+    confirmedSegmentIds,
+    aiTranslatedSegmentIds,
+    issuesBySegment,
+    revisionBaselines,
+    reviewedSegmentIds,
+  ]);
 
   const visibleSegments = useMemo(
     () =>
@@ -248,6 +297,8 @@ export function SideBySideEditor({
         confirmedSegmentIds,
         aiTranslatedSegmentIds,
         issuesBySegment,
+        revisionBaselines,
+        reviewedSegmentIds,
       }),
     [
       segments,
@@ -255,6 +306,8 @@ export function SideBySideEditor({
       confirmedSegmentIds,
       aiTranslatedSegmentIds,
       issuesBySegment,
+      revisionBaselines,
+      reviewedSegmentIds,
     ]
   );
 
@@ -267,6 +320,20 @@ export function SideBySideEditor({
     () => buildSegmentIndexMap(visibleSegments),
     [visibleSegments]
   );
+
+  // Son Okuma lays out paragraphs instead of rows, in the same virtual list
+  const paragraphs = useMemo(
+    () => (isProofreading ? groupIntoParagraphs(visibleSegments, mdTemplate) : null),
+    [isProofreading, visibleSegments, mdTemplate]
+  );
+  const listIndexById = useMemo(() => {
+    if (!paragraphs) return visibleIndexById;
+    return new Map(
+      paragraphs.flatMap((group, i) => group.map((s) => [s.id, i] as const))
+    );
+  }, [paragraphs, visibleIndexById]);
+  const listIndexByIdRef = useRef(listIndexById);
+  listIndexByIdRef.current = listIndexById;
 
   const segmentsByIdRef = useRef<Map<string, Segment>>(new Map());
   useEffect(() => {
@@ -281,21 +348,27 @@ export function SideBySideEditor({
   const visibleIndexByIdRef = useRef<Map<string, number>>(visibleIndexById);
   visibleIndexByIdRef.current = visibleIndexById;
 
-  const confirmedSegmentIdsRef = useRef<Record<string, boolean>>(
-    confirmedSegmentIds
-  );
-  confirmedSegmentIdsRef.current = confirmedSegmentIds;
+  // "Next open segment" follows the approval the current mode gives
+  const doneSegmentIds = isRevision
+    ? (reviewedSegmentIds ?? {})
+    : confirmedSegmentIds;
+  const doneSegmentIdsRef = useRef<Record<string, boolean>>(doneSegmentIds);
+  doneSegmentIdsRef.current = doneSegmentIds;
 
   // Variable-height virtualizer: renders only visible viewport + 8 overscan rows
   const rowVirtualizer = useVirtualizer({
-    count: visibleSegments.length,
+    count: paragraphs?.length ?? visibleSegments.length,
     getScrollElement: () => scrollContainerRef.current,
     estimateSize: (index) =>
-      estimateSegmentRowHeight(visibleSegments[index], {
+      paragraphs
+        ? estimateParagraphHeight(paragraphs[index])
+        : estimateSegmentRowHeight(visibleSegments[index], {
         isSubtitleMode,
         hasDefaultMaxChars: Boolean(defaultMaxChars),
       }),
-    getItemKey: (index) => visibleSegments[index]?.id ?? index,
+    getItemKey: (index) =>
+      (paragraphs ? paragraphs[index]?.[0].id : visibleSegments[index]?.id) ??
+      index,
     measureElement: (element, entry) => {
       const box = entry?.borderBoxSize?.[0];
       if (box && box.blockSize > 0) {
@@ -342,6 +415,7 @@ export function SideBySideEditor({
     showInvisibles,
     compactTags,
     annotationMode,
+    workMode,
     remeasureAllRows,
   ]);
 
@@ -351,7 +425,7 @@ export function SideBySideEditor({
       remeasureAllRows(false);
     });
     return () => cancelAnimationFrame(rafId);
-  }, [activeEdit?.segmentId, remeasureAllRows]);
+  }, [activeEdit?.segmentId, showSource, remeasureAllRows]);
 
   // Observe scroll container width directly (covers window resize, right panel toggle,
   // and sidebar CSS width transitions so line-wrap height changes never overlap)
@@ -393,6 +467,30 @@ export function SideBySideEditor({
     [onSelectSegment]
   );
 
+  const handleActivateSentence = useCallback(
+    (segmentId: string, caret: number | null) => {
+      onSelectSegment(segmentId);
+      setActiveEdit({
+        segmentId,
+        clickCoords: null,
+        selection: caret === null ? null : { start: caret, end: caret },
+      });
+    },
+    [onSelectSegment]
+  );
+
+  /** Esc: back to reading, with the keyboard still on the same sentence. */
+  const handleCloseSentence = useCallback((segmentId: string) => {
+    setActiveEdit(null);
+    requestAnimationFrame(() =>
+      scrollContainerRef.current
+        ?.querySelector<HTMLElement>(
+          `[data-segment-target-id="${CSS.escape(segmentId)}"]`
+        )
+        ?.focus({ preventScroll: true })
+    );
+  }, []);
+
   /**
    * Reliable programmatic scroll + focus transfer for virtualized rows:
    * 1. Clears active filter if the target row is currently hidden.
@@ -425,7 +523,7 @@ export function SideBySideEditor({
         });
       }
 
-      rowVirtualizer.scrollToIndex(visIdx, {
+      rowVirtualizer.scrollToIndex(listIndexByIdRef.current.get(segmentId) ?? visIdx, {
         align: 'center',
         behavior: 'auto',
       });
@@ -442,6 +540,10 @@ export function SideBySideEditor({
           if (shouldFocus) {
             handle.focus({ preventScroll: true });
           }
+          if (isProofreading) {
+            // A long paragraph can be centred with the sentence out of view
+            segmentRefs.current[segmentId]?.scrollIntoView({ block: 'nearest' });
+          }
           if (selectionRange) {
             handle.setSelectionRange(selectionRange.start, selectionRange.end);
           } else if (shouldFocus) {
@@ -453,7 +555,7 @@ export function SideBySideEditor({
 
         // Re-align scroll once or twice for long jumps whose estimated heights shifted
         if (attempts === 3 || attempts === 7) {
-          const latestIdx = visibleIndexByIdRef.current.get(segmentId);
+          const latestIdx = listIndexByIdRef.current.get(segmentId);
           if (latestIdx !== undefined) {
             rowVirtualizer.scrollToIndex(latestIdx, {
               align: 'center',
@@ -469,8 +571,23 @@ export function SideBySideEditor({
 
       focusRetryRafRef.current = requestAnimationFrame(tryFocus);
     },
-    [activeFilter, onSelectSegment, rowVirtualizer]
+    [activeFilter, isProofreading, onSelectSegment, rowVirtualizer]
   );
+
+  // Keep the place in the text when the layout changes
+  const shownModeRef = useRef(workMode);
+  useEffect(() => {
+    if (shownModeRef.current === workMode) return;
+    shownModeRef.current = workMode;
+    const index =
+      highlightedSegmentId && listIndexByIdRef.current.get(highlightedSegmentId);
+    const rafId = requestAnimationFrame(() =>
+      rowVirtualizer.scrollToIndex(index || 0, { align: index ? 'center' : 'start' })
+    );
+    return () => cancelAnimationFrame(rafId);
+    // Only a mode switch scrolls, not each selection
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workMode]);
 
   // Execute deferred scroll+focus right after a filter reset exposes the target row
   useEffect(() => {
@@ -699,9 +816,10 @@ export function SideBySideEditor({
       Boolean(splittingSegmentId) ||
       pendingClear !== null ||
       goToModalOpen ||
-      quickTermModal !== null,
+      quickTermModal !== null ||
+      pendingBulk !== null,
     visibleSegmentsRef,
-    confirmedSegmentIdsRef,
+    confirmedSegmentIdsRef: doneSegmentIdsRef,
     segmentRefs,
     editorHandlesRef,
     onOpenFind: findReplace.openFind,
@@ -715,6 +833,8 @@ export function SideBySideEditor({
     onConfirmSegmentWithoutTm,
     onCopySourceToTarget: handleCopySourceToTarget,
     onInsertNextTag: handleInsertNextTag,
+    isProofreading,
+    onTogglePeekSource: toggleShowSource,
     onSelectSegment,
     onScrollAndFocusSegment: handleShortcutScrollFocus,
     onNotify,
@@ -773,6 +893,14 @@ export function SideBySideEditor({
       }`}
     >
       <EditorToolbar
+        isPreviewOpen={isPreviewOpen}
+        onTogglePreview={onTogglePreview}
+        workMode={workMode}
+        onWorkModeChange={handleWorkModeChange}
+        onRequestBulkDecision={setPendingBulk}
+        showSource={showSource}
+        onToggleShowSource={toggleShowSource}
+        peekSourceShortcut={shortcutBindings.peek_source}
         hasSegments={segments.length > 0}
         activeFilter={activeFilter}
         onSelectFilter={setActiveFilter}
@@ -844,8 +972,51 @@ export function SideBySideEditor({
               }}
             >
               {virtualItems.map((virtualRow) => {
+                const paragraph = paragraphs?.[virtualRow.index];
+                if (paragraph) {
+                  return (
+                    <div
+                      key={virtualRow.key}
+                      data-index={virtualRow.index}
+                      ref={rowVirtualizer.measureElement}
+                      className="absolute left-0 top-0 w-full"
+                      style={{ transform: `translateY(${virtualRow.start}px)` }}
+                    >
+                      <ProofreadingParagraph
+                        segments={paragraph}
+                        activeSegmentId={activeEdit?.segmentId ?? null}
+                        highlightedSegmentId={highlightedSegmentId}
+                        initialSelection={activeEdit?.selection ?? null}
+                        issuesBySegment={issuesBySegment}
+                        baselines={revisionBaselines}
+                        showSource={showSource}
+                        onToggleSource={toggleShowSource}
+                        sourceShortcut={shortcutBindings.peek_source}
+                        sourceLangIso={getLangIso(sourceLang ?? 'EN')}
+                        targetLangIso={targetLangIso}
+                        spellCheckEnabled={spellCheckEnabled}
+                        compactTags={compactTags}
+                        showInvisibles={showInvisibles}
+                        onActivate={handleActivateSentence}
+                        onClose={handleCloseSentence}
+                        onChange={onSegmentTargetChange}
+                        onCommit={onCommitProofread}
+                        onKeyDown={(event, segmentId) =>
+                          handleSegmentKeyDown(
+                            event,
+                            segmentId,
+                            visibleIndexById.get(segmentId) ?? -1
+                          )
+                        }
+                        onRecordCursor={recordCursor}
+                        registerRowRef={registerRowRef}
+                        registerEditorHandle={registerEditorHandle}
+                      />
+                    </div>
+                  );
+                }
                 const segment = visibleSegments[virtualRow.index];
-                if (!segment) return null;
+                if (!segment || paragraphs) return null;
 
                 const splitCheck = getSplitSegmentCheck(segment);
                 const realIdx = realIndexById.get(segment.id) ?? -1;
@@ -877,6 +1048,13 @@ export function SideBySideEditor({
                       compiledGlossary={compiledGlossary}
                       autoSuggestGlossary={autoSuggestGlossary}
                       autoSuggestEnabled={autoSuggestEnabled}
+                      predictiveTypingEnabled={predictiveTypingEnabled}
+                      imageCount={segmentImageIds?.[segment.id]?.length ?? 0}
+                      tmPhrases={
+                        tmPhrases?.segmentId === segment.id
+                          ? tmPhrases.phrases
+                          : undefined
+                      }
                       spellCheckEnabled={spellCheckEnabled}
                       showInvisibles={showInvisibles}
                       compactTags={compactTags}
@@ -903,6 +1081,11 @@ export function SideBySideEditor({
                       isPropagated={
                         propagatedSegmentIds?.[segment.id] === 'propagated'
                       }
+                      isRevision={isRevision}
+                      baseline={revisionBaselines?.[segment.id]?.target}
+                      isReviewed={Boolean(reviewedSegmentIds?.[segment.id])}
+                      onAcceptChanges={onAcceptChanges}
+                      onRejectChanges={onRejectChanges}
                       pendingSuggestion={pendingSuggestions?.[segment.id] ?? null}
                       onAcceptPendingSuggestion={onAcceptPendingSuggestion}
                       onDismissPendingSuggestion={onDismissPendingSuggestion}
@@ -980,6 +1163,35 @@ export function SideBySideEditor({
         onCancel={() => {
           setQuickTermModal(null);
           restoreFocusToActiveSegment(returnFocusSegmentIdRef.current);
+        }}
+      />
+
+      <ConfirmDialog
+        isOpen={pendingBulk !== null}
+        variant="warning"
+        title={
+          pendingBulk === 'reject'
+            ? 'Tüm değişiklikler reddedilsin mi?'
+            : 'Tüm değişiklikler kabul edilsin mi?'
+        }
+        description={
+          <>
+            <strong className="text-fg">{filterCounts.changed} segmentte</strong>{' '}
+            {pendingBulk === 'reject'
+              ? 'revizyondan önceki metin ve çevirmen onayı geri gelir; yapılan düzeltmeler silinir. Kilitli segmentler değişmez.'
+              : 'yeni metin kalır ve değişiklik işaretleri kalkar. Önceki metinler artık görüntülenemez.'}{' '}
+            Bu işlem geri alınamaz.
+          </>
+        }
+        confirmLabel={
+          pendingBulk === 'reject' ? 'Tümünü reddet' : 'Tümünü kabul et'
+        }
+        onCancel={() => setPendingBulk(null)}
+        onConfirm={() => {
+          const ids = Object.keys(revisionBaselines ?? {});
+          if (pendingBulk === 'reject') onRejectChanges(ids);
+          else onAcceptChanges(ids);
+          setPendingBulk(null);
         }}
       />
 

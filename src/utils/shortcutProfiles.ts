@@ -16,8 +16,10 @@ export type ShortcutActionId =
   | 'split_segment'
   | 'merge_segment'
   | 'ai_translate'
+  | 'peek_source'
   | 'auto_suggest'
   | 'concordance'
+  | 'web_lookup'
   | 'quick_add_term'
   | 'insert_tm_1'
   | 'insert_tm_2'
@@ -200,6 +202,14 @@ export const SHORTCUT_ACTIONS: ShortcutActionMeta[] = [
     scope: 'Editör',
   },
   {
+    id: 'peek_source',
+    label: 'Kaynağı göster / gizle (Son Okuma)',
+    description:
+      'Son Okuma modunda düzenlenen cümlenin kaynak metnini altında gösterir.',
+    category: 'segment',
+    scope: 'Son Okuma',
+  },
+  {
     id: 'auto_suggest',
     label: 'AutoSuggest önerilerini aç',
     description:
@@ -212,6 +222,14 @@ export const SHORTCUT_ACTIONS: ShortcutActionMeta[] = [
     label: 'TM Concordance (bağlam) araması',
     description:
       'Seçili metni yerel Çeviri Belleğinde (FTS5 + Türkçe İ/ı duyarlı) arar ve sağ panelde açar.',
+    category: 'tm_glossary',
+    scope: 'Genel',
+  },
+  {
+    id: 'web_lookup',
+    label: 'Web sözlüklerinde ara',
+    description:
+      'Seçili metni, seçim yoksa imleçteki kelimeyi Tureng, TDK gibi kaynaklarda arar. NDA modunda kapalıdır.',
     category: 'tm_glossary',
     scope: 'Genel',
   },
@@ -368,8 +386,10 @@ export const SHORTCUT_PRESETS: Record<ShortcutProfileId, ShortcutBindings> = {
     split_segment: 'Alt+Shift+S',
     merge_segment: 'Alt+Shift+M',
     ai_translate: 'Alt+T',
+    peek_source: 'Alt+K',
     auto_suggest: 'Ctrl+Space',
     concordance: 'F3',
+    web_lookup: 'Ctrl+F3',
     quick_add_term: 'Ctrl+E',
     insert_tm_1: 'Ctrl+1',
     insert_tm_2: 'Ctrl+2',
@@ -397,8 +417,10 @@ export const SHORTCUT_PRESETS: Record<ShortcutProfileId, ShortcutBindings> = {
     split_segment: 'Alt+Shift+S',
     merge_segment: 'Alt+Shift+M',
     ai_translate: 'Alt+T',
+    peek_source: 'Alt+K',
     auto_suggest: 'Ctrl+Space',
     concordance: 'F3',
+    web_lookup: 'Ctrl+F3',
     quick_add_term: 'Ctrl+Shift+F2',
     insert_tm_1: 'Ctrl+1',
     insert_tm_2: 'Ctrl+2',
@@ -426,8 +448,10 @@ export const SHORTCUT_PRESETS: Record<ShortcutProfileId, ShortcutBindings> = {
     split_segment: 'Alt+Shift+S',
     merge_segment: 'Alt+Shift+M',
     ai_translate: 'Alt+T',
+    peek_source: 'Alt+K',
     auto_suggest: 'Ctrl+Space',
     concordance: 'Ctrl+K',
+    web_lookup: 'Ctrl+F3',
     quick_add_term: 'Ctrl+E',
     insert_tm_1: 'Ctrl+1',
     insert_tm_2: 'Ctrl+2',

@@ -167,6 +167,12 @@ export function useProjectPersistence(showToast: NotifyFn) {
     return () => clearTimeout(timer);
   }, [projects, activeProjectId, flushPendingProjectSaves]);
 
+  // After a crash the editor is unmounted and the timer above is cancelled
+  useEffect(
+    () => () => void flushPendingProjectSaves(),
+    [flushPendingProjectSaves]
+  );
+
   useEffect(() => {
     const handleBeforeUnload = () => {
       void flushPendingProjectSaves();

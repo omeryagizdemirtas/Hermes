@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnalysisView } from './components/AnalysisView';
 import { AppOverlays } from './components/AppOverlays';
 import { ConfirmDialog } from './components/ConfirmDialog';
@@ -12,6 +12,7 @@ import { PropagationChoiceModal } from './components/PropagationChoiceModal';
 import { SettingsView } from './components/SettingsView';
 import { Sidebar, type NavSection } from './components/Sidebar';
 import { SideBySideEditor } from './components/SideBySideEditor';
+import { LiveDocsView } from './components/livedocs/LiveDocsView';
 import { TmManagerView } from './components/TmManagerView';
 import { TxtImportModal } from './components/TxtImportModal';
 import { XlsxImportModal } from './components/XlsxImportModal';
@@ -33,6 +34,20 @@ import {
   type TmContextRecord,
 } from './utils/analysisUtils';
 import { applyRawTextEdit } from './utils/rawTextEdit';
+import { WebLookupDialog } from './components/WebLookupDialog';
+import { openWebLookup } from './services/webLookupService';
+import {
+  NDA_WEB_LOOKUP_MESSAGE,
+  buildLookupUrl,
+  cleanLookupQuery,
+  usableSources,
+  type WebSource,
+} from './utils/webLookup';
+import { useSegmentImages } from './hooks/useSegmentImages';
+import { imagesOfSegment, segmentsOfImage } from './utils/segmentImages';
+import { useLivePreview } from './hooks/useLivePreview';
+import { useLiveDocs } from './hooks/useLiveDocs';
+import { getWorkMode } from './utils/revision';
 import { buildSegments } from './utils/segmenter';
 
 export default function App() {
@@ -45,6 +60,8 @@ export default function App() {
   const [pendingReset, setPendingReset] = useState<'sample' | 'clear' | null>(
     null
   );
+
+  const [lookupQuery, setLookupQuery] = useState<string | null>(null);
 
   const { toastState, showToast, dismissToast } = useToast();
   const settings = useAppSettings({ showToast });
@@ -110,6 +127,51 @@ export default function App() {
     showToast,
   });
 
+  const segmentImages = useSegmentImages({
+    project: proj.activeProject,
+    updateActiveProject: proj.updateActiveProject,
+    showToast,
+  });
+
+  const imageSegmentId = proj.activeSegment?.id ?? proj.segments[0]?.id;
+
+  const handleImagesDropped = useEventCallback(
+    (files: File[], dropTarget: Element) => {
+      const row = dropTarget.closest<HTMLElement>(
+        '[data-segment-row], [data-segment-target-id]'
+      );
+      const segmentId =
+        row?.dataset.segmentRow ?? row?.dataset.segmentTargetId ?? imageSegmentId;
+      if (activeSection !== 'editor' || !segmentId) {
+        showToast(
+          'Ekran görüntüsü eklemek için editörde bir segmentin üzerine bırakın.',
+          'info'
+        );
+        return;
+      }
+      proj.setHighlightedSegmentId(segmentId);
+      void segmentImages.attachFiles(files, segmentId);
+    }
+  );
+
+  const handlePaste = useEventCallback((e: ClipboardEvent) => {
+    const data = e.clipboardData;
+    const files = [...(data?.files ?? [])].filter((f) => f.type.startsWith('image/'));
+    // Office copies text together with a picture of it: the text is meant then
+    if (files.length === 0 || data?.types.includes('text/plain')) return;
+    if (activeSection !== 'editor' || !imageSegmentId) return;
+    if (document.querySelector('[aria-modal="true"]')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    void segmentImages.attachFiles(files, imageSegmentId);
+  });
+
+  useEffect(() => {
+    // Capture phase: the text editor would replace the selection with nothing
+    window.addEventListener('paste', handlePaste, true);
+    return () => window.removeEventListener('paste', handlePaste, true);
+  }, [handlePaste]);
+
   const fileImport = useFileImport({
     activeProject: proj.activeProject,
     glossaryTerms: proj.glossaryTerms,
@@ -120,6 +182,7 @@ export default function App() {
     onResetActiveQa: qa.resetActiveQa,
     onHighlightSegment: proj.setHighlightedSegmentId,
     onSwitchToEditor: () => setActiveSection('editor'),
+    onImagesDropped: handleImagesDropped,
     showToast,
   });
 
@@ -138,10 +201,44 @@ export default function App() {
     [proj.handleDeleteProject, qa.clearProjectQa]
   );
 
+  const liveDocs = useLiveDocs({
+    activeSegment: proj.activeSegment ?? proj.segments[0] ?? null,
+    concordanceQuery: tm.concordanceQuery,
+    sourceLang: proj.sourceLang,
+    targetLang: proj.targetLang,
+    showToast,
+  });
+
+  const preview = useLivePreview({
+    project: proj.activeProject,
+    segments: proj.segments,
+    activeSegmentId: proj.highlightedSegmentId,
+    lang: getLangIso(proj.targetLang),
+    theme: settings.resolvedTheme,
+    showToast,
+  });
+
+  const workMode = getWorkMode(proj.activeProject);
+  const isRevision = workMode === 'revision';
+
   const handleConfirmSegment = useEventCallback(
     (segmentId: string, onConfirmed?: () => void) => {
+      if (workMode === 'proofreading') {
+        handleCommitProofread(segmentId);
+        onConfirmed?.();
+        return;
+      }
+      const segment = proj.segments.find((s) => s.id === segmentId);
+      if (isRevision && !segment?.target.trim()) {
+        showToast(
+          `Segment #${segment?.index} boş. Çevirisi olmayan segmentin revizyonu onaylanamaz.`,
+          'info'
+        );
+        return;
+      }
       proj.confirmSegmentWithPropagation(segmentId, (id) => {
         tm.saveSegmentToTm(id);
+        if (isRevision) proj.handleSetReviewed(id, true);
         onConfirmed?.();
       });
     }
@@ -149,10 +246,37 @@ export default function App() {
 
   const handleConfirmSegmentWithoutTm = useEventCallback((segmentId: string) => {
     proj.confirmSegmentWithoutTm(segmentId);
+    if (isRevision) proj.handleSetReviewed(segmentId, true);
   });
 
   const handleToggleConfirmSegment = useEventCallback((segmentId: string) => {
-    proj.toggleConfirmSegment(segmentId, tm.saveSegmentToTm);
+    if (!isRevision) {
+      proj.toggleConfirmSegment(segmentId, (id) => tm.saveSegmentToTm(id));
+    } else if (proj.activeProject.reviewedSegmentIds?.[segmentId]) {
+      proj.handleSetReviewed(segmentId, false);
+    } else {
+      handleConfirmSegment(segmentId);
+    }
+  });
+
+  /** A sentence corrected while proofreading is final: confirm it and update the TM. */
+  const handleCommitProofread = useEventCallback(
+    (segmentId: string, projectId = proj.activeProject.id) => {
+      if (projectId !== proj.activeProject.id) return;
+      const segment = proj.segments.find((s) => s.id === segmentId);
+      if (!segment?.target.trim()) return;
+      if (proj.activeProject.confirmedSegmentIds[segmentId]) return;
+      proj.confirmSegmentOnly(segmentId);
+      tm.saveSegmentToTm(segmentId);
+    }
+  );
+
+  const handleRejectChanges = useEventCallback((segmentIds: string[]) => {
+    const baselines = proj.activeProject.revisionBaselines ?? {};
+    for (const id of proj.handleRejectChanges(segmentIds)) {
+      // The rejected text may have reached the TM through a review
+      if (baselines[id].confirmed) tm.saveSegmentToTm(id, baselines[id].target);
+    }
   });
 
   const handleAddToDictionary = useEventCallback(
@@ -244,6 +368,31 @@ export default function App() {
     [tm.setConcordanceQuery, tm.tmSearchInputRef]
   );
 
+  const lookupPair = { source: proj.sourceLang, target: proj.targetLang };
+
+  const openLookupSources = useEventCallback(
+    (sources: WebSource[], query: string) => {
+      const urls = sources.flatMap((s) => buildLookupUrl(s, query, lookupPair) ?? []);
+      setLookupQuery(null);
+      openWebLookup(urls, proj.activeLocalOnly).catch((err: unknown) =>
+        showToast(err instanceof Error ? err.message : String(err), 'error')
+      );
+    }
+  );
+
+  const handleWebLookup = useEventCallback((query: string) => {
+    if (proj.activeLocalOnly) {
+      showToast(NDA_WEB_LOOKUP_MESSAGE, 'error');
+      return;
+    }
+    const usable = usableSources(settings.webLookup, lookupPair);
+    if (settings.webLookup.openAllDirectly && cleanLookupQuery(query) && usable.length > 0) {
+      openLookupSources(usable, query);
+    } else {
+      setLookupQuery(query);
+    }
+  });
+
   useGlobalEditorShortcuts({
     bindings: settings.shortcutBindings,
     isEditorActive: activeSection === 'editor',
@@ -268,6 +417,7 @@ export default function App() {
       void qa.handleRunQa();
     }, [qa.handleRunQa]),
     onOpenConcordance: handleOpenConcordance,
+    onWebLookup: handleWebLookup,
     onApplyTmTarget: tm.handleApplyTmTarget,
     onNotify: showToast,
   });
@@ -306,7 +456,7 @@ export default function App() {
       onDragEnter={fileImport.handleDragEnter}
       onDragOver={fileImport.handleDragOver}
       onDragLeave={fileImport.handleDragLeave}
-      onDrop={fileImport.handleDrop}
+      onDropCapture={fileImport.handleDrop}
     >
       <input
         ref={fileImport.fileImportInputRef}
@@ -361,6 +511,7 @@ export default function App() {
           onToggleExpand={() => setIsSidebarExpanded((prev) => !prev)}
           glossaryCount={proj.glossaryTerms.length}
           tmCount={tm.tmCount}
+          liveDocCount={liveDocs.documents.length}
           segmentCount={proj.segments.length}
         />
 
@@ -383,6 +534,20 @@ export default function App() {
                 <div className="min-w-0">
                   <SideBySideEditor
                     key={proj.activeProject.id}
+                    workMode={workMode}
+                    tmPhrases={tm.tmPhrases}
+                    segmentImageIds={proj.activeProject.segmentImageIds}
+                    onWorkModeChange={proj.handleSetWorkMode}
+                    isPreviewOpen={preview.isOpen}
+                    onTogglePreview={preview.toggle}
+                    mdTemplate={proj.activeProject.importedFile?.mdTemplate}
+                    revisionBaselines={proj.activeProject.revisionBaselines}
+                    reviewedSegmentIds={proj.activeProject.reviewedSegmentIds}
+                    onAcceptChanges={proj.handleAcceptChanges}
+                    onRejectChanges={handleRejectChanges}
+                    onCommitProofread={(segmentId) =>
+                      handleCommitProofread(segmentId, proj.activeProject.id)
+                    }
                     segmentationMode={proj.activeProject.segmentationMode}
                     importedFile={proj.activeProject.importedFile}
                     qaEditorSettings={settings.qaEditorSettings}
@@ -539,6 +704,26 @@ export default function App() {
                     onDeleteTmEntry={(id) => void tm.handleDeleteTmEntry(id)}
                     onImportTmxFile={(file) => void tm.handleImportTmxFile(file)}
                     onExportTmx={() => void tm.handleExportTmx()}
+                    segmentImages={
+                      imageSegmentId
+                        ? {
+                            images: imagesOfSegment(proj.activeProject, imageSegmentId),
+                            segmentNumbersOf: (imageId) => {
+                              const shown = new Set(segmentsOfImage(proj.activeProject, imageId));
+                              return proj.segments.filter((s) => shown.has(s.id)).map((s) => s.index);
+                            },
+                            onAttach: (files) =>
+                              void segmentImages.attachFiles(files, imageSegmentId),
+                            onDetach: (image) => segmentImages.detach(image, imageSegmentId),
+                            onSetSegments: (imageId, numbers) =>
+                              segmentImages.setSegments(
+                                imageId,
+                                numbers.map((n) => proj.segments[n - 1].id)
+                              ),
+                          }
+                        : undefined
+                    }
+                    liveDocs={liveDocs.documents.length > 0 ? liveDocs : undefined}
                     tmSearchInputRef={tm.tmSearchInputRef}
                   />
                 )}
@@ -607,6 +792,14 @@ export default function App() {
               />
             )}
 
+            {activeSection === 'livedocs' && (
+              <LiveDocsView
+                liveDocs={liveDocs}
+                sourceLang={proj.sourceLang}
+                targetLang={proj.targetLang}
+              />
+            )}
+
             {activeSection === 'analysis' && (
               <AnalysisView
                 projectName={proj.activeProject.name}
@@ -632,6 +825,8 @@ export default function App() {
 
             {activeSection === 'settings' && (
               <SettingsView
+                webLookup={settings.webLookup}
+                onSaveWebLookup={settings.handleSaveWebLookup}
                 activeTab={settings.settingsTab}
                 onTabChange={settings.setSettingsTab}
                 aiSettings={settings.aiSettings}
@@ -670,6 +865,9 @@ export default function App() {
       <StatusBar
         segments={proj.segments}
         confirmedSegmentIds={proj.activeProject.confirmedSegmentIds}
+        reviewedSegmentIds={
+          isRevision ? (proj.activeProject.reviewedSegmentIds ?? {}) : undefined
+        }
         activeSegment={proj.activeSegment}
         defaultMaxChars={proj.activeProject.defaultMaxChars}
         localOnlyPolicy={proj.activeLocalOnly}
@@ -741,8 +939,23 @@ export default function App() {
         }}
       />
 
+      {lookupQuery !== null && (
+        <WebLookupDialog
+          initialQuery={lookupQuery}
+          settings={settings.webLookup}
+          pair={lookupPair}
+          localOnly={proj.activeLocalOnly}
+          onOpen={openLookupSources}
+          onOpenSettings={() => {
+            setLookupQuery(null);
+            openSettingsAtTab('qa-editor');
+          }}
+          onClose={() => setLookupQuery(null)}
+        />
+      )}
+
       <AppOverlays
-        isDraggingFile={fileImport.isDraggingFile}
+        dragging={fileImport.dragging}
         toastState={toastState}
         onDismissToast={dismissToast}
       />

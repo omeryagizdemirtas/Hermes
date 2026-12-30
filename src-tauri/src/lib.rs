@@ -1,16 +1,26 @@
 mod db;
 mod export;
+mod images;
+mod livedocs;
 mod llm;
+mod preview;
 mod projects;
 mod secrets;
 mod text_norm;
 mod tm;
+mod weblookup;
 
 use db::DbPool;
 use export::save_export_file;
+use images::{init_image_tables, load_project_image, prune_project_images, save_project_image};
+use livedocs::{
+    LiveDocsPool, init_livedocs_schema, livedocs_add_document, livedocs_concordance,
+    livedocs_delete_document, livedocs_document_pairs, livedocs_list_documents, livedocs_search,
+};
 use llm::{
     llm_list_local_models, llm_semantic_qa, llm_test_connection, llm_translate, LlmHttpClient,
 };
+use preview::{MAIN_WINDOW, close_preview_window, on_window_destroyed, open_preview_window};
 use projects::{
     delete_project, init_project_tables, load_all_projects, load_project_blob, save_project,
     save_projects_order,
@@ -19,10 +29,11 @@ use secrets::{delete_api_key, get_api_key_status, has_api_key, save_api_key};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 use tauri::{Emitter, Manager, WebviewWindow, WindowEvent};
+use weblookup::open_web_lookup;
 use tm::{
     init_tm_schema_and_migrate, tm_batch_best_scores, tm_bulk_upsert, tm_concordance_search,
     tm_count, tm_delete, tm_fuzzy_search, tm_list_all, tm_search_concordance, tm_search_fuzzy,
-    tm_upsert,
+    tm_subsegment_search, tm_upsert,
 };
 
 /// How long the page may take to answer a close request before it counts as frozen.
@@ -54,11 +65,17 @@ impl CloseGuardState {
 
 #[tauri::command]
 fn ack_window_close(window: WebviewWindow) {
-    window.state::<CloseGuardState>().acknowledge();
+    if window.label() == MAIN_WINDOW {
+        window.state::<CloseGuardState>().acknowledge();
+    }
 }
 
 #[tauri::command]
 fn confirm_window_close(window: WebviewWindow) {
+    // Another window must not lift the guard that protects unsaved work
+    if window.label() != MAIN_WINDOW {
+        return;
+    }
     let state = window.state::<CloseGuardState>();
     state.allow_close.store(true, Ordering::SeqCst);
     let _ = window.close();
@@ -85,16 +102,31 @@ pub fn run() {
             let pool = DbPool::open_with_init(&db_path, |conn| {
                 init_tm_schema_and_migrate(conn)?;
                 init_project_tables(conn)?;
+                init_image_tables(conn)?;
                 Ok(())
             })?;
 
+            let livedocs = DbPool::open_with_init(
+                &app_data_dir.join("hermes_livedocs.db"),
+                init_livedocs_schema,
+            )?;
+
             app.manage(pool);
+            app.manage(LiveDocsPool(livedocs));
             app.manage(LlmHttpClient::new()?);
             app.manage(CloseGuardState::default());
 
             Ok(())
         })
         .on_window_event(|window, event| {
+            if let WindowEvent::Destroyed = event {
+                on_window_destroyed(window.app_handle(), window.label());
+                return;
+            }
+            // Only the editor has work to save; the preview closes at once
+            if window.label() != MAIN_WINDOW {
+                return;
+            }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let state = window.state::<CloseGuardState>();
                 if state.allow_close.load(Ordering::SeqCst) {
@@ -127,15 +159,25 @@ pub fn run() {
             tm_batch_best_scores,
             tm_concordance_search,
             tm_search_concordance,
+            tm_subsegment_search,
             tm_list_all,
             tm_count,
             tm_delete,
+            livedocs_add_document,
+            livedocs_list_documents,
+            livedocs_document_pairs,
+            livedocs_delete_document,
+            livedocs_search,
+            livedocs_concordance,
             save_export_file,
             load_all_projects,
             save_project,
             load_project_blob,
             delete_project,
             save_projects_order,
+            save_project_image,
+            load_project_image,
+            prune_project_images,
             save_api_key,
             delete_api_key,
             get_api_key_status,
@@ -144,6 +186,9 @@ pub fn run() {
             llm_semantic_qa,
             llm_list_local_models,
             llm_test_connection,
+            open_web_lookup,
+            open_preview_window,
+            close_preview_window,
         ])
         .run(tauri::generate_context!())
         .expect("error while building tauri application");

@@ -29,6 +29,7 @@ import { QaChecklistEditor } from './QaChecklistEditor';
 import { ShortcutSettingsPanel } from './ShortcutSettingsPanel';
 import { SpellDictionaryEditor } from './SpellDictionaryEditor';
 import { SrxSettingsCard } from './SrxSettingsCard';
+import { WebSourcesEditor } from './WebSourcesEditor';
 import {
   AI_TONE_PROFILES,
   DEFAULT_LOCAL_LLM_BASE_URL,
@@ -51,7 +52,11 @@ import type {
   ShortcutProfileId,
 } from '../utils/shortcutProfiles';
 
+import type { WebLookupSettings } from '../utils/webLookup';
+
 interface SettingsViewProps {
+  webLookup: WebLookupSettings;
+  onSaveWebLookup: (next: WebLookupSettings) => void;
   activeTab: SettingsTab;
   onTabChange: (tab: SettingsTab) => void;
   aiSettings: AiSettings;
@@ -84,6 +89,8 @@ interface SettingsViewProps {
 }
 
 export function SettingsView({
+  webLookup,
+  onSaveWebLookup,
   activeTab,
   onTabChange,
   aiSettings,
@@ -125,6 +132,7 @@ export function SettingsView({
   const [toneProfile, setToneProfile] = useState<AiToneProfile>(
     aiSettings.toneProfile
   );
+  const [useLiveDocs, setUseLiveDocs] = useState(aiSettings.useLiveDocs);
   const [suggestionMode, setSuggestionMode] = useState<AiSuggestionMode>(
     aiSettings.suggestionMode
   );
@@ -158,6 +166,7 @@ export function SettingsView({
     setLocalModel(aiSettings.localModel);
     setToneProfile(aiSettings.toneProfile);
     setSuggestionMode(aiSettings.suggestionMode);
+    setUseLiveDocs(aiSettings.useLiveDocs);
   }, [aiSettings]);
 
   useEffect(() => {
@@ -192,6 +201,7 @@ export function SettingsView({
             localModel: localModel.trim(),
             toneProfile,
             suggestionMode,
+            useLiveDocs,
           });
         }
       }
@@ -216,6 +226,7 @@ export function SettingsView({
           localModel: localModel.trim(),
           toneProfile,
           suggestionMode,
+          useLiveDocs,
         });
       }
     } finally {
@@ -321,6 +332,7 @@ export function SettingsView({
       localModel: cleanLocalModel,
       toneProfile,
       suggestionMode,
+      useLiveDocs,
     });
     onSaveQaEditor({
       ...qaDraft,
@@ -602,6 +614,14 @@ export function SettingsView({
                 />
               </section>
 
+              <section className="py-5">
+                <WebSourcesEditor
+                  settings={webLookup}
+                  shortcut={shortcutBindings.web_lookup}
+                  onSave={onSaveWebLookup}
+                />
+              </section>
+
               {/* Personal & Project Custom QA Checklist */}
               <section className="py-5">
                 <QaChecklistEditor
@@ -840,6 +860,38 @@ export function SettingsView({
                       }))
                     }
                     className="hm-switch"
+                  >
+                    <span />
+                  </button>
+                </div>
+              </section>
+
+              {/* Predictive typing */}
+              <section className="py-5">
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <span className="text-ui font-semibold text-fg">
+                      Öngörülü yazım
+                    </span>
+                    <p className="mt-0.5 text-meta leading-relaxed text-fg-muted">
+                      Yazdığınız öbeğin devamını sözlükçeden, çeviri belleğindeki
+                      benzer cümlelerden ve kaynaktaki sayılardan bulup imlecin
+                      sağında soluk gösterir. <code>Tab</code> ekler,{' '}
+                      <code>Esc</code> kapatır.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={qaDraft.predictiveTypingEnabled}
+                    aria-label="Öngörülü yazım"
+                    onClick={() =>
+                      setQaDraft((prev) => ({
+                        ...prev,
+                        predictiveTypingEnabled: !prev.predictiveTypingEnabled,
+                      }))
+                    }
+                    className="hm-switch shrink-0"
                   >
                     <span />
                   </button>
@@ -1439,6 +1491,30 @@ export function SettingsView({
                         prev === 'ghost' ? 'direct' : 'ghost'
                       )
                     }
+                    className="hm-switch"
+                  >
+                    <span />
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-4 pt-1">
+                  <div>
+                    <span className="text-ui font-semibold text-fg">
+                      LiveDocs referanslarını AI bağlamına ekle
+                    </span>
+                    <p className="mt-0.5 text-meta leading-relaxed text-fg-muted">
+                      Referans belgelerinizdeki en benzer 3 cümle, çevirisiyle
+                      birlikte ön çeviri isteğine eklenir ve seçtiğiniz AI
+                      sağlayıcısına gönderilir. NDA modundaki projelerde bulut
+                      sağlayıcılar kullanılmaz.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={useLiveDocs}
+                    aria-label="LiveDocs referanslarını AI bağlamına ekle"
+                    onClick={() => setUseLiveDocs((prev) => !prev)}
                     className="hm-switch"
                   >
                     <span />

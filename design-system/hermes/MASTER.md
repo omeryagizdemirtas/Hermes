@@ -59,6 +59,13 @@ Inter for everything readable, system monospace for tags, regex, keys and paths.
 | Sidebar | 48px collapsed, 196px expanded |
 
 - At most two strips above the grid. The grid keeps at least 70% of the viewport height at 1280×720, also with find and replace open.
+- Work modes (`Çeviri | Revizyon | Son Okuma`) are one `hm-seg` at the left of the editor toolbar; a mode never adds a strip. It swaps toolbar tools instead.
+- Son Okuma has no columns: one text column of at most 72ch in `.hm-doc`, tools only on the sentence being edited, state as a small icon or a dotted underline.
+- The live preview window shows the same `.hm-doc` column with one 36px header and no controls. The active sentence has accent-soft plus an underline.
+- Predictive typing is `fg-subtle` text after the caret, drawn by CSS so it is never part of the text. No box, no icon, no motion.
+- Screenshots: one thumbnail per picture in `Bağlam`, a small picture icon under the segment number. The full size opens in a `hm-dialog`.
+- Tracked changes: deletion = strikethrough on danger-soft, insertion = underline on success-soft, each with a screen-reader word. Never colour alone.
+- Reviewer approval is a double check, translator approval a single check.
 - Grid order: `Kaynak | status spine | Hedef`. The spine is a 1px line with one glyph per state; shape alone identifies the state.
 - Only the active row draws a target box. It also gets a soft tint and a 2px accent edge.
 - The row action strip is opaque and sits on the row's bottom hairline, so it changes no row height and covers no text.
