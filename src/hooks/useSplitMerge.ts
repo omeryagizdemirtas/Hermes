@@ -13,6 +13,7 @@ import {
   undoSplitOrMergeOnProject,
   type SplitMergeUndoRecord,
 } from '../utils/segmentSplitMerge';
+import { trackProjectUpdate } from '../utils/revision';
 import type { NotifyFn } from './useAppSettings';
 import { useEventCallback } from './useEventCallback';
 
@@ -81,7 +82,9 @@ export function useSplitMerge({
         prev.map((p) => {
           if (p.id !== projectId) return p;
           const restored = undoSplitOrMergeOnProject(p, snapshot.record);
-          return restored ? { ...restored, updatedAt: Date.now() } : p;
+          return restored
+            ? { ...trackProjectUpdate(p, restored), updatedAt: Date.now() }
+            : p;
         })
       );
       restoreQa(projectId, snapshot.qaSnapshot as TQa);

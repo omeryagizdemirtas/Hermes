@@ -24,6 +24,7 @@ import {
   deleteDocxBinaryBuffer,
   deleteProjectFromStorage,
 } from '../utils/projectStorage';
+import { trackProjectUpdate } from '../utils/revision';
 import type { NotifyFn } from './useAppSettings';
 import { useDerivedSegments } from './useDerivedSegments';
 import { useEventCallback } from './useEventCallback';
@@ -75,7 +76,7 @@ export function useProjects({
       setProjects((prev) =>
         prev.map((p) =>
           p.id === activeProject.id
-            ? { ...updater(p), updatedAt: Date.now() }
+            ? { ...trackProjectUpdate(p, updater(p)), updatedAt: Date.now() }
             : p
         )
       );
@@ -380,6 +381,9 @@ export function useProjects({
         confirmedSegmentIds: {},
         aiTranslatedSegmentIds: {},
         propagatedSegmentIds: {},
+        workMode: undefined,
+        revisionBaselines: {},
+        reviewedSegmentIds: {},
         lockedSegmentIds: {},
         segmentComments: {},
         maxCharsBySegmentId: {},
@@ -405,6 +409,9 @@ export function useProjects({
         confirmedSegmentIds: {},
         aiTranslatedSegmentIds: {},
         propagatedSegmentIds: {},
+        workMode: undefined,
+        revisionBaselines: {},
+        reviewedSegmentIds: {},
         lockedSegmentIds: {},
         segmentComments: {},
         maxCharsBySegmentId: {},

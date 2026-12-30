@@ -1,4 +1,5 @@
 import { resolveSegmentStatus, type Project, type Segment } from '../types/qa';
+import { carryRevisionState, getWorkMode } from './revision';
 import { buildSegments } from './segmenter';
 
 type RawTextPatch = Partial<
@@ -110,6 +111,11 @@ export function applyRawTextEdit(
     confirmedSegmentIds,
     aiTranslatedSegmentIds,
     propagatedSegmentIds,
+    ...carryRevisionState(
+      project,
+      getWorkMode(project),
+      newSegs.map((seg, i) => ({ old: aligned[i], next: seg }))
+    ),
     lockedSegmentIds,
     segmentComments,
     maxCharsBySegmentId,

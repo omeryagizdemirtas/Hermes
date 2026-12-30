@@ -114,6 +114,16 @@ export type IssueCategory =
 
 export type SegmentStatus = 'empty' | 'draft' | 'machine_draft' | 'confirmed';
 
+/** ISO 17100 stages: translate, revise bilingually, proofread the target alone. */
+export type WorkMode = 'translation' | 'revision' | 'proofreading';
+
+/** A target before revision touched it. */
+export interface RevisionBaseline {
+  target: string;
+  /** The translator had confirmed that text. */
+  confirmed: boolean;
+}
+
 export type AiToneProfile = 'default' | 'formal' | 'casual' | 'technical';
 
 export type AiSuggestionMode = 'direct' | 'ghost';
@@ -358,6 +368,8 @@ export interface AiSettings {
   // v1.5.0 — AGT tone/formality default & ghost-text suggestion mode
   toneProfile: AiToneProfile;
   suggestionMode: AiSuggestionMode;
+  /** Adds matching LiveDocs sentences to the translation prompt. */
+  useLiveDocs: boolean;
 }
 
 export const DEFAULT_LOCAL_LLM_BASE_URL = 'http://localhost:11434/v1';
@@ -371,6 +383,7 @@ export const DEFAULT_AI_SETTINGS: AiSettings = {
   localModel: 'qwen3:14b',
   toneProfile: 'default',
   suggestionMode: 'direct',
+  useLiveDocs: false,
 };
 
 export interface QaEditorSettings {
@@ -450,6 +463,10 @@ export interface Project {
   aiTranslatedSegmentIds?: Record<string, boolean>;
   /** Auto-propagation history, see `utils/propagation.ts`. */
   propagatedSegmentIds?: Record<string, 'propagated' | 'own'>;
+  // v2.0.0 — ISO 17100 work mode and revision state, see `utils/revision.ts`
+  workMode?: WorkMode;
+  revisionBaselines?: Record<string, RevisionBaseline>;
+  reviewedSegmentIds?: Record<string, boolean>;
   // v1.1.0 — lock / comment maps for plain-text (derived) segments.
   // Structured (imported) projects store these inline on `structuredSegments`.
   lockedSegmentIds?: Record<string, boolean>;

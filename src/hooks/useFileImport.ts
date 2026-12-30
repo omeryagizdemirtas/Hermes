@@ -97,6 +97,9 @@ export function useFileImport({
             confirmedSegmentIds: importedConfirmed,
             aiTranslatedSegmentIds: {},
             propagatedSegmentIds: {},
+            workMode: undefined,
+            revisionBaselines: {},
+            reviewedSegmentIds: {},
             lockedSegmentIds: {},
             segmentComments: {},
           }));
