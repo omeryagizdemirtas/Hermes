@@ -70,6 +70,7 @@ Inter for everything readable, system monospace for tags, regex, keys and paths.
 - Only the active row draws a target box. It also gets a soft tint and a 2px accent edge.
 - The row action strip is opaque and sits on the row's bottom hairline, so it changes no row height and covers no text.
 - Memories: the project's main memory is always visible above the TM search in `Bağlam`; references fold out below it. A suggestion names its memory only when there is more than one, and a reference entry has no delete button.
+- Lists with shared content (`Sözlükçe`, `Çeviri Belleği`): 220px list on the left, the selected one on the right. Order is changed with an up arrow, only where it has an effect.
 - The right panel opens on `Bağlam` (glossary, contextual AI, active segment QA, TM). `Proje QA & MQM` is the second tab.
 
 ## 5. Components

@@ -182,8 +182,12 @@ function buildGuideSections(bindings: ShortcutBindings): GuideSectionConfig[] {
           keys: ['Tab'],
         },
         {
+          title: 'Ortak Terimceler',
+          body: 'Sözlükçe sayfasında bir müşteri veya alan için ortak terimce açıp istediğiniz projelere bağlayın; bir düzeltme bağlı projelerin hepsinde geçerli olur. Çakışmada önce projenin kendi terimi, sonra üstteki terimce kullanılır. Terimce yalnızca kendi dil çiftindeki projelerde çalışır. Mevcut terimleri seçip “Şuraya taşı” ile ortak terimceye alabilirsiniz. Yeni açılan bir proje, başka projenin terimlerini almaz.',
+        },
+        {
           title: 'Hızlı Terim Ekleme (Fare-Bağımsız)',
-          body: `Kaynak veya hedef metinde bir terimi seçip ${quickTermKey} tuşuna bastığınızda seçimle ön doldurulmuş mini pencere açılır; Enter ile sözlükçeye ekleyip odağı anında aktif segmente geri alırsınız.`,
+          body: `Kaynak veya hedef metinde bir terimi seçip ${quickTermKey} tuşuna bastığınızda seçimle ön doldurulmuş mini pencere açılır; Enter ile projeye veya seçtiğiniz bağlı terimceye ekleyip odağı anında aktif segmente geri alırsınız.`,
           keys: comboToKeys(bindings.quick_add_term),
         },
         {
