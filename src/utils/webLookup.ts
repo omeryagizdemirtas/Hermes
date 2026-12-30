@@ -122,12 +122,17 @@ export function cleanLookupQuery(raw: string): string {
     .trim();
 }
 
-/** The word that touches `pos`; a Turkish suffix after an apostrophe is left out. */
+/**
+ * The word that touches `pos`; a Turkish suffix after an apostrophe is left out.
+ * At the end of a sentence, where a segment opens, it is the last word.
+ */
 export function wordAt(text: string, pos: number): string {
   const caret = Math.max(0, Math.min(pos, text.length));
-  const before = /[\p{L}\p{N}-]*$/u.exec(text.slice(0, caret))?.[0] ?? '';
+  const head = text.slice(0, caret);
+  const before = /[\p{L}\p{N}-]*$/u.exec(head)?.[0] ?? '';
   const after = /^[\p{L}\p{N}-]*/u.exec(text.slice(caret))?.[0] ?? '';
-  return (before + after).replace(/^-+|-+$/g, '');
+  const word = (before + after).replace(/^-+|-+$/g, '');
+  return word || (/([\p{L}\p{N}-]*[\p{L}\p{N}])\p{P}+$/u.exec(head)?.[1] ?? '');
 }
 
 export function buildLookupUrl(

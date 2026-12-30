@@ -10,7 +10,9 @@ fn validate_lookup_urls(urls: &[String], local_only: bool) -> Result<Vec<Url>, S
         );
     }
     if urls.len() > MAX_URLS {
-        return Err(format!("Tek seferde en fazla {MAX_URLS} sözlük açılabilir."));
+        return Err(format!(
+            "Tek seferde en fazla {MAX_URLS} sözlük açılabilir."
+        ));
     }
     urls.iter()
         .map(|raw| {

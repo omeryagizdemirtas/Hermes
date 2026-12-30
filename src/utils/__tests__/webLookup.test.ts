@@ -107,6 +107,8 @@ describe('what is searched', () => {
     expect(wordAt(text, 13)).toBe('İstanbul');
     expect(wordAt(text, 20)).toBe('e-posta');
     expect(wordAt('a  b', 2)).toBe('');
+    expect(wordAt('Pencereyi kapatın.', 18)).toBe('kapatın');
+    expect(wordAt('(bkz. "ek").', 12)).toBe('ek');
     expect(wordAt('', 0)).toBe('');
   });
 });
