@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, Plus, Trash2, Undo2 } from 'lucide-react';
 import type { LiveDocsState } from '../../hooks/useLiveDocs';
+import type { TmMemoriesApi } from '../../hooks/useTmMemories';
 import {
   getLiveDocPairs,
   type LiveDoc,
@@ -9,10 +10,12 @@ import type { LanguageCode } from '../../types/qa';
 import { isCompletePair, rowsFromPairs, type AlignRow } from '../../utils/liveAlign';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { AlignmentTable } from './AlignmentTable';
+import { DocMemorySelect } from './DocMemorySelect';
 import { NewAlignmentForm } from './NewAlignmentForm';
 
 interface LiveDocsViewProps {
   liveDocs: LiveDocsState;
+  tmMemories: TmMemoriesApi;
   sourceLang: LanguageCode;
   targetLang: LanguageCode;
 }
@@ -77,7 +80,12 @@ function DocumentPairs({ doc, onBack }: { doc: LiveDoc; onBack: () => void }) {
 }
 
 /** Reference corpus: list of documents, new alignment and its preview. */
-export function LiveDocsView({ liveDocs, sourceLang, targetLang }: LiveDocsViewProps) {
+export function LiveDocsView({
+  liveDocs,
+  tmMemories,
+  sourceLang,
+  targetLang,
+}: LiveDocsViewProps) {
   const { documents, draft } = liveDocs;
   const [isAdding, setIsAdding] = useState(false);
   const [openDoc, setOpenDoc] = useState<LiveDoc | null>(null);
@@ -196,6 +204,8 @@ export function LiveDocsView({ liveDocs, sourceLang, targetLang }: LiveDocsViewP
         <NewAlignmentForm
           defaultSourceLang={sourceLang}
           defaultTargetLang={targetLang}
+          memories={tmMemories.memories}
+          defaultMemoryId={tmMemories.memoryIds[0]}
           onReady={liveDocs.setDraft}
           onCancel={() => setIsAdding(false)}
         />
@@ -213,6 +223,7 @@ export function LiveDocsView({ liveDocs, sourceLang, targetLang }: LiveDocsViewP
             <thead>
               <tr>
                 <th>Belge</th>
+                <th className="w-52">Bellek</th>
                 <th className="w-28">Dil çifti</th>
                 <th className="w-24">Çift</th>
                 <th className="w-36">Eklenme</th>
@@ -231,6 +242,15 @@ export function LiveDocsView({ liveDocs, sourceLang, targetLang }: LiveDocsViewP
                     >
                       {doc.name}
                     </button>
+                  </td>
+                  <td>
+                    <DocMemorySelect
+                      value={doc.memory_id ?? null}
+                      memories={tmMemories.memories}
+                      label={`${doc.name} belgesinin belleği`}
+                      onChange={(id) => void liveDocs.setDocumentMemory(doc, id)}
+                      className="w-full"
+                    />
                   </td>
                   <td className="text-fg-secondary">
                     {doc.source_lang} → {doc.target_lang}

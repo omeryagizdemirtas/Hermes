@@ -295,9 +295,14 @@ export async function preTranslateSegmentWithContext({
   }
 
   const liveDocMatches = settings.useLiveDocs
-    ? await searchLiveDocs(current.source, 50, 3, sourceLang, targetLang).catch(
-        () => []
-      )
+    ? await searchLiveDocs(
+        memoryIds,
+        current.source,
+        50,
+        3,
+        sourceLang,
+        targetLang
+      ).catch(() => [])
     : [];
 
   const { matchedApproved } = matchGlossaryTermsForSource(

@@ -224,7 +224,7 @@ pub(crate) fn resolve_effective_langs<'a>(
     (eff_src, eff_tgt)
 }
 
-fn table_has_column(conn: &Connection, table: &str, column: &str) -> Result<bool, String> {
+pub(crate) fn table_has_column(conn: &Connection, table: &str, column: &str) -> Result<bool, String> {
     let mut stmt = conn
         .prepare(&format!("PRAGMA table_info({table})"))
         .map_err(|e| format!("{table} sütun bilgisi okunamadı: {e}"))?;
@@ -1952,7 +1952,7 @@ fn memory_err(e: rusqlite::Error) -> String {
 
 /// The memories a query may read, as the JSON array its `json_each` filter expects.
 /// Every read needs one: there is no "all memories", so nothing leaks by omission.
-fn memory_scope(memories: &[i64]) -> String {
+pub(crate) fn memory_scope(memories: &[i64]) -> String {
     let ids: Vec<String> = memories.iter().map(i64::to_string).collect();
     format!("[{}]", ids.join(","))
 }

@@ -23,6 +23,7 @@ use images::{init_image_tables, load_project_image, prune_project_images, save_p
 use livedocs::{
     LiveDocsPool, init_livedocs_schema, livedocs_add_document, livedocs_concordance,
     livedocs_delete_document, livedocs_document_pairs, livedocs_list_documents, livedocs_search,
+    livedocs_set_document_memory,
 };
 use llm::{
     llm_list_local_models, llm_semantic_qa, llm_test_connection, llm_translate, LlmHttpClient,
@@ -222,6 +223,7 @@ pub fn run() {
             tm_delete,
             livedocs_add_document,
             livedocs_list_documents,
+            livedocs_set_document_memory,
             livedocs_document_pairs,
             livedocs_delete_document,
             livedocs_search,

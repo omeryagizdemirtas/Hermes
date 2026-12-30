@@ -240,6 +240,7 @@ export default function App() {
   const liveDocs = useLiveDocs({
     activeSegment: proj.activeSegment ?? proj.segments[0] ?? null,
     concordanceQuery: tm.concordanceQuery,
+    memoryIds: tm.tmMemories.memoryIds,
     sourceLang: proj.sourceLang,
     targetLang: proj.targetLang,
     showToast,
@@ -802,7 +803,7 @@ export default function App() {
                           }
                         : undefined
                     }
-                    liveDocs={liveDocs.documents.length > 0 ? liveDocs : undefined}
+                    liveDocs={liveDocs.hasVisible ? liveDocs : undefined}
                     tmSearchInputRef={tm.tmSearchInputRef}
                   />
                 )}
@@ -887,6 +888,7 @@ export default function App() {
             {activeSection === 'livedocs' && (
               <LiveDocsView
                 liveDocs={liveDocs}
+                tmMemories={tm.tmMemories}
                 sourceLang={proj.sourceLang}
                 targetLang={proj.targetLang}
               />

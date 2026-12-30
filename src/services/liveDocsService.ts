@@ -22,6 +22,8 @@ export interface LiveDoc {
   target_lang: string;
   pair_count: number;
   created_at: number;
+  /** Only projects linked to this memory see the document; without one, all do. */
+  memory_id?: number | null;
 }
 
 /** A sentence pair found in a reference document, with its neighbours. */
@@ -42,7 +44,16 @@ export interface NewLiveDoc {
   name: string;
   sourceLang: string;
   targetLang: string;
+  memoryId: number | null;
   pairs: LiveDocPair[];
+}
+
+/** Whether a project linked to the given memories may use the document. */
+export function isDocVisible(
+  doc: Pick<LiveDoc, 'memory_id'>,
+  memoryIds: readonly number[]
+): boolean {
+  return doc.memory_id == null || memoryIds.includes(doc.memory_id);
 }
 
 /* Browser preview only: the desktop app keeps the corpus in SQLite. */
@@ -110,6 +121,7 @@ export async function addLiveDoc(doc: NewLiveDoc): Promise<LiveDoc> {
     target_lang: toTmLang(doc.targetLang),
     pair_count: pairs.length,
     created_at: Date.now(),
+    memory_id: doc.memoryId,
   };
   saveDocs([...docs, { ...saved, pairs }]);
   return saved;
@@ -118,6 +130,19 @@ export async function addLiveDoc(doc: NewLiveDoc): Promise<LiveDoc> {
 export async function listLiveDocs(): Promise<LiveDoc[]> {
   if (isTauriRuntime()) return invoke<LiveDoc[]>('livedocs_list_documents');
   return docsForPair().map(({ pairs: _pairs, ...doc }) => doc);
+}
+
+export async function setLiveDocMemory(
+  documentId: number,
+  memoryId: number | null
+): Promise<void> {
+  if (isTauriRuntime()) {
+    await invoke<boolean>('livedocs_set_document_memory', { documentId, memoryId });
+    return;
+  }
+  saveDocs(
+    loadDocs().map((d) => (d.id === documentId ? { ...d, memory_id: memoryId } : d))
+  );
 }
 
 export async function getLiveDocPairs(documentId: number): Promise<LiveDocPair[]> {
@@ -137,8 +162,9 @@ export async function deleteLiveDoc(documentId: number): Promise<boolean> {
   return kept.length < docs.length;
 }
 
-/** Sentences like this one, from the reference documents of the language pair. */
+/** Sentences like this one, from the reference documents the memories give access to. */
 export async function searchLiveDocs(
+  memoryIds: readonly number[],
   query: string,
   minScore: number,
   limit: number,
@@ -148,6 +174,7 @@ export async function searchLiveDocs(
   if (!query.trim()) return [];
   if (isTauriRuntime()) {
     return invoke<LiveDocMatch[]>('livedocs_search', {
+      memoryIds,
       query,
       minScore,
       limit,
@@ -163,6 +190,7 @@ export async function searchLiveDocs(
   const words = tokenizeWords(norm);
   const matches: LiveDocMatch[] = [];
   for (const doc of docsForPair(sourceLang, targetLang)) {
+    if (!isDocVisible(doc, memoryIds)) continue;
     doc.pairs.forEach((pair, position) => {
       const candidate = normalizeForSearch(pair.source_text, lang);
       const score = computeSimilarityScore(norm, chars, words, candidate, minScore);
@@ -176,6 +204,7 @@ export async function searchLiveDocs(
 
 /** Sentences that contain the text, on either side. */
 export async function searchLiveDocsConcordance(
+  memoryIds: readonly number[],
   query: string,
   limit: number,
   sourceLang: string,
@@ -185,6 +214,7 @@ export async function searchLiveDocsConcordance(
   if (!trimmed) return [];
   if (isTauriRuntime()) {
     return invoke<LiveDocMatch[]>('livedocs_concordance', {
+      memoryIds,
       query: trimmed,
       limit,
       sourceLang,
@@ -196,6 +226,7 @@ export async function searchLiveDocsConcordance(
   const inTarget = normalizeTmText(trimmed, targetLang);
   const results: LiveDocMatch[] = [];
   for (const doc of docsForPair(sourceLang, targetLang)) {
+    if (!isDocVisible(doc, memoryIds)) continue;
     for (let i = 0; i < doc.pairs.length && results.length < limit; i++) {
       const pair = doc.pairs[i];
       if (

@@ -233,7 +233,7 @@ function buildGuideSections(bindings: ShortcutBindings): GuideSectionConfig[] {
         },
         {
           title: 'LiveDocs: Referans Belgeler',
-          body: `Sol menüdeki LiveDocs sayfasında eski bir belgeyi çevirisiyle birlikte ekleyin; cümleler otomatik hizalanır ve kaydetmeden önce kayan satırları kaydırıp bölebilir, birleştirebilir veya çıkarabilirsiniz. Benzer cümleler Bağlam panelinde önceki ve sonraki cümlesiyle listelenir, ${concordanceKey} araması da bu belgelere bakar. Kayıtlar çeviri belleğine karışmaz.`,
+          body: `Sol menüdeki LiveDocs sayfasında eski bir belgeyi çevirisiyle birlikte ekleyin; cümleler otomatik hizalanır ve kaydetmeden önce kayan satırları kaydırıp bölebilir, birleştirebilir veya çıkarabilirsiniz. Benzer cümleler Bağlam panelinde önceki ve sonraki cümlesiyle listelenir, ${concordanceKey} araması da bu belgelere bakar. Her belge bir belleğe bağlanır ve yalnızca o belleği kullanan projelerde görünür; “Tüm projeler” seçilirse her yerde görünür. Kayıtlar çeviri belleğine karışmaz.`,
         },
         {
           title: 'Standart TMX 1.4 İçe ve Dışa Aktarma',
