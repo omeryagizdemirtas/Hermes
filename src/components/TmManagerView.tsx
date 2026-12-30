@@ -367,10 +367,10 @@ export function TmManagerView({
                       <td className="text-meta tabular-nums text-fg-subtle">
                         {idx + 1}
                       </td>
-                      <td className="text-body text-fg-secondary">
+                      <td dir="auto" className="text-body text-fg-secondary">
                         <HighlightMatch text={entry.source_text} query={query} />
                       </td>
-                      <td className="text-body text-fg">
+                      <td dir="auto" className="text-body text-fg">
                         <HighlightMatch
                           text={entry.target_text}
                           query={query}

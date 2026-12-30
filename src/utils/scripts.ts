@@ -12,6 +12,22 @@ const UNSPACED_RE = new RegExp(`[${UNSPACED}]`, 'u');
 const HANGUL_RE = new RegExp(`[${HANGUL}]`, 'u');
 const UNSPACED_RUNS_RE = new RegExp(`[${UNSPACED}]+|[^${UNSPACED}]+`, 'gu');
 
+const RTL_RE = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
+
+export function hasRtlChars(text: string): boolean {
+  return RTL_RE.test(text);
+}
+
+export function isRtlLang(lang: string | undefined): boolean {
+  return /^(?:ar|fa|he|ur)(?:[-_]|$)/i.test(lang ?? '');
+}
+
+/** For the `dir` attribute; a text of unknown language decides by its first letter. */
+export function textDir(lang: string | undefined): 'rtl' | 'ltr' | 'auto' {
+  if (!lang) return 'auto';
+  return isRtlLang(lang) ? 'rtl' : 'ltr';
+}
+
 /** Regex source for a word edge that a number or Latin token may have in any script. */
 export const TOKEN_START = `(?:(?<![\\p{L}\\p{N}])|(?<=[${ATTACHING}]))`;
 export const TOKEN_END = `(?:(?![\\p{L}\\p{N}])|(?=[${ATTACHING}]))`;

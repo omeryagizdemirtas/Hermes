@@ -5,6 +5,7 @@ import {
   type PreviewChannel,
 } from '../../services/previewChannel';
 import { groupIntoParagraphs, joinBetween, readingParts } from '../../utils/documentFlow';
+import { textDir } from '../../utils/scripts';
 import {
   applyPreviewUpdate,
   type PreviewSegment,
@@ -176,7 +177,7 @@ export function PreviewApp() {
       </header>
 
       {doc && doc.segments.length > 0 ? (
-        <main lang={doc.lang} className="hm-doc mx-auto w-full max-w-[72ch] px-6 pb-[50vh] pt-6">
+        <main lang={doc.lang} dir={textDir(doc.lang)} className="hm-doc mx-auto w-full max-w-[72ch] px-6 pb-[50vh] pt-6">
           {paragraphs.map((segments) => (
             <Paragraph
               key={segments[0].id}

@@ -90,7 +90,8 @@ pub fn normalize_for_search(text: &str, lang: Option<&str>) -> String {
             continue;
         }
 
-        if ch == '\u{0307}' {
+        // Arabic is searched without vowel signs and the stretching line
+        if matches!(ch, '\u{0307}' | '\u{0640}' | '\u{064b}'..='\u{065f}' | '\u{0670}') {
             continue;
         }
 
@@ -167,6 +168,11 @@ mod tests {
             normalize_for_search("ISPARTA", Some("tr")),
             normalize_for_search("İSPARTA", Some("tr"))
         );
+    }
+
+    #[test]
+    fn ignores_arabic_vowel_signs() {
+        assert_eq!(normalize_for_search("كِتَابٌ  جديـد", Some("ar")), "كتاب جديد");
     }
 
     #[test]

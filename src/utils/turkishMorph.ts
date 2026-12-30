@@ -1,5 +1,5 @@
 import type { GlossaryTerm, LanguageCode } from '../types/qa';
-import { hasHangul, hasUnspacedChars } from './scripts';
+import { hasHangul, hasRtlChars, hasUnspacedChars } from './scripts';
 import {
   findNormalizedWordMatches,
   containsTurkishSpecificChars,
@@ -919,8 +919,8 @@ export function matchesGlossaryTermInText(
   const normTerm = toTurkishLetters(normalizeForSearch(trimmedTerm, effectiveLang));
   if (!normText || !normTerm) return false;
 
-  // No spaces to find words by, or particles written on them
-  if (hasUnspacedChars(normTerm) || hasHangul(normTerm)) {
+  // No spaces to find words by, or particles and articles written on them
+  if (hasUnspacedChars(normTerm) || hasHangul(normTerm) || hasRtlChars(normTerm)) {
     return findNormalizedWordMatches(text, [normTerm], effectiveLang).length > 0;
   }
 
@@ -970,7 +970,9 @@ const EXACT_TERM_LANGS = /^(?:tr|en|zh|ja|ko)/i;
 export function hasInflectedTerm(text: string, term: string, lang: string): boolean {
   if (EXACT_TERM_LANGS.test(lang)) return false;
   const words = (value: string) =>
-    tokenizeNormalizedWords(normalizeForSearch(value, lang)).map((t) => t.word);
+    tokenizeNormalizedWords(normalizeForSearch(value, lang)).map((t) =>
+      t.word.replace(/^(?:[وف]?[بكل]?ال|[وف]?لل)(?=.{3})/, '')
+    );
   const termWords = words(term);
   const textWords = words(text);
   if (termWords.length === 0) return false;

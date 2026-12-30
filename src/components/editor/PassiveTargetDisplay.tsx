@@ -1,9 +1,11 @@
 import { memo } from 'react';
+import { textDir } from '../../utils/scripts';
 import { TaggedText, TrackedText } from './TaggedText';
 
 interface PassiveTargetDisplayProps {
   segmentId: string;
   segmentIndex: number;
+  langIso: string;
   targetText: string;
   sourceText: string;
   /** Text from before revision: the difference is marked in place. */
@@ -25,6 +27,7 @@ interface PassiveTargetDisplayProps {
 export const PassiveTargetDisplay = memo(function PassiveTargetDisplay({
   segmentId,
   segmentIndex,
+  langIso,
   targetText,
   sourceText,
   baseline,
@@ -41,6 +44,8 @@ export const PassiveTargetDisplay = memo(function PassiveTargetDisplay({
       role="textbox"
       tabIndex={0}
       aria-multiline="true"
+      lang={langIso}
+      dir={textDir(langIso)}
       aria-label={`Hedef segment ${segmentIndex}`}
       aria-readonly={isLocked}
       data-segment-target-id={segmentId}

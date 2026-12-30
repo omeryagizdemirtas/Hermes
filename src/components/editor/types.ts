@@ -174,6 +174,7 @@ export interface SegmentRowProps {
   showInvisibles: boolean;
   compactTags: boolean;
   defaultMaxChars?: number;
+  sourceLangIso: string;
   targetLangIso: string;
   shortcutBindings: ShortcutBindings;
   issueCounts?: SegmentIssueCounts;

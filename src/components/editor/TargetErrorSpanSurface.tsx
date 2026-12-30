@@ -108,6 +108,7 @@ export function TargetErrorSpanSurface({
       <div
         ref={surfaceRef}
         role="region"
+        dir="auto"
         aria-label="Hata işaretleme (Error Span) hedef metin alanı"
         onMouseUp={captureSelection}
         onKeyUp={captureSelection}

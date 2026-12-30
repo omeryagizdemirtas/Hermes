@@ -18,6 +18,7 @@ import {
   setDocxBinaryBuffer,
 } from '../projectStorage';
 import { sentenceGap } from '../scripts';
+import { newDirection, setPptxDirection } from './textDirection';
 import { splitLineIntoSentences } from '../segmenter';
 
 const DRAWINGML_NS = 'http://schemas.openxmlformats.org/drawingml/2006/main';
@@ -548,6 +549,8 @@ export async function exportPptxProject(
       if (!pEl) continue;
       const finalText = combineGroupTexts(group, emptySegmentPolicy);
       updateDrawingParagraph(doc, pEl, finalText);
+      const direction = newDirection(finalText, project.sourceLang, project.targetLang);
+      if (direction) setPptxDirection(pEl, direction);
     }
 
     zip.file(partPath, serializer.serializeToString(doc));

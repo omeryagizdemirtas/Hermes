@@ -1114,6 +1114,7 @@ export function SideBySideEditor({
                       showInvisibles={showInvisibles}
                       compactTags={compactTags}
                       defaultMaxChars={defaultMaxChars}
+                      sourceLangIso={getLangIso(sourceLang ?? 'EN')}
                       targetLangIso={targetLangIso}
                       shortcutBindings={shortcutBindings}
                       issueCounts={issuesBySegment.get(segment.id)}

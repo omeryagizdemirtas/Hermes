@@ -326,17 +326,15 @@ export function EditorContextPanel({
                         {term.forbidden ? (
                           <span className="inline-flex items-center gap-1 font-semibold">
                             <Ban className="h-3 w-3 shrink-0" aria-hidden="true" />
-                            <span>Yasaklı: {term.target}</span>
+                            <span>Yasaklı: <bdi>{term.target}</bdi></span>
                           </span>
                         ) : (
                           <>
-                            <span className="text-fg-muted">{term.source}</span>
+                            <bdi className="text-fg-muted">{term.source}</bdi>
                             <span className="mx-1 text-fg-subtle" aria-hidden="true">
                               →
                             </span>
-                            <span className="font-medium text-fg">
-                              {term.target}
-                            </span>
+                            <bdi className="font-medium text-fg">{term.target}</bdi>
                           </>
                         )}
                       </div>

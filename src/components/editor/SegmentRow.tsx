@@ -47,6 +47,7 @@ export const SegmentRow = memo(function SegmentRow({
   showInvisibles,
   compactTags,
   defaultMaxChars,
+  sourceLangIso,
   targetLangIso,
   shortcutBindings,
   issueCounts,
@@ -309,6 +310,7 @@ export const SegmentRow = memo(function SegmentRow({
         {/* Column 2: Source Segment */}
         <SegmentSourceCell
           segment={segment}
+          langIso={sourceLangIso}
           compiledGlossary={compiledGlossary}
           showInvisibles={showInvisibles}
           compactTags={compactTags}
@@ -352,7 +354,7 @@ export const SegmentRow = memo(function SegmentRow({
                 sourceText={segment.source}
                 readOnly={isLocked}
                 spellCheck={spellCheckEnabled}
-                lang={spellCheckEnabled ? targetLangIso : undefined}
+                lang={targetLangIso}
                 placeholder={activePlaceholder}
                 compactTags={compactTags}
                 showInvisibles={showInvisibles}
@@ -396,6 +398,7 @@ export const SegmentRow = memo(function SegmentRow({
               <PassiveTargetDisplay
                 segmentId={segment.id}
                 segmentIndex={segment.index}
+                langIso={targetLangIso}
                 targetText={segment.target}
                 sourceText={segment.source}
                 baseline={trackedBaseline}

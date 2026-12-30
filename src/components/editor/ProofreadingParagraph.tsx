@@ -2,6 +2,7 @@ import { memo, useEffect, useRef } from 'react';
 import { AlertCircle, AlertTriangle, Eye, Lock } from 'lucide-react';
 import type { RevisionBaseline, Segment } from '../../types/qa';
 import { joinBetween, readingParts } from '../../utils/documentFlow';
+import { textDir } from '../../utils/scripts';
 import { AtomicTargetEditor, type TargetEditorHandle } from './AtomicTargetEditor';
 import { TaggedText } from './TaggedText';
 import type { SegmentIssueCounts } from './types';
@@ -183,7 +184,8 @@ function ActiveSentence({
           data-testid="source-peek"
           data-segment-source-id={segment.id}
           lang={p.sourceLangIso}
-          className="mt-1 whitespace-pre-wrap border-l-2 border-line pl-2.5 text-body text-fg-secondary"
+          dir={textDir(p.sourceLangIso)}
+          className="mt-1 whitespace-pre-wrap border-s-2 border-line ps-2.5 text-body text-fg-secondary"
         >
           <TaggedText
             text={segment.source}
@@ -193,7 +195,7 @@ function ActiveSentence({
           />
         </p>
       )}
-      <div className="mt-0.5 flex items-center gap-2 text-meta text-fg-muted">
+      <div dir="ltr" className="mt-0.5 flex items-center gap-2 text-meta text-fg-muted">
         <button
           type="button"
           onMouseDown={(e) => e.preventDefault()}
@@ -223,6 +225,7 @@ export function ProofreadingParagraph(props: ProofreadingParagraphProps) {
   return (
     <div
       lang={props.targetLangIso}
+      dir={textDir(props.targetLangIso)}
       className="hm-doc mx-auto w-full max-w-[72ch] px-6 py-2 text-fg"
     >
       {segments.map((segment, i) => {

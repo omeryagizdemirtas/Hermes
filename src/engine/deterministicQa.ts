@@ -19,6 +19,7 @@ import {
 } from '../utils/localDates';
 import {
   comparableLength,
+  hasRtlChars,
   toAsciiDigits,
   TOKEN_END,
   TOKEN_START,
@@ -1470,7 +1471,13 @@ export function runDeterministicQa(
 
     // 4j. Double Spaces, Stray Leading/Trailing Spaces & Hidden Unicode (Xbench #11)
     if (qaSettings.checkWhitespaceAndUnicode) {
-      const summary = summarizeInvisibleChars(segment.target);
+      // Joiners and direction marks belong to right-to-left text
+      const isRtlText = hasRtlChars(segment.target);
+      const summary = summarizeInvisibleChars(
+        isRtlText
+          ? segment.target.replace(/[\u200C-\u200F]/g, '\u0640')
+          : segment.target
+      );
       const srcLeading = /^[ \t]+/.test(segment.source);
       const tgtLeading = /^[ \t]+/.test(segment.target);
       const srcTrailing = /[ \t]+$/.test(segment.source);
@@ -1495,7 +1502,12 @@ export function runDeterministicQa(
         }
 
         let cleanedTarget = segment.target
-          .replace(/[\u200B\u200C\u200D\u2060\uFEFF\u00AD\u200E\u200F]/g, '')
+          .replace(
+            isRtlText
+              ? /[\u200B\u2060\uFEFF\u00AD]/g
+              : /[\u200B\u200C\u200D\u2060\uFEFF\u00AD\u200E\u200F]/g,
+            ''
+          )
           .replace(/ {2,}/g, ' ');
         if (tgtLeading && !srcLeading) {
           cleanedTarget = cleanedTarget.replace(/^[ \t]+/, '');

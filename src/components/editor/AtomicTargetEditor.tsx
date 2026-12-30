@@ -29,7 +29,12 @@ import {
   type AtomicTagToken,
 } from '../../utils/atomicTags';
 import type { CaretViewportCoords } from '../../utils/caretCoords';
+import { textDir } from '../../utils/scripts';
 import { ghostTextExtension, showGhostText } from './ghostText';
+
+function languageAttributes(lang: string | undefined): Record<string, string> {
+  return lang ? { lang, dir: textDir(lang) } : {};
+}
 
 export interface TargetEditorHandle {
   focus: (options?: { preventScroll?: boolean }) => void;
@@ -435,7 +440,7 @@ export function AtomicTargetEditor({
             'aria-readonly': init.readOnly ? 'true' : 'false',
             'aria-autocomplete': init.ariaAutocomplete,
             spellcheck: init.spellCheck ? 'true' : 'false',
-            ...(init.spellCheck && init.lang ? { lang: init.lang } : {}),
+            ...languageAttributes(init.lang),
           })
         ),
         comps.placeholder.of(
@@ -626,7 +631,7 @@ export function AtomicTargetEditor({
           'aria-readonly': readOnly ? 'true' : 'false',
           'aria-autocomplete': ariaAutocomplete,
           spellcheck: spellCheck ? 'true' : 'false',
-          ...(spellCheck && lang ? { lang } : {}),
+          ...languageAttributes(lang),
         })
       ),
     });

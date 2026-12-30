@@ -797,7 +797,7 @@ export function buildMqmHtmlReport(
               <td style="white-space:nowrap;"><span class="pill" style="${sevStyle}">${escapeHtml(statusText)}</span></td>
               <td style="white-space:nowrap;">${escapeHtml(issue.categoryLabel)}</td>
               <td><strong>${escapeHtml(issue.title)}</strong><div style="margin-top:3px;color:#475569;">${escapeHtml(issue.description)}</div></td>
-              <td style="font-size:12px;color:#0f766e;">${issue.suggestedFix ? escapeHtml(issue.suggestedFix) : '—'}</td>
+              <td dir="auto" style="font-size:12px;color:#0f766e;">${issue.suggestedFix ? escapeHtml(issue.suggestedFix) : '—'}</td>
               <td style="white-space:nowrap;font-size:11px;color:#64748b;">${issue.engine === 'ai' ? 'AI' : 'Kural'}</td>
             </tr>`;
           })

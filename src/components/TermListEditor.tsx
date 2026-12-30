@@ -191,6 +191,7 @@ export function TermListEditor({
           </label>
           <input
             id="term-source-input"
+            dir="auto"
             ref={sourceRef}
             value={form.source}
             onChange={(e) => set({ source: e.target.value })}
@@ -204,6 +205,7 @@ export function TermListEditor({
           </label>
           <input
             id="term-target-input"
+            dir="auto"
             value={form.target}
             onChange={(e) => set({ target: e.target.value })}
             placeholder={form.forbidden ? 'Örn. çalışma ortamı' : 'Örn. Kontrol Paneli'}
@@ -394,7 +396,7 @@ export function TermListEditor({
                     </td>
                     <td className="font-medium text-fg">
                       <div className="flex items-center gap-2">
-                        <span>{term.source || '(Tüm segmentler)'}</span>
+                        <bdi>{term.source || '(Tüm segmentler)'}</bdi>
                         {term.forbidden && (
                           <span className="inline-flex items-center gap-1 text-meta font-medium text-danger-fg">
                             <Ban className="h-3.5 w-3.5" aria-hidden="true" />
@@ -404,7 +406,7 @@ export function TermListEditor({
                       </div>
                     </td>
                     <td className={term.forbidden ? 'text-danger-fg line-through' : 'text-fg'}>
-                      {term.target}
+                      <bdi>{term.target}</bdi>
                     </td>
                     <td>{term.domain}</td>
                     <td className="text-meta text-fg-muted">{term.note || '—'}</td>

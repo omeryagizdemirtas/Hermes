@@ -18,6 +18,7 @@ import {
   type AlignRow,
   type AlignSide,
 } from '../../utils/liveAlign';
+import { textDir } from '../../utils/scripts';
 import { getLangIso } from '../../utils/projectModel';
 
 interface AlignmentTableProps {
@@ -154,6 +155,7 @@ export function AlignmentTable({
                     <div key={side} className="min-w-0 px-2">
                       <p
                         lang={getLangIso(side === 'source' ? sourceLang : targetLang)}
+                        dir={textDir(side === 'source' ? sourceLang : targetLang)}
                         className="break-words text-body text-fg"
                       >
                         {text || <span className="text-fg-muted">(boş)</span>}

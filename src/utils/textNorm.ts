@@ -34,6 +34,8 @@ interface NormalizedWithMap {
 }
 
 const WHITESPACE_CHAR_RE = /^\s$/;
+/** Vowel signs and the stretching line: Arabic is searched without them. */
+const ARABIC_MARK_RE = /^[\u0640\u064b-\u065f\u0670]$/;
 
 function normalizeWithMap(text: string, lang?: string): NormalizedWithMap {
   const turkic = isTurkicLang(lang);
@@ -69,7 +71,7 @@ function normalizeWithMap(text: string, lang?: string): NormalizedWithMap {
       continue;
     }
 
-    if (ch === '\u0307') {
+    if (ch === '\u0307' || ARABIC_MARK_RE.test(ch)) {
       continue;
     }
 
@@ -120,6 +122,7 @@ function normalizeWithMap(text: string, lang?: string): NormalizedWithMap {
  *   applies Turkish lowercasing, and collapses whitespace.
  * - For `en` and other languages: `'I' -> 'i'`, `'İ' -> 'i'`, strips `'\u0307'`,
  *   applies Unicode lowercasing, and collapses whitespace.
+ * - Arabic vowel signs and tatweel are dropped for every language.
  */
 export function normalizeForSearch(text: string, lang?: string): string {
   if (!text) return '';
@@ -216,6 +219,16 @@ function isInsideWord(left: string | undefined, right: string | undefined): bool
   return !hasUnspacedChars(left) && !hasUnspacedChars(right);
 }
 
+/** and, so, with, like, for, the: written on the next word (والبرنامج). */
+const ARABIC_PREFIX_RE = /(?:^|[^\p{L}\p{N}])(?:[وف]?[بكل]?(?:ال)?|[وف]?لل)$/u;
+
+function followsArabicPrefix(normalized: string, idx: number): boolean {
+  return (
+    /[\u0620-\u064a]/.test(normalized[idx]) &&
+    ARABIC_PREFIX_RE.test(normalized.slice(Math.max(0, idx - 6), idx))
+  );
+}
+
 /**
  * Finds all whole-word occurrences of normalized `terms` inside `text` using
  * Unicode `\p{L}\p{N}` word boundaries and language-aware normalization
@@ -243,7 +256,9 @@ export function findNormalizedWordMatches(
       const idx = normalized.indexOf(term, from);
       if (idx === -1) break;
 
-      const beforeOk = !isInsideWord(normalized[idx - 1], normalized[idx]);
+      const beforeOk =
+        !isInsideWord(normalized[idx - 1], normalized[idx]) ||
+        followsArabicPrefix(normalized, idx);
       const afterPos = idx + term.length;
       // Korean particles are written on the word: 회의 -> 회의를
       const afterOk =

@@ -31,6 +31,7 @@ import {
   XML_NS,
   type ExportFormatOptions,
 } from './shared';
+import { newDirection, setDocxDirection } from './textDirection';
 
 function buildDocxRun(
   doc: Document,
@@ -485,6 +486,9 @@ export async function exportDocxProject(
       if (anchor.parentNode) {
         anchor.parentNode.removeChild(anchor);
       }
+
+      const direction = newDirection(finalText, project.sourceLang, project.targetLang);
+      if (direction) setDocxDirection(pEl, collectParagraphTextRuns(pEl), direction);
     }
 
     // Cleanly remove or clear paragraphs consumed by consecutive DOCX paragraph merges.

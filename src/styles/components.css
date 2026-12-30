@@ -553,6 +553,9 @@
   line-height: 16px;
   vertical-align: baseline;
   user-select: none;
+  /* [1] and {name} keep their shape inside right-to-left text */
+  direction: ltr;
+  unicode-bidi: isolate;
 }
 .hermes-cm-tag {
   cursor: default;
