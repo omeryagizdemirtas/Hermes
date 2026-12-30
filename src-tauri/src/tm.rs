@@ -1,6 +1,7 @@
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::State;
 
@@ -8,13 +9,19 @@ use crate::db::DbPool;
 use crate::text_norm::{contains_turkish_specific_chars, normalize_for_search};
 
 const TM_FTS5_SCHEMA_VERSION: &str = "1";
+/// Holds everything saved before 2.1 and every project that has not chosen another.
+pub(crate) const GENERAL_MEMORY_ID: i64 = 1;
 const FUZZY_CANDIDATE_LIMIT: i64 = 100;
 const BATCH_FTS_CANDIDATE_LIMIT: i64 = 60;
 const SMALL_TM_FULLSCAN_THRESHOLD: i64 = 250;
+/// Up to this size a memory is read whole. The full-text index covers all memories, so
+/// a small one next to a large one would otherwise pay for ranking the large one.
+const SMALL_SCOPE_ROWS: i64 = 500;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TmEntry {
     pub id: i64,
+    pub memory_id: i64,
     pub source_text: String,
     pub target_text: String,
     pub project_name: String,
@@ -41,6 +48,7 @@ pub struct TmDiffPart {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TmMatch {
     pub id: i64,
+    pub memory_id: i64,
     pub source_text: String,
     pub target_text: String,
     pub project_name: String,
@@ -65,6 +73,7 @@ pub struct TmUpsertInput {
 
 struct CandidateRow {
     id: i64,
+    memory_id: i64,
     source_text: String,
     source_normalized: String,
     target_text: String,
@@ -90,13 +99,23 @@ pub(crate) fn canonical_lang(lang: Option<&str>) -> String {
 
 /// Value of the UNIQUE `source_norm` column. The language pair is part of the key so
 /// the same sentence can be stored once per pair instead of overwriting another
-/// language's translation. Rows with unknown languages keep the bare source.
-fn tm_unique_key(source_normalized: &str, source_lang: &str, target_lang: &str) -> String {
-    if source_lang.is_empty() && target_lang.is_empty() {
-        source_normalized.to_string()
-    } else {
-        format!("{source_normalized}{TM_KEY_SEPARATOR}{source_lang}>{target_lang}")
+/// language's translation, and so is the memory: clients never share an entry.
+/// Rows with unknown languages keep the bare source.
+fn tm_unique_key(
+    memory_id: i64,
+    source_normalized: &str,
+    source_lang: &str,
+    target_lang: &str,
+) -> String {
+    let mut key = source_normalized.to_string();
+    if !source_lang.is_empty() || !target_lang.is_empty() {
+        key.push_str(&format!("{TM_KEY_SEPARATOR}{source_lang}>{target_lang}"));
     }
+    // The general memory keeps the key of earlier versions
+    if memory_id != GENERAL_MEMORY_ID {
+        key.push_str(&format!("{TM_KEY_SEPARATOR}#{memory_id}"));
+    }
+    key
 }
 
 /// Rewrites rows saved before the language pair became part of the unique key.
@@ -149,7 +168,9 @@ fn migrate_language_aware_keys(conn: &mut Connection) -> Result<(), String> {
         for (id, source_normalized, src_lang, tgt_lang, updated_at) in rows {
             let src_lang = canonical_lang(Some(&src_lang));
             let tgt_lang = canonical_lang(Some(&tgt_lang));
-            let key = tm_unique_key(&source_normalized, &src_lang, &tgt_lang);
+            // Rows without a separator can only be in the general memory
+            let key =
+                tm_unique_key(GENERAL_MEMORY_ID, &source_normalized, &src_lang, &tgt_lang);
             let clash: Option<(i64, i64)> = find
                 .query_row(params![&key, id], |row| Ok((row.get(0)?, row.get(1)?)))
                 .optional()
@@ -256,7 +277,8 @@ pub fn init_tm_schema_and_migrate(conn: &mut Connection) -> Result<(), String> {
             source_normalized TEXT NOT NULL DEFAULT '',
             target_normalized TEXT NOT NULL DEFAULT '',
             source_lang TEXT NOT NULL DEFAULT '',
-            target_lang TEXT NOT NULL DEFAULT ''
+            target_lang TEXT NOT NULL DEFAULT '',
+            memory_id INTEGER NOT NULL DEFAULT 1
         );
 
         CREATE INDEX IF NOT EXISTS idx_tm_source_norm ON tm_entries(source_norm);
@@ -285,11 +307,16 @@ pub fn init_tm_schema_and_migrate(conn: &mut Connection) -> Result<(), String> {
             "target_lang",
             "ALTER TABLE tm_entries ADD COLUMN target_lang TEXT NOT NULL DEFAULT ''",
         ),
+        (
+            "memory_id",
+            "ALTER TABLE tm_entries ADD COLUMN memory_id INTEGER NOT NULL DEFAULT 1",
+        ),
     ] {
         if !table_has_column(conn, "tm_entries", col_name)? {
             conn.execute(ddl, [])
                 .map_err(|e| format!("tm_entries göçü ({col_name}) başarısız: {e}"))?;
-            schema_changed = true;
+            // The full-text index does not know about memories
+            schema_changed |= col_name != "memory_id";
         }
     }
 
@@ -297,6 +324,7 @@ pub fn init_tm_schema_and_migrate(conn: &mut Connection) -> Result<(), String> {
         "
         CREATE INDEX IF NOT EXISTS idx_tm_source_normalized ON tm_entries(source_normalized);
         CREATE INDEX IF NOT EXISTS idx_tm_target_normalized ON tm_entries(target_normalized);
+        CREATE INDEX IF NOT EXISTS idx_tm_memory ON tm_entries(memory_id);
         ",
     )
     .map_err(|e| format!("tm_entries normalize indeksleri oluşturulamadı: {e}"))?;
@@ -444,7 +472,8 @@ pub fn init_tm_schema_and_migrate(conn: &mut Connection) -> Result<(), String> {
     )
     .map_err(|e| format!("FTS5 senkronizasyon tetikleyicileri oluşturulamadı: {e}"))?;
 
-    migrate_language_aware_keys(conn)
+    migrate_language_aware_keys(conn)?;
+    init_memories(conn)
 }
 
 /// Escapes a phrase for safe inclusion inside an FTS5 double-quoted literal.
@@ -810,6 +839,7 @@ impl PreparedFuzzyQuery {
 
 pub(crate) fn upsert_entry_inner(
     conn: &Connection,
+    memory_id: i64,
     source_text: &str,
     target_text: &str,
     project_name: &str,
@@ -830,18 +860,19 @@ pub(crate) fn upsert_entry_inner(
         return Err("Kaynak metin geçerli karakter içermiyor.".to_string());
     }
 
+    require_memory(conn, memory_id)?;
     let stored_src_lang = canonical_lang(source_lang);
     let stored_tgt_lang = canonical_lang(target_lang);
-    let unique_key = tm_unique_key(&source_normalized, &stored_src_lang, &stored_tgt_lang);
+    let unique_key = tm_unique_key(memory_id, &source_normalized, &stored_src_lang, &stored_tgt_lang);
     let now = now_millis();
 
     conn.execute(
         "
         INSERT INTO tm_entries (
             source_text, source_norm, target_text, project_name, created_at, updated_at,
-            source_normalized, target_normalized, source_lang, target_lang
+            source_normalized, target_normalized, source_lang, target_lang, memory_id
         )
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
         ON CONFLICT(source_norm) DO UPDATE SET
             source_text = excluded.source_text,
             target_text = excluded.target_text,
@@ -861,12 +892,13 @@ pub(crate) fn upsert_entry_inner(
             &target_normalized,
             stored_src_lang,
             stored_tgt_lang,
+            memory_id,
         ],
     )
     .map_err(|e| format!("TM kaydı yazılamadı: {e}"))?;
 
     conn.query_row(
-        "SELECT id, source_text, target_text, project_name, created_at, updated_at, source_lang, target_lang
+        "SELECT id, source_text, target_text, project_name, created_at, updated_at, source_lang, target_lang, memory_id
          FROM tm_entries WHERE source_norm = ?1",
         params![&unique_key],
         |row| {
@@ -879,6 +911,7 @@ pub(crate) fn upsert_entry_inner(
                 updated_at: row.get(5)?,
                 source_lang: row.get(6)?,
                 target_lang: row.get(7)?,
+                memory_id: row.get(8)?,
             })
         },
     )
@@ -887,6 +920,7 @@ pub(crate) fn upsert_entry_inner(
 
 pub(crate) fn bulk_upsert_inner(
     conn: &mut Connection,
+    memory_id: i64,
     entries: &[TmUpsertInput],
     default_source_lang: Option<&str>,
     default_target_lang: Option<&str>,
@@ -895,6 +929,7 @@ pub(crate) fn bulk_upsert_inner(
         return Ok(0);
     }
 
+    require_memory(conn, memory_id)?;
     let tx = conn
         .transaction()
         .map_err(|e| format!("Veritabanı işlemi (transaction) başlatılamadı: {e}"))?;
@@ -908,9 +943,9 @@ pub(crate) fn bulk_upsert_inner(
                 "
                 INSERT INTO tm_entries (
                     source_text, source_norm, target_text, project_name, created_at, updated_at,
-                    source_normalized, target_normalized, source_lang, target_lang
+                    source_normalized, target_normalized, source_lang, target_lang, memory_id
                 )
-                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
                 ON CONFLICT(source_norm) DO UPDATE SET
                     source_text = excluded.source_text,
                     target_text = excluded.target_text,
@@ -940,7 +975,7 @@ pub(crate) fn bulk_upsert_inner(
 
             let stored_src_lang = canonical_lang(item_src_lang);
             let stored_tgt_lang = canonical_lang(item_tgt_lang);
-            let unique_key = tm_unique_key(&src_norm, &stored_src_lang, &stored_tgt_lang);
+            let unique_key = tm_unique_key(memory_id, &src_norm, &stored_src_lang, &stored_tgt_lang);
 
             stmt.execute(params![
                 src,
@@ -953,6 +988,7 @@ pub(crate) fn bulk_upsert_inner(
                 &tgt_norm,
                 stored_src_lang,
                 stored_tgt_lang,
+                memory_id,
             ])
             .map_err(|e| format!("Toplu TM kaydı hatası: {e}"))?;
             count += 1;
@@ -967,6 +1003,7 @@ pub(crate) fn bulk_upsert_inner(
 
 fn fetch_fuzzy_candidates(
     conn: &Connection,
+    scope: &str,
     query_norm: &str,
     candidate_limit: i64,
     source_lang: &str,
@@ -979,18 +1016,19 @@ fn fetch_fuzzy_candidates(
     {
         let mut exact_stmt = conn
             .prepare_cached(
-                "SELECT id, source_text, source_normalized, target_text, project_name, created_at, updated_at, source_lang, target_lang
+                "SELECT id, source_text, source_normalized, target_text, project_name, created_at, updated_at, source_lang, target_lang, memory_id
                  FROM tm_entries
                  WHERE source_normalized = ?1
                 AND (?2 = '' OR source_lang IN ('', ?2))
                 AND (?3 = '' OR target_lang IN ('', ?3))
-                 ORDER BY updated_at DESC
+                AND memory_id IN (SELECT value FROM json_each(?4))
+                 ORDER BY (SELECT key FROM json_each(?4) WHERE value = memory_id), updated_at DESC
                  LIMIT 5",
             )
             .map_err(|e| format!("TM tam eşleşme sorgusu hazırlanamadı: {e}"))?;
 
         let exact_rows = exact_stmt
-            .query_map(params![query_norm, source_lang, target_lang], |row| {
+            .query_map(params![query_norm, source_lang, target_lang, scope], |row| {
                 Ok(CandidateRow {
                     id: row.get(0)?,
                     source_text: row.get(1)?,
@@ -1001,6 +1039,7 @@ fn fetch_fuzzy_candidates(
                     updated_at: row.get(6)?,
                     source_lang: row.get(7)?,
                     target_lang: row.get(8)?,
+                    memory_id: row.get(9)?,
                 })
             })
             .map_err(|e| format!("TM tam eşleşme sorgusu başarısız: {e}"))?;
@@ -1013,25 +1052,25 @@ fn fetch_fuzzy_candidates(
         }
     }
 
-    if let Some(fts_expr) = build_fuzzy_fts5_query(query_norm) {
-        // Stage 1A: Fast FTS5 trigram + BM25 candidate retrieval (top ~100 rowids)
+    let scope_rows: i64 = conn
+        .prepare_cached(
+            "SELECT COUNT(*) FROM (SELECT 1 FROM tm_entries
+             WHERE memory_id IN (SELECT value FROM json_each(?1)) LIMIT ?2)",
+        )
+        .and_then(|mut s| s.query_row(params![scope, SMALL_SCOPE_ROWS + 1], |r| r.get(0)))
+        .map_err(memory_err)?;
+    if scope_rows <= SMALL_SCOPE_ROWS {
         let mut stmt = conn
             .prepare_cached(
-                "
-                SELECT t.id, t.source_text, t.source_normalized, t.target_text, t.project_name, t.created_at, t.updated_at, t.source_lang, t.target_lang
-                FROM tm_entries_fts f
-                JOIN tm_entries t ON t.id = f.rowid
-                WHERE tm_entries_fts MATCH ?1
-                AND (?3 = '' OR t.source_lang IN ('', ?3))
-                AND (?4 = '' OR t.target_lang IN ('', ?4))
-                ORDER BY f.rank
-                LIMIT ?2
-                ",
+                "SELECT id, source_text, source_normalized, target_text, project_name, created_at, updated_at, source_lang, target_lang, memory_id
+                 FROM tm_entries
+                 WHERE memory_id IN (SELECT value FROM json_each(?3))
+                AND (?1 = '' OR source_lang IN ('', ?1))
+                AND (?2 = '' OR target_lang IN ('', ?2))",
             )
-            .map_err(|e| format!("FTS5 aday sorgusu hazırlanamadı: {e}"))?;
-
+            .map_err(memory_err)?;
         let rows = stmt
-            .query_map(params![fts_expr, candidate_limit, source_lang, target_lang], |row| {
+            .query_map(params![source_lang, target_lang, scope], |row| {
                 Ok(CandidateRow {
                     id: row.get(0)?,
                     source_text: row.get(1)?,
@@ -1042,6 +1081,47 @@ fn fetch_fuzzy_candidates(
                     updated_at: row.get(6)?,
                     source_lang: row.get(7)?,
                     target_lang: row.get(8)?,
+                    memory_id: row.get(9)?,
+                })
+            })
+            .map_err(memory_err)?;
+        for row in rows {
+            let cand = row.map_err(memory_err)?;
+            if seen_ids.insert(cand.id) {
+                candidates.push(cand);
+            }
+        }
+    } else if let Some(fts_expr) = build_fuzzy_fts5_query(query_norm) {
+        // Stage 1A: Fast FTS5 trigram + BM25 candidate retrieval (top ~100 rowids)
+        let mut stmt = conn
+            .prepare_cached(
+                "
+                SELECT t.id, t.source_text, t.source_normalized, t.target_text, t.project_name, t.created_at, t.updated_at, t.source_lang, t.target_lang, t.memory_id
+                FROM tm_entries_fts f
+                JOIN tm_entries t ON t.id = f.rowid
+                WHERE tm_entries_fts MATCH ?1
+                AND (?3 = '' OR t.source_lang IN ('', ?3))
+                AND (?4 = '' OR t.target_lang IN ('', ?4))
+                AND t.memory_id IN (SELECT value FROM json_each(?5))
+                ORDER BY f.rank
+                LIMIT ?2
+                ",
+            )
+            .map_err(|e| format!("FTS5 aday sorgusu hazırlanamadı: {e}"))?;
+
+        let rows = stmt
+            .query_map(params![fts_expr, candidate_limit, source_lang, target_lang, scope], |row| {
+                Ok(CandidateRow {
+                    id: row.get(0)?,
+                    source_text: row.get(1)?,
+                    source_normalized: row.get(2)?,
+                    target_text: row.get(3)?,
+                    project_name: row.get(4)?,
+                    created_at: row.get(5)?,
+                    updated_at: row.get(6)?,
+                    source_lang: row.get(7)?,
+                    target_lang: row.get(8)?,
+                    memory_id: row.get(9)?,
                 })
             })
             .map_err(|e| format!("FTS5 aday sorgusu çalıştırılamadı: {e}"))?;
@@ -1058,12 +1138,13 @@ fn fetch_fuzzy_candidates(
         let mut stmt = conn
             .prepare_cached(
                 "
-                SELECT id, source_text, source_normalized, target_text, project_name, created_at, updated_at, source_lang, target_lang
+                SELECT id, source_text, source_normalized, target_text, project_name, created_at, updated_at, source_lang, target_lang, memory_id
                 FROM tm_entries
                 WHERE (source_normalized LIKE ?1 ESCAPE '\\'
                    OR LENGTH(source_normalized) <= 4)
                 AND (?3 = '' OR source_lang IN ('', ?3))
                 AND (?4 = '' OR target_lang IN ('', ?4))
+                AND memory_id IN (SELECT value FROM json_each(?5))
                 ORDER BY updated_at DESC
                 LIMIT ?2
                 ",
@@ -1071,7 +1152,7 @@ fn fetch_fuzzy_candidates(
             .map_err(|e| format!("Kısa TM fallback sorgusu hazırlanamadı: {e}"))?;
 
         let rows = stmt
-            .query_map(params![like_pat, candidate_limit, source_lang, target_lang], |row| {
+            .query_map(params![like_pat, candidate_limit, source_lang, target_lang, scope], |row| {
                 Ok(CandidateRow {
                     id: row.get(0)?,
                     source_text: row.get(1)?,
@@ -1082,6 +1163,7 @@ fn fetch_fuzzy_candidates(
                     updated_at: row.get(6)?,
                     source_lang: row.get(7)?,
                     target_lang: row.get(8)?,
+                    memory_id: row.get(9)?,
                 })
             })
             .map_err(|e| format!("Kısa TM fallback sorgusu başarısız: {e}"))?;
@@ -1099,6 +1181,7 @@ fn fetch_fuzzy_candidates(
 
 pub(crate) fn fuzzy_search_inner(
     conn: &Connection,
+    memories: &[i64],
     query: &str,
     min_score: u8,
     max_results: usize,
@@ -1109,6 +1192,7 @@ pub(crate) fn fuzzy_search_inner(
         return Ok(Vec::new());
     }
 
+    let scope = memory_scope(memories);
     let src_filter = canonical_lang(source_lang);
     let tgt_filter = canonical_lang(target_lang);
 
@@ -1125,14 +1209,15 @@ pub(crate) fn fuzzy_search_inner(
     if max_results == 1 {
         let exact = conn
             .query_row(
-                "SELECT id, source_text, target_text, project_name, created_at, updated_at, source_lang, target_lang
+                "SELECT id, source_text, target_text, project_name, created_at, updated_at, source_lang, target_lang, memory_id
                  FROM tm_entries
                  WHERE source_normalized = ?1
                 AND (?2 = '' OR source_lang IN ('', ?2))
                 AND (?3 = '' OR target_lang IN ('', ?3))
-                 ORDER BY updated_at DESC
+                AND memory_id IN (SELECT value FROM json_each(?4))
+                 ORDER BY (SELECT key FROM json_each(?4) WHERE value = memory_id), updated_at DESC
                  LIMIT 1",
-                params![&query_norm, &src_filter, &tgt_filter],
+                params![&query_norm, &src_filter, &tgt_filter, &scope],
                 |row| {
                     let source_text: String = row.get(1)?;
                     Ok(TmMatch {
@@ -1145,6 +1230,7 @@ pub(crate) fn fuzzy_search_inner(
                         updated_at: row.get(5)?,
                         source_lang: row.get(6)?,
                         target_lang: row.get(7)?,
+                        memory_id: row.get(8)?,
                         score: 100,
                     })
                 },
@@ -1162,6 +1248,7 @@ pub(crate) fn fuzzy_search_inner(
     // Stage 1: FTS5 trigram / short-LIKE candidate retrieval
     let candidates = fetch_fuzzy_candidates(
         conn,
+        &scope,
         &query_norm,
         FUZZY_CANDIDATE_LIMIT,
         &src_filter,
@@ -1182,10 +1269,16 @@ pub(crate) fn fuzzy_search_inner(
         }
     }
 
+    // At equal scores the project's own memory comes first, then its references in order
+    let priority = |id: i64| memories.iter().position(|m| *m == id);
     scored.sort_by(|a, b| {
         b.0.cmp(&a.0)
+            .then_with(|| priority(a.1.memory_id).cmp(&priority(b.1.memory_id)))
             .then_with(|| b.1.updated_at.cmp(&a.1.updated_at))
     });
+    // The same pair in two memories is one suggestion
+    let mut seen_pairs: HashSet<(String, String)> = HashSet::new();
+    scored.retain(|(_, c)| seen_pairs.insert((c.source_text.clone(), c.target_text.clone())));
     scored.truncate(max_results);
 
     // Compute word-level diff ONLY for the winning top matches
@@ -1202,6 +1295,7 @@ pub(crate) fn fuzzy_search_inner(
                 updated_at: cand.updated_at,
                 source_lang: cand.source_lang,
                 target_lang: cand.target_lang,
+                memory_id: cand.memory_id,
                 score,
                 diff,
             }
@@ -1239,6 +1333,7 @@ fn split_words(norm: &str) -> Vec<&str> {
 /// TM entries that share a phrase with the source, however different the rest is.
 pub(crate) fn subsegment_search_inner(
     conn: &Connection,
+    memories: &[i64],
     source: &str,
     max_results: usize,
     source_lang: Option<&str>,
@@ -1256,6 +1351,7 @@ pub(crate) fn subsegment_search_inner(
 
     let mut ranked: Vec<(usize, usize, CandidateRow)> = fetch_fuzzy_candidates(
         conn,
+        &memory_scope(memories),
         &source_norm,
         FUZZY_CANDIDATE_LIMIT,
         &canonical_lang(source_lang),
@@ -1285,12 +1381,14 @@ pub(crate) fn subsegment_search_inner(
             updated_at: cand.updated_at,
             source_lang: cand.source_lang,
             target_lang: cand.target_lang,
+            memory_id: cand.memory_id,
         })
         .collect())
 }
 
 pub(crate) fn concordance_search_inner(
     conn: &Connection,
+    memories: &[i64],
     query: &str,
     max_results: usize,
     source_lang: Option<&str>,
@@ -1328,6 +1426,7 @@ pub(crate) fn concordance_search_inner(
         .min(tgt_needle.chars().count());
 
     let limit_i64 = max_results as i64;
+    let scope = memory_scope(memories);
     let src_filter = canonical_lang(source_lang);
     let tgt_filter = canonical_lang(target_lang);
 
@@ -1345,12 +1444,13 @@ pub(crate) fn concordance_search_inner(
         let mut stmt = conn
             .prepare_cached(
                 "
-                SELECT t.id, t.source_text, t.target_text, t.project_name, t.created_at, t.updated_at, t.source_lang, t.target_lang
+                SELECT t.id, t.source_text, t.target_text, t.project_name, t.created_at, t.updated_at, t.source_lang, t.target_lang, t.memory_id
                 FROM tm_entries_fts f
                 JOIN tm_entries t ON t.id = f.rowid
                 WHERE tm_entries_fts MATCH ?1
                 AND (?3 = '' OR t.source_lang IN ('', ?3))
                 AND (?4 = '' OR t.target_lang IN ('', ?4))
+                AND t.memory_id IN (SELECT value FROM json_each(?5))
                 ORDER BY t.updated_at DESC
                 LIMIT ?2
                 ",
@@ -1358,7 +1458,7 @@ pub(crate) fn concordance_search_inner(
             .map_err(|e| format!("FTS5 Concordance sorgusu hazırlanamadı: {e}"))?;
 
         let rows = stmt
-            .query_map(params![fts_expr, limit_i64, &src_filter, &tgt_filter], |row| {
+            .query_map(params![fts_expr, limit_i64, &src_filter, &tgt_filter, &scope], |row| {
                 Ok(TmEntry {
                     id: row.get(0)?,
                     source_text: row.get(1)?,
@@ -1368,6 +1468,7 @@ pub(crate) fn concordance_search_inner(
                     updated_at: row.get(5)?,
                     source_lang: row.get(6)?,
                     target_lang: row.get(7)?,
+                    memory_id: row.get(8)?,
                 })
             })
             .map_err(|e| format!("FTS5 Concordance verileri okunamadı: {e}"))?;
@@ -1386,7 +1487,7 @@ pub(crate) fn concordance_search_inner(
     let mut stmt = conn
         .prepare_cached(
             "
-            SELECT id, source_text, target_text, project_name, created_at, updated_at, source_lang, target_lang
+            SELECT id, source_text, target_text, project_name, created_at, updated_at, source_lang, target_lang, memory_id
             FROM tm_entries
             WHERE (source_normalized LIKE ?1 ESCAPE '\\'
                OR target_normalized LIKE ?2 ESCAPE '\\'
@@ -1394,6 +1495,7 @@ pub(crate) fn concordance_search_inner(
                OR target_normalized LIKE ?1 ESCAPE '\\')
                 AND (?4 = '' OR source_lang IN ('', ?4))
                 AND (?5 = '' OR target_lang IN ('', ?5))
+                AND memory_id IN (SELECT value FROM json_each(?6))
             ORDER BY updated_at DESC
             LIMIT ?3
             ",
@@ -1401,7 +1503,7 @@ pub(crate) fn concordance_search_inner(
         .map_err(|e| format!("Kısa Concordance sorgusu hazırlanamadı: {e}"))?;
 
     let rows = stmt
-        .query_map(params![src_like, tgt_like, limit_i64, &src_filter, &tgt_filter], |row| {
+        .query_map(params![src_like, tgt_like, limit_i64, &src_filter, &tgt_filter, &scope], |row| {
             Ok(TmEntry {
                 id: row.get(0)?,
                 source_text: row.get(1)?,
@@ -1411,6 +1513,7 @@ pub(crate) fn concordance_search_inner(
                 updated_at: row.get(5)?,
                 source_lang: row.get(6)?,
                 target_lang: row.get(7)?,
+                memory_id: row.get(8)?,
             })
         })
         .map_err(|e| format!("Kısa Concordance verileri okunamadı: {e}"))?;
@@ -1424,6 +1527,7 @@ pub(crate) fn concordance_search_inner(
 
 pub(crate) fn batch_best_scores_inner(
     conn: &Connection,
+    memories: &[i64],
     queries: &[String],
     threshold: u8,
     source_lang: Option<&str>,
@@ -1436,8 +1540,14 @@ pub(crate) fn batch_best_scores_inner(
     let src_filter = canonical_lang(source_lang);
     let tgt_filter = canonical_lang(target_lang);
 
+    let scope = memory_scope(memories);
     let total_entries: i64 = conn
-        .query_row("SELECT COUNT(*) FROM tm_entries", [], |row| row.get(0))
+        .query_row(
+            "SELECT COUNT(*) FROM tm_entries
+             WHERE memory_id IN (SELECT value FROM json_each(?1))",
+            params![&scope],
+            |row| row.get(0),
+        )
         .map_err(|e| format!("TM sayımı yapılamadı: {e}"))?;
 
     if total_entries == 0 {
@@ -1453,11 +1563,12 @@ pub(crate) fn batch_best_scores_inner(
             .prepare_cached(
                 "SELECT source_normalized FROM tm_entries
                 WHERE (?1 = '' OR source_lang IN ('', ?1))
-                AND (?2 = '' OR target_lang IN ('', ?2))",
+                AND (?2 = '' OR target_lang IN ('', ?2))
+                AND memory_id IN (SELECT value FROM json_each(?3))",
             )
             .map_err(|e| format!("TM toplu analiz sorgusu hazırlanamadı: {e}"))?;
         let rows = stmt
-            .query_map(params![&src_filter, &tgt_filter], |row| {
+            .query_map(params![&src_filter, &tgt_filter, &scope], |row| {
                 row.get::<_, String>(0)
             })
             .map_err(|e| format!("TM toplu analiz verileri okunamadı: {e}"))?;
@@ -1527,8 +1638,9 @@ pub(crate) fn batch_best_scores_inner(
                 "SELECT 1 FROM tm_entries WHERE source_normalized = ?1
                 AND (?2 = '' OR source_lang IN ('', ?2))
                 AND (?3 = '' OR target_lang IN ('', ?3))
+                AND memory_id IN (SELECT value FROM json_each(?4))
                 LIMIT 1",
-                params![&q_norm, &src_filter, &tgt_filter],
+                params![&q_norm, &src_filter, &tgt_filter, &scope],
                 |row| row.get(0),
             )
             .optional()
@@ -1543,6 +1655,7 @@ pub(crate) fn batch_best_scores_inner(
 
         let candidates = fetch_fuzzy_candidates(
             conn,
+            &scope,
             &q_norm,
             BATCH_FTS_CANDIDATE_LIMIT,
             &src_filter,
@@ -1570,6 +1683,7 @@ pub(crate) fn batch_best_scores_inner(
 #[tauri::command]
 pub async fn tm_upsert(
     state: State<'_, DbPool>,
+    memory_id: i64,
     source_text: String,
     target_text: String,
     project_name: String,
@@ -1581,6 +1695,7 @@ pub async fn tm_upsert(
         pool.with_writer(|conn| {
             upsert_entry_inner(
                 conn,
+                memory_id,
                 &source_text,
                 &target_text,
                 &project_name,
@@ -1596,6 +1711,7 @@ pub async fn tm_upsert(
 #[tauri::command]
 pub async fn tm_bulk_upsert(
     state: State<'_, DbPool>,
+    memory_id: i64,
     entries: Vec<TmUpsertInput>,
     source_lang: Option<String>,
     target_lang: Option<String>,
@@ -1608,6 +1724,7 @@ pub async fn tm_bulk_upsert(
         pool.with_writer(|conn| {
             bulk_upsert_inner(
                 conn,
+                memory_id,
                 &entries,
                 source_lang.as_deref(),
                 target_lang.as_deref(),
@@ -1621,6 +1738,7 @@ pub async fn tm_bulk_upsert(
 #[tauri::command]
 pub async fn tm_fuzzy_search(
     state: State<'_, DbPool>,
+    memory_ids: Vec<i64>,
     query: String,
     min_score: Option<u8>,
     limit: Option<usize>,
@@ -1635,6 +1753,7 @@ pub async fn tm_fuzzy_search(
         pool.with_reader(|conn| {
             fuzzy_search_inner(
                 conn,
+                &memory_ids,
                 &query,
                 threshold,
                 max_results,
@@ -1651,18 +1770,20 @@ pub async fn tm_fuzzy_search(
 #[tauri::command]
 pub async fn tm_search_fuzzy(
     state: State<'_, DbPool>,
+    memory_ids: Vec<i64>,
     query: String,
     min_score: Option<u8>,
     limit: Option<usize>,
     source_lang: Option<String>,
     target_lang: Option<String>,
 ) -> Result<Vec<TmMatch>, String> {
-    tm_fuzzy_search(state, query, min_score, limit, source_lang, target_lang).await
+    tm_fuzzy_search(state, memory_ids, query, min_score, limit, source_lang, target_lang).await
 }
 
 #[tauri::command]
 pub async fn tm_batch_best_scores(
     state: State<'_, DbPool>,
+    memory_ids: Vec<i64>,
     queries: Vec<String>,
     min_score: Option<u8>,
     source_lang: Option<String>,
@@ -1678,6 +1799,7 @@ pub async fn tm_batch_best_scores(
         pool.with_reader(|conn| {
             batch_best_scores_inner(
                 conn,
+                &memory_ids,
                 &queries,
                 threshold,
                 source_lang.as_deref(),
@@ -1692,6 +1814,7 @@ pub async fn tm_batch_best_scores(
 #[tauri::command]
 pub async fn tm_subsegment_search(
     state: State<'_, DbPool>,
+    memory_ids: Vec<i64>,
     source: String,
     limit: Option<usize>,
     source_lang: Option<String>,
@@ -1702,6 +1825,7 @@ pub async fn tm_subsegment_search(
         pool.with_reader(|conn| {
             subsegment_search_inner(
                 conn,
+                &memory_ids,
                 &source,
                 limit.unwrap_or(30),
                 source_lang.as_deref(),
@@ -1716,6 +1840,7 @@ pub async fn tm_subsegment_search(
 #[tauri::command]
 pub async fn tm_concordance_search(
     state: State<'_, DbPool>,
+    memory_ids: Vec<i64>,
     query: String,
     limit: Option<usize>,
     source_lang: Option<String>,
@@ -1728,6 +1853,7 @@ pub async fn tm_concordance_search(
         pool.with_reader(|conn| {
             concordance_search_inner(
                 conn,
+                &memory_ids,
                 &query,
                 max_results,
                 source_lang.as_deref(),
@@ -1743,29 +1869,34 @@ pub async fn tm_concordance_search(
 #[tauri::command]
 pub async fn tm_search_concordance(
     state: State<'_, DbPool>,
+    memory_ids: Vec<i64>,
     query: String,
     limit: Option<usize>,
     source_lang: Option<String>,
     target_lang: Option<String>,
 ) -> Result<Vec<TmEntry>, String> {
-    tm_concordance_search(state, query, limit, source_lang, target_lang).await
+    tm_concordance_search(state, memory_ids, query, limit, source_lang, target_lang).await
 }
 
 #[tauri::command]
-pub async fn tm_list_all(state: State<'_, DbPool>) -> Result<Vec<TmEntry>, String> {
+pub async fn tm_list_all(
+    state: State<'_, DbPool>,
+    memory_ids: Vec<i64>,
+) -> Result<Vec<TmEntry>, String> {
     let pool = state.inner().clone();
     tokio::task::spawn_blocking(move || {
         pool.with_reader(|conn| {
             let mut stmt = conn
                 .prepare_cached(
-                    "SELECT id, source_text, target_text, project_name, created_at, updated_at, source_lang, target_lang
+                    "SELECT id, source_text, target_text, project_name, created_at, updated_at, source_lang, target_lang, memory_id
                      FROM tm_entries
+                     WHERE memory_id IN (SELECT value FROM json_each(?1))
                      ORDER BY updated_at DESC",
                 )
                 .map_err(|e| format!("TM listeleme hatası: {e}"))?;
 
             let rows = stmt
-                .query_map([], |row| {
+                .query_map(params![memory_scope(&memory_ids)], |row| {
                     Ok(TmEntry {
                         id: row.get(0)?,
                         source_text: row.get(1)?,
@@ -1775,6 +1906,7 @@ pub async fn tm_list_all(state: State<'_, DbPool>) -> Result<Vec<TmEntry>, Strin
                         updated_at: row.get(5)?,
                         source_lang: row.get(6)?,
                         target_lang: row.get(7)?,
+                        memory_id: row.get(8)?,
                     })
                 })
                 .map_err(|e| format!("TM verileri okunamadı: {e}"))?;
@@ -1788,21 +1920,6 @@ pub async fn tm_list_all(state: State<'_, DbPool>) -> Result<Vec<TmEntry>, Strin
     })
     .await
     .map_err(|e| format!("TM listeleme görevi başarısız oldu: {e}"))?
-}
-
-#[tauri::command]
-pub async fn tm_count(state: State<'_, DbPool>) -> Result<usize, String> {
-    let pool = state.inner().clone();
-    tokio::task::spawn_blocking(move || {
-        pool.with_reader(|conn| {
-            let count: i64 = conn
-                .query_row("SELECT COUNT(*) FROM tm_entries", [], |row| row.get(0))
-                .map_err(|e| format!("TM sayımı yapılamadı: {e}"))?;
-            Ok(count.max(0) as usize)
-        })
-    })
-    .await
-    .map_err(|e| format!("TM sayım görevi başarısız oldu: {e}"))?
 }
 
 #[tauri::command]
@@ -1820,13 +1937,260 @@ pub async fn tm_delete(state: State<'_, DbPool>, id: i64) -> Result<bool, String
     .map_err(|e| format!("TM silme görevi başarısız oldu: {e}"))?
 }
 
+// --- Memories -------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct TmMemory {
+    pub id: i64,
+    pub name: String,
+    pub entry_count: i64,
+}
+
+fn memory_err(e: rusqlite::Error) -> String {
+    format!("Bellek işlemi başarısız: {e}")
+}
+
+/// The memories a query may read, as the JSON array its `json_each` filter expects.
+/// Every read needs one: there is no "all memories", so nothing leaks by omission.
+fn memory_scope(memories: &[i64]) -> String {
+    let ids: Vec<String> = memories.iter().map(i64::to_string).collect();
+    format!("[{}]", ids.join(","))
+}
+
+fn require_memory(conn: &Connection, id: i64) -> Result<(), String> {
+    let found: Option<i64> = conn
+        .query_row("SELECT 1 FROM tm_memories WHERE id = ?1", params![id], |r| r.get(0))
+        .optional()
+        .map_err(memory_err)?;
+    found
+        .map(|_| ())
+        .ok_or_else(|| "Projenin çeviri belleği bulunamadı.".to_string())
+}
+
+fn init_memories(conn: &Connection) -> Result<(), String> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS tm_memories (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            created_at INTEGER NOT NULL
+        );
+        INSERT OR IGNORE INTO tm_memories (id, name, created_at) VALUES (1, 'Genel', 0);",
+    )
+    .map_err(memory_err)
+}
+
+/// Copies the database aside once, before its entries are first sorted into memories.
+/// The copy holds everything in that file: TM, projects and screenshots.
+pub fn backup_before_memories(db_path: &Path) -> Result<Option<PathBuf>, String> {
+    if !db_path.exists() {
+        return Ok(None);
+    }
+    let conn = Connection::open(db_path).map_err(memory_err)?;
+    if !sqlite_object_exists(&conn, "table", "tm_entries")?
+        || table_has_column(&conn, "tm_entries", "memory_id")?
+    {
+        return Ok(None);
+    }
+    let backup = db_path.with_extension("before-2.1.db");
+    if backup.exists() {
+        return Ok(Some(backup));
+    }
+    // A half-written copy must never pass for a backup
+    let partial = db_path.with_extension("before-2.1.tmp");
+    let _ = std::fs::remove_file(&partial);
+    conn.execute("VACUUM INTO ?1", params![partial.to_string_lossy()])
+        .map_err(|e| format!("Veritabanı yedeği alınamadı: {e}"))?;
+    std::fs::rename(&partial, &backup)
+        .map_err(|e| format!("Veritabanı yedeği alınamadı: {e}"))?;
+    Ok(Some(backup))
+}
+
+pub(crate) fn list_memories_inner(conn: &Connection) -> Result<Vec<TmMemory>, String> {
+    let mut stmt = conn
+        .prepare_cached(
+            "SELECT m.id, m.name,
+                    (SELECT COUNT(*) FROM tm_entries t WHERE t.memory_id = m.id)
+             FROM tm_memories m ORDER BY m.id",
+        )
+        .map_err(memory_err)?;
+    let rows = stmt
+        .query_map([], |r| {
+            Ok(TmMemory {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                entry_count: r.get(2)?,
+            })
+        })
+        .map_err(memory_err)?;
+    rows.collect::<Result<_, _>>().map_err(memory_err)
+}
+
+/// A trimmed name no other memory has, ignoring case the Turkish way.
+fn check_memory_name(conn: &Connection, name: &str, own_id: Option<i64>) -> Result<String, String> {
+    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    if name.is_empty() || name.chars().count() > 80 {
+        return Err("Bellek adı 1–80 karakter olmalı.".to_string());
+    }
+    let wanted = normalize_for_search(&name, Some("tr"));
+    let taken = list_memories_inner(conn)?
+        .iter()
+        .any(|m| Some(m.id) != own_id && normalize_for_search(&m.name, Some("tr")) == wanted);
+    if taken {
+        return Err(format!("“{name}” adında bir bellek zaten var."));
+    }
+    Ok(name)
+}
+
+pub(crate) fn create_memory_inner(conn: &Connection, name: &str) -> Result<TmMemory, String> {
+    let name = check_memory_name(conn, name, None)?;
+    conn.execute(
+        "INSERT INTO tm_memories (name, created_at) VALUES (?1, ?2)",
+        params![name, now_millis()],
+    )
+    .map_err(memory_err)?;
+    Ok(TmMemory {
+        id: conn.last_insert_rowid(),
+        name,
+        entry_count: 0,
+    })
+}
+
+pub(crate) fn rename_memory_inner(conn: &Connection, id: i64, name: &str) -> Result<(), String> {
+    require_memory(conn, id)?;
+    let name = check_memory_name(conn, name, Some(id))?;
+    conn.execute(
+        "UPDATE tm_memories SET name = ?1 WHERE id = ?2",
+        params![name, id],
+    )
+    .map(|_| ())
+    .map_err(memory_err)
+}
+
+pub(crate) fn delete_memory_inner(conn: &mut Connection, id: i64) -> Result<(), String> {
+    if id == GENERAL_MEMORY_ID {
+        return Err("Genel bellek silinemez.".to_string());
+    }
+    let tx = conn.transaction().map_err(memory_err)?;
+    tx.execute("DELETE FROM tm_entries WHERE memory_id = ?1", params![id])
+        .map_err(memory_err)?;
+    tx.execute("DELETE FROM tm_memories WHERE id = ?1", params![id])
+        .map_err(memory_err)?;
+    tx.commit().map_err(memory_err)
+}
+
+/// Moves the entries that came from the given projects. Where the other memory already
+/// has the sentence, the most recent translation stays.
+pub(crate) fn move_entries_inner(
+    conn: &mut Connection,
+    from: i64,
+    to: i64,
+    project_names: &[String],
+) -> Result<usize, String> {
+    require_memory(conn, to)?;
+    if from == to {
+        return Ok(0);
+    }
+    let names = serde_json::to_string(project_names).map_err(|e| e.to_string())?;
+    let tx = conn.transaction().map_err(memory_err)?;
+    let rows: Vec<(i64, String, String, String, i64)> = {
+        let mut stmt = tx
+            .prepare(
+                "SELECT id, source_normalized, source_lang, target_lang, updated_at
+                 FROM tm_entries
+                 WHERE memory_id = ?1 AND project_name IN (SELECT value FROM json_each(?2))",
+            )
+            .map_err(memory_err)?;
+        let mapped = stmt
+            .query_map(params![from, names], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+            })
+            .map_err(memory_err)?;
+        mapped.collect::<Result<_, _>>().map_err(memory_err)?
+    };
+    for (id, source, src_lang, tgt_lang, updated_at) in &rows {
+        let key = tm_unique_key(to, source, src_lang, tgt_lang);
+        let clash: Option<(i64, i64)> = tx
+            .query_row(
+                "SELECT id, updated_at FROM tm_entries WHERE source_norm = ?1",
+                params![&key],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(memory_err)?;
+        let loser = clash.map(|(other, other_at)| if other_at > *updated_at { *id } else { other });
+        if let Some(loser) = loser {
+            tx.execute("DELETE FROM tm_entries WHERE id = ?1", params![loser])
+                .map_err(memory_err)?;
+        }
+        if loser != Some(*id) {
+            tx.execute(
+                "UPDATE tm_entries SET memory_id = ?1, source_norm = ?2 WHERE id = ?3",
+                params![to, key, id],
+            )
+            .map_err(memory_err)?;
+        }
+    }
+    tx.commit().map_err(memory_err)?;
+    Ok(rows.len())
+}
+
+async fn write_memory<T: Send + 'static>(
+    state: State<'_, DbPool>,
+    f: impl FnOnce(&mut Connection) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    let pool = state.inner().clone();
+    tokio::task::spawn_blocking(move || pool.with_writer(f))
+        .await
+        .map_err(|e| format!("Bellek görevi başarısız oldu: {e}"))?
+}
+
+#[tauri::command]
+pub async fn tm_list_memories(state: State<'_, DbPool>) -> Result<Vec<TmMemory>, String> {
+    let pool = state.inner().clone();
+    tokio::task::spawn_blocking(move || pool.with_reader(list_memories_inner))
+        .await
+        .map_err(|e| format!("Bellek görevi başarısız oldu: {e}"))?
+}
+
+#[tauri::command]
+pub async fn tm_create_memory(state: State<'_, DbPool>, name: String) -> Result<TmMemory, String> {
+    write_memory(state, move |conn| create_memory_inner(conn, &name)).await
+}
+
+#[tauri::command]
+pub async fn tm_rename_memory(
+    state: State<'_, DbPool>,
+    id: i64,
+    name: String,
+) -> Result<(), String> {
+    write_memory(state, move |conn| rename_memory_inner(conn, id, &name)).await
+}
+
+#[tauri::command]
+pub async fn tm_delete_memory(state: State<'_, DbPool>, id: i64) -> Result<(), String> {
+    write_memory(state, move |conn| delete_memory_inner(conn, id)).await
+}
+
+#[tauri::command]
+pub async fn tm_move_entries(
+    state: State<'_, DbPool>,
+    from: i64,
+    to: i64,
+    project_names: Vec<String>,
+) -> Result<usize, String> {
+    write_memory(state, move |conn| {
+        move_entries_inner(conn, from, to, &project_names)
+    })
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::Instant;
 
+    const GENERAL: &[i64] = &[GENERAL_MEMORY_ID];
     static TEST_DB_SEQ: AtomicU64 = AtomicU64::new(1);
 
     fn temp_db_path(label: &str) -> PathBuf {
@@ -1893,17 +2257,17 @@ mod tests {
             assert_eq!(mode.to_lowercase(), "wal");
 
             let hits_istanbul =
-                concordance_search_inner(conn, "istanbul", 10, Some("EN"), Some("TR"))?;
+                concordance_search_inner(conn, GENERAL, "istanbul", 10, Some("EN"), Some("TR"))?;
             assert_eq!(hits_istanbul.len(), 1);
             assert_eq!(hits_istanbul[0].target_text, "İSTANBUL şehrine hoş geldiniz");
 
             let hits_isparta =
-                concordance_search_inner(conn, "ısparta", 10, Some("EN"), Some("TR"))?;
+                concordance_search_inner(conn, GENERAL, "ısparta", 10, Some("EN"), Some("TR"))?;
             assert_eq!(hits_isparta.len(), 1);
             assert_eq!(hits_isparta[0].target_text, "ISPARTA gül bahçesi");
 
             let hits_igdir =
-                concordance_search_inner(conn, "ığdır", 10, Some("TR"), Some("EN"))?;
+                concordance_search_inner(conn, GENERAL, "ığdır", 10, Some("TR"), Some("EN"))?;
             assert_eq!(hits_igdir.len(), 1);
             assert_eq!(hits_igdir[0].source_text, "IĞDIR merkez şubesi");
 
@@ -1925,12 +2289,13 @@ mod tests {
             ("Power off the device", "Cihazı kapatın", "TR"),
             ("The power supply is included", "Netzteil enthalten", "DE"),
         ] {
-            upsert_entry_inner(&conn, source, target, "P", Some("EN"), Some(tgt_lang))
+            upsert_entry_inner(&conn, GENERAL_MEMORY_ID, source, target, "P", Some("EN"), Some(tgt_lang))
                 .expect("upsert");
         }
 
         let hits = subsegment_search_inner(
             &conn,
+            GENERAL,
             "Replace the power supply every two years",
             30,
             Some("EN"),
@@ -1941,7 +2306,7 @@ mod tests {
         assert_eq!(hits.len(), 2);
         assert!(hits.iter().all(|h| h.source_text.contains("power supply")));
 
-        let none = subsegment_search_inner(&conn, "  ", 30, None, None).expect("empty");
+        let none = subsegment_search_inner(&conn, GENERAL, "  ", 30, None, None).expect("empty");
         assert!(none.is_empty());
     }
 
@@ -1956,6 +2321,7 @@ mod tests {
         pool.with_writer(|conn| {
             upsert_entry_inner(
                 conn,
+                GENERAL_MEMORY_ID,
                 "Save the document before closing the window",
                 "Pencereyi kapatmadan önce belgeyi kaydedin",
                 "UI",
@@ -1964,6 +2330,7 @@ mod tests {
             )?;
             upsert_entry_inner(
                 conn,
+                GENERAL_MEMORY_ID,
                 "OK",
                 "Tamam",
                 "UI",
@@ -1972,6 +2339,7 @@ mod tests {
             )?;
             upsert_entry_inner(
                 conn,
+                GENERAL_MEMORY_ID,
                 "Ev",
                 "Home",
                 "Genel",
@@ -1980,6 +2348,7 @@ mod tests {
             )?;
             upsert_entry_inner(
                 conn,
+                GENERAL_MEMORY_ID,
                 "İSTANBUL havalimanı transferi",
                 "Istanbul airport transfer",
                 "Seyahat",
@@ -1988,6 +2357,7 @@ mod tests {
             )?;
             upsert_entry_inner(
                 conn,
+                GENERAL_MEMORY_ID,
                 "ISPARTA gül festivali",
                 "Isparta rose festival",
                 "Seyahat",
@@ -2002,6 +2372,7 @@ mod tests {
             // Fuzzy match with 1 modified word + word-level diff verification
             let fuzzy = fuzzy_search_inner(
                 conn,
+                GENERAL,
                 "Save the file before closing the window",
                 50,
                 5,
@@ -2019,22 +2390,22 @@ mod tests {
                 .any(|d| d.op == TmDiffOp::Insert && d.text == "document"));
 
             // 2-character short query fallback (below trigram length)
-            let ok_hits = fuzzy_search_inner(conn, "ok", 50, 5, Some("EN"), Some("TR"))?;
+            let ok_hits = fuzzy_search_inner(conn, GENERAL, "ok", 50, 5, Some("EN"), Some("TR"))?;
             assert_eq!(ok_hits.len(), 1);
             assert_eq!(ok_hits[0].score, 100);
             assert_eq!(ok_hits[0].target_text, "Tamam");
 
-            let ev_hits = concordance_search_inner(conn, "ev", 10, Some("TR"), Some("EN"))?;
+            let ev_hits = concordance_search_inner(conn, GENERAL, "ev", 10, Some("TR"), Some("EN"))?;
             assert!(ev_hits.iter().any(|e| e.source_text == "Ev"));
 
             // Turkish İ/ı exact match distinction
             let ist_hits =
-                fuzzy_search_inner(conn, "istanbul havalimanı transferi", 50, 5, Some("TR"), Some("EN"))?;
+                fuzzy_search_inner(conn, GENERAL, "istanbul havalimanı transferi", 50, 5, Some("TR"), Some("EN"))?;
             assert_eq!(ist_hits.len(), 1);
             assert_eq!(ist_hits[0].score, 100);
 
             let isp_hits =
-                fuzzy_search_inner(conn, "ısparta gül festivali", 50, 5, Some("TR"), Some("EN"))?;
+                fuzzy_search_inner(conn, GENERAL, "ısparta gül festivali", 50, 5, Some("TR"), Some("EN"))?;
             assert_eq!(isp_hits.len(), 1);
             assert_eq!(isp_hits[0].score, 100);
 
@@ -2111,7 +2482,7 @@ mod tests {
         });
 
         let inserted = pool
-            .with_writer(|conn| bulk_upsert_inner(conn, &bulk, Some("EN"), Some("TR")))
+            .with_writer(|conn| bulk_upsert_inner(conn, GENERAL_MEMORY_ID, &bulk, Some("EN"), Some("TR")))
             .expect("bulk insert 10k entries");
         assert!(inserted >= 10_000);
 
@@ -2119,7 +2490,7 @@ mod tests {
         let query = "Quarterly financial compliance audit summary for Istanbul headquarters";
         let start = Instant::now();
         let hits = pool
-            .with_reader(|conn| fuzzy_search_inner(conn, query, 50, 5, Some("EN"), Some("TR")))
+            .with_reader(|conn| fuzzy_search_inner(conn, GENERAL, query, 50, 5, Some("EN"), Some("TR")))
             .expect("fuzzy search 10k");
         let elapsed_ms = start.elapsed().as_millis();
 
@@ -2150,7 +2521,7 @@ mod tests {
                         )
                     };
                     let res = reader_pool
-                        .with_reader(|conn| fuzzy_search_inner(conn, &q, 50, 5, Some("EN"), Some("TR")))
+                        .with_reader(|conn| fuzzy_search_inner(conn, GENERAL, &q, 50, 5, Some("EN"), Some("TR")))
                         .expect("concurrent reader must not hit SQLITE_BUSY");
                     assert!(!res.is_empty());
 
@@ -2158,6 +2529,7 @@ mod tests {
                         .with_reader(|conn| {
                             concordance_search_inner(
                                 conn,
+                                GENERAL,
                                 "istanbul",
                                 10,
                                 Some("EN"),
@@ -2177,6 +2549,7 @@ mod tests {
                     .with_writer(|conn| {
                         upsert_entry_inner(
                             conn,
+                            GENERAL_MEMORY_ID,
                             &format!("Concurrent WAL write segment #{w} for Isparta branch"),
                             &format!("ISPARTA şubesi için eşzamanlı WAL yazım segmenti #{w}"),
                             "WAL-Test",
@@ -2205,12 +2578,12 @@ mod tests {
         let src = "Save the document";
 
         pool.with_writer(|conn| {
-            upsert_entry_inner(conn, src, "Belgeyi kaydet", "P", Some("EN"), Some("TR"))?;
-            upsert_entry_inner(conn, src, "Dokument speichern", "P", Some("en-US"), Some("de-DE"))?;
+            upsert_entry_inner(conn, GENERAL_MEMORY_ID, src, "Belgeyi kaydet", "P", Some("EN"), Some("TR"))?;
+            upsert_entry_inner(conn, GENERAL_MEMORY_ID, src, "Dokument speichern", "P", Some("en-US"), Some("de-DE"))?;
             // Same pair again: updates in place
-            upsert_entry_inner(conn, src, "Belgeyi kaydedin", "P", Some("en"), Some("tr-TR"))?;
+            upsert_entry_inner(conn, GENERAL_MEMORY_ID, src, "Belgeyi kaydedin", "P", Some("en"), Some("tr-TR"))?;
             // Language unknown (legacy row): stays visible for every pair
-            upsert_entry_inner(conn, "Save the document now", "?", "P", None, None)?;
+            upsert_entry_inner(conn, GENERAL_MEMORY_ID, "Save the document now", "?", "P", None, None)?;
             Ok(())
         })
         .expect("seed");
@@ -2222,19 +2595,19 @@ mod tests {
             assert_eq!(count, 3);
 
             for (lang, expected) in [("TR", "Belgeyi kaydedin"), ("DE", "Dokument speichern")] {
-                let hits = fuzzy_search_inner(conn, src, 50, 5, Some("EN"), Some(lang))?;
+                let hits = fuzzy_search_inner(conn, GENERAL, src, 50, 5, Some("EN"), Some(lang))?;
                 let targets: Vec<&str> = hits.iter().map(|h| h.target_text.as_str()).collect();
                 assert_eq!(targets, [expected, "?"]);
                 assert_eq!(hits[0].target_lang, lang);
-                let top = fuzzy_search_inner(conn, src, 50, 1, Some("EN"), Some(lang))?;
+                let top = fuzzy_search_inner(conn, GENERAL, src, 50, 1, Some("EN"), Some(lang))?;
                 assert_eq!(top[0].target_text, expected);
-                let conc = concordance_search_inner(conn, "document", 9, Some("EN"), Some(lang))?;
+                let conc = concordance_search_inner(conn, GENERAL, "document", 9, Some("EN"), Some(lang))?;
                 assert_eq!(conc.len(), 2);
             }
 
             let q = [src.to_string()];
-            assert_eq!(batch_best_scores_inner(conn, &q, 50, Some("EN"), Some("DE"))?, [100]);
-            assert!(batch_best_scores_inner(conn, &q, 50, Some("EN"), Some("FR"))?[0] < 100);
+            assert_eq!(batch_best_scores_inner(conn, GENERAL, &q, 50, Some("EN"), Some("DE"))?, [100]);
+            assert!(batch_best_scores_inner(conn, GENERAL, &q, 50, Some("EN"), Some("FR"))?[0] < 100);
             Ok(())
         })
         .expect("verify");
@@ -2262,8 +2635,8 @@ mod tests {
             init_tm_schema_and_migrate(conn)?;
 
             // Re-confirming must update the migrated row, not duplicate it
-            upsert_entry_inner(conn, "Save file", "Dosyayı kaydedin", "", Some("EN"), Some("TR"))?;
-            upsert_entry_inner(conn, "Save file", "Datei speichern", "", Some("EN"), Some("DE"))?;
+            upsert_entry_inner(conn, GENERAL_MEMORY_ID, "Save file", "Dosyayı kaydedin", "", Some("EN"), Some("TR"))?;
+            upsert_entry_inner(conn, GENERAL_MEMORY_ID, "Save file", "Datei speichern", "", Some("EN"), Some("DE"))?;
 
             // An older app version sharing the database writes a bare key again
             conn.execute(
@@ -2297,5 +2670,165 @@ mod tests {
 
         drop(pool);
         cleanup_db_files(&path);
+    }
+
+    fn memory_db() -> (Connection, i64) {
+        let mut conn = Connection::open_in_memory().expect("in-memory sqlite");
+        init_tm_schema_and_migrate(&mut conn).expect("schema");
+        let acme = create_memory_inner(&conn, "Acme Hukuk").expect("create").id;
+        (conn, acme)
+    }
+
+    const TR: (Option<&str>, Option<&str>) = (Some("EN"), Some("TR"));
+
+    #[test]
+    fn no_search_ever_shows_a_memory_the_project_is_not_linked_to() {
+        let (conn, acme) = memory_db();
+        let add = |memory: i64, src: &str, tgt: &str| {
+            upsert_entry_inner(&conn, memory, src, tgt, "P", TR.0, TR.1).expect("upsert")
+        };
+        let secret = "The confidential merger price is final";
+        add(acme, secret, "Gizli birleşme bedeli kesindir");
+        add(acme, "ok", "Gizli");
+        let (own, both) = ([acme], [1, acme]);
+        for (scope, expected) in [(GENERAL, 0), (&[], 0), (&own, 1), (&both, 1)] {
+            for q in [secret, "ok"] {
+                let fuzzy = |n| fuzzy_search_inner(&conn, scope, q, 50, n, TR.0, TR.1).unwrap().len();
+                assert_eq!((fuzzy(1), fuzzy(9)), (expected, expected), "{q} in {scope:?}");
+                let conc = concordance_search_inner(&conn, scope, q, 9, TR.0, TR.1).unwrap();
+                assert_eq!(conc.len(), expected);
+                let best = batch_best_scores_inner(&conn, scope, &[q.into()], 50, TR.0, TR.1);
+                assert_eq!(best.unwrap(), [if expected == 1 { 100 } else { 0 }]);
+            }
+            let sub = subsegment_search_inner(&conn, scope, "the merger price", 9, TR.0, TR.1);
+            assert_eq!(sub.unwrap().len(), expected);
+        }
+        // The path for large memories as well
+        for i in 0..260 {
+            add(GENERAL_MEMORY_ID, &format!("Unrelated filler sentence {i}"), "Dolgu");
+        }
+        let best = batch_best_scores_inner(&conn, GENERAL, &[secret.into()], 50, TR.0, TR.1);
+        assert_eq!(best.unwrap(), [0]);
+    }
+
+    #[test]
+    fn memories_keep_their_own_translation_and_the_main_one_comes_first() {
+        let (conn, acme) = memory_db();
+        let src = "Terms apply";
+        for (memory, tgt) in [(acme, "Hükümler uygulanır"), (1, "Şartlar geçerlidir")] {
+            upsert_entry_inner(&conn, memory, src, tgt, "P", TR.0, TR.1).expect("upsert");
+        }
+        let targets = |scope: &[i64], n| -> Vec<String> {
+            let hits = fuzzy_search_inner(&conn, scope, src, 50, n, TR.0, TR.1).unwrap();
+            hits.into_iter().map(|h| h.target_text).collect()
+        };
+        // The general entry is newer, yet the order of the project decides
+        assert_eq!(targets(&[acme, 1], 9), ["Hükümler uygulanır", "Şartlar geçerlidir"]);
+        assert_eq!(targets(&[acme, 1], 1), ["Hükümler uygulanır"]);
+        assert_eq!(targets(&[1, acme], 1), ["Şartlar geçerlidir"]);
+
+        upsert_entry_inner(&conn, acme, src, "Şartlar geçerlidir", "P", TR.0, TR.1).unwrap();
+        assert_eq!(targets(&[acme, 1], 9), ["Şartlar geçerlidir"]);
+        assert!(upsert_entry_inner(&conn, 99, src, "x", "P", TR.0, TR.1).is_err());
+    }
+
+    #[test]
+    fn manages_memories_and_moves_entries_by_project() {
+        let (mut conn, acme) = memory_db();
+        assert!(create_memory_inner(&conn, "  acme   HUKUK ").is_err());
+        assert!(create_memory_inner(&conn, " ").is_err());
+        rename_memory_inner(&conn, acme, "Acme HUKUK").expect("own name in another case");
+
+        for (memory, src, tgt, project) in [
+            (acme, "One", "Eski bir", "A"),
+            (1, "One", "Bir", "A"),
+            (1, "Two", "İki", "A"),
+            (1, "Three", "Üç", "B"),
+        ] {
+            upsert_entry_inner(&conn, memory, src, tgt, project, TR.0, TR.1).expect("upsert");
+        }
+        conn.execute("UPDATE tm_entries SET updated_at = 1 WHERE target_text = 'Eski bir'", [])
+            .unwrap();
+        assert_eq!(move_entries_inner(&mut conn, 1, acme, &["A".into()]).unwrap(), 2);
+        let counts = |c: &Connection| -> Vec<i64> {
+            list_memories_inner(c).unwrap().iter().map(|m| m.entry_count).collect()
+        };
+        assert_eq!(counts(&conn), [1, 2]);
+        let one = fuzzy_search_inner(&conn, &[acme], "One", 50, 5, TR.0, TR.1).unwrap();
+        assert_eq!(one[0].target_text, "Bir");
+        // The moved row is updated in place from now on
+        upsert_entry_inner(&conn, acme, "One", "Tek", "A", TR.0, TR.1).unwrap();
+        assert_eq!(counts(&conn), [1, 2]);
+
+        assert!(delete_memory_inner(&mut conn, 1).is_err());
+        delete_memory_inner(&mut conn, acme).expect("delete");
+        assert_eq!(counts(&conn), [1]);
+        conn.execute(
+            "INSERT INTO tm_entries_fts(tm_entries_fts, rank) VALUES('integrity-check', 1)",
+            [],
+        )
+        .expect("full-text index agrees with the table");
+    }
+
+    #[test]
+    fn backs_up_a_2_0_database_once_and_keeps_its_entries_in_the_general_memory() {
+        let path = temp_db_path("before_memories");
+        cleanup_db_files(&path);
+        assert_eq!(backup_before_memories(&path).expect("no file yet"), None);
+        {
+            let mut conn = Connection::open(&path).unwrap();
+            init_tm_schema_and_migrate(&mut conn).unwrap();
+            upsert_entry_inner(&conn, 1, "Save file", "Kaydet", "P", TR.0, TR.1).unwrap();
+            conn.execute_batch(
+                "DROP INDEX idx_tm_memory; ALTER TABLE tm_entries DROP COLUMN memory_id;
+                 DROP TABLE tm_memories;",
+            )
+            .expect("the schema of 2.0");
+        }
+        let backup = backup_before_memories(&path).unwrap().expect("a backup");
+        let copy = Connection::open(&backup).unwrap();
+        let count: i64 = copy
+            .query_row("SELECT COUNT(*) FROM tm_entries", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(count, 1);
+        drop(copy);
+
+        let mut conn = Connection::open(&path).unwrap();
+        init_tm_schema_and_migrate(&mut conn).unwrap();
+        upsert_entry_inner(&conn, 1, "Save file", "Dosyayı kaydet", "P", TR.0, TR.1).unwrap();
+        let hits = fuzzy_search_inner(&conn, GENERAL, "Save file", 50, 5, TR.0, TR.1).unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].target_text, "Dosyayı kaydet");
+        assert_eq!(backup_before_memories(&path).unwrap(), None);
+        drop(conn);
+        cleanup_db_files(&path);
+        cleanup_db_files(&backup);
+    }
+
+    #[test]
+    fn a_small_memory_stays_fast_and_complete_next_to_a_large_one() {
+        let (mut conn, acme) = memory_db();
+        let filler: Vec<TmUpsertInput> = (0..30_000)
+            .map(|i| TmUpsertInput {
+                source_text: format!("The supplier must deliver the monthly report number {i}"),
+                target_text: format!("Tedarikçi {i} numaralı aylık raporu teslim etmelidir"),
+                project_name: "P".into(),
+                source_lang: None,
+                target_lang: None,
+            })
+            .collect();
+        bulk_upsert_inner(&mut conn, 1, &filler, TR.0, TR.1).unwrap();
+        let src = "The supplier must deliver the annual report";
+        upsert_entry_inner(&conn, acme, src, "Yıllık rapor", "P", TR.0, TR.1).unwrap();
+
+        let start = Instant::now();
+        let q = "The supplier must deliver the yearly report";
+        let hits = fuzzy_search_inner(&conn, &[acme], q, 50, 5, TR.0, TR.1).unwrap();
+        let elapsed = start.elapsed();
+        assert_eq!(hits.len(), 1);
+        assert!(
+            elapsed.as_millis() < 50,
+            "searching a one-entry memory took {elapsed:?}"
+        );
     }
 }

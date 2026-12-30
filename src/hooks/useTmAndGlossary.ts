@@ -2,8 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   bulkUpsertTmEntries,
   deleteTmEntry,
-  getTmCount,
-  listAllTmEntries,
+  listTmEntries,
   searchTmConcordance,
   searchTmFuzzy,
   searchTmSubsegments,
@@ -28,9 +27,13 @@ import { extractTmPhrases, type TmPhrase } from '../utils/predictiveTyping';
 import { downloadTmxFile, parseTmxXml } from '../utils/tmxUtils';
 import type { NotifyFn } from './useAppSettings';
 import { getLangIso } from '../utils/projectModel';
+import { mainMemoryId } from '../utils/tmMemories';
+import { useTmMemories } from './useTmMemories';
 
 export interface UseTmAndGlossaryOptions {
+  projects: Project[];
   activeProject: Project;
+  updateActiveProject: (updater: (project: Project) => Project) => void;
   segments: Segment[];
   activeSegment: Segment | null;
   glossaryTerms: GlossaryTerm[];
@@ -43,12 +46,24 @@ export interface UseTmAndGlossaryOptions {
   showToast: NotifyFn;
 }
 
+/** Search results together with the memories they were found in. */
+interface Found<T> {
+  memoryIds: readonly number[];
+  items: T[];
+}
+
+const NOTHING_FOUND: Found<never> = { memoryIds: [], items: [] };
+const NO_MATCHES: TmMatch[] = [];
+const NO_ENTRIES: TmEntry[] = [];
+
 /**
  * Manages Translation Memory (SQLite WAL + FTS5 fuzzy/concordance search,
  * TMX import/export, confirm auto-save) and Termbase (CRUD, CSV/TBX I/O).
  */
 export function useTmAndGlossary({
+  projects,
   activeProject,
+  updateActiveProject,
   segments,
   activeSegment,
   glossaryTerms,
@@ -60,37 +75,45 @@ export function useTmAndGlossary({
   onFocusSegment,
   showToast,
 }: UseTmAndGlossaryOptions) {
-  const [tmCount, setTmCount] = useState(0);
   const [tmVersion, setTmVersion] = useState(0);
-  const [fuzzyMatches, setFuzzyMatches] = useState<TmMatch[]>([]);
+  const [fuzzyFound, setFuzzyMatches] = useState<Found<TmMatch>>(NOTHING_FOUND);
   const [isSearchingFuzzy, setIsSearchingFuzzy] = useState(false);
   const [tmPhrases, setTmPhrases] = useState<{
     segmentId: string;
     phrases: TmPhrase[];
   } | null>(null);
   const [concordanceQuery, setConcordanceQuery] = useState('');
-  const [concordanceResults, setConcordanceResults] = useState<TmEntry[]>([]);
+  const [concordanceFound, setConcordanceResults] =
+    useState<Found<TmEntry>>(NOTHING_FOUND);
   const [isSearchingConcordance, setIsSearchingConcordance] = useState(false);
   const tmSearchInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Load total TM entry count
-  useEffect(() => {
-    let cancelled = false;
-    void getTmCount()
-      .then((count) => {
-        if (!cancelled) setTmCount(count);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [tmVersion]);
+  const bumpTmVersion = useCallback(() => setTmVersion((v) => v + 1), []);
+  const tmMemories = useTmMemories({
+    projects,
+    activeProject,
+    updateActiveProject,
+    tmVersion,
+    onChanged: bumpTmVersion,
+    showToast,
+  });
+  const { memories, memoryIds } = tmMemories;
+  const mainMemory = mainMemoryId(activeProject);
+  const tmCount = memories
+    .filter((m) => memoryIds.includes(m.id))
+    .reduce((sum, m) => sum + m.entry_count, 0);
+  const tmTotalCount = memories.reduce((sum, m) => sum + m.entry_count, 0);
+
+  // Results of another project's memories are never shown, not even until the next search
+  const fuzzyMatches = fuzzyFound.memoryIds === memoryIds ? fuzzyFound.items : NO_MATCHES;
+  const concordanceResults =
+    concordanceFound.memoryIds === memoryIds ? concordanceFound.items : NO_ENTRIES;
 
   // Debounced Fuzzy TM search whenever active segment source or TM contents change
   useEffect(() => {
     const querySource = activeSegment?.source.trim() ?? '';
     if (!activeSegment || !querySource) {
-      setFuzzyMatches([]);
+      setFuzzyMatches(NOTHING_FOUND);
       setIsSearchingFuzzy(false);
       return;
     }
@@ -99,16 +122,16 @@ export function useTmAndGlossary({
     setIsSearchingFuzzy(true);
 
     const timer = setTimeout(() => {
-      void searchTmFuzzy(querySource, 50, 10, sourceLang, targetLang)
+      void searchTmFuzzy(memoryIds, querySource, 50, 10, sourceLang, targetLang)
         .then((matches) => {
           if (!cancelled) {
-            setFuzzyMatches(matches);
+            setFuzzyMatches({ memoryIds, items: matches });
             setIsSearchingFuzzy(false);
           }
         })
         .catch(() => {
           if (!cancelled) {
-            setFuzzyMatches([]);
+            setFuzzyMatches(NOTHING_FOUND);
             setIsSearchingFuzzy(false);
           }
         });
@@ -123,6 +146,7 @@ export function useTmAndGlossary({
     activeSegment?.source,
     sourceLang,
     targetLang,
+    memoryIds,
     tmVersion,
   ]);
 
@@ -136,7 +160,7 @@ export function useTmAndGlossary({
     let cancelled = false;
     const segmentId = activeSegment.id;
     const timer = setTimeout(() => {
-      searchTmSubsegments(source, 30, sourceLang, targetLang)
+      searchTmSubsegments(memoryIds, source, 30, sourceLang, targetLang)
         .then((entries) => {
           if (cancelled) return;
           setTmPhrases({
@@ -156,6 +180,7 @@ export function useTmAndGlossary({
     activeSegment?.source,
     sourceLang,
     targetLang,
+    memoryIds,
     tmVersion,
   ]);
 
@@ -163,7 +188,7 @@ export function useTmAndGlossary({
   useEffect(() => {
     const trimmed = concordanceQuery.trim();
     if (!trimmed) {
-      setConcordanceResults([]);
+      setConcordanceResults(NOTHING_FOUND);
       setIsSearchingConcordance(false);
       return;
     }
@@ -172,16 +197,16 @@ export function useTmAndGlossary({
     setIsSearchingConcordance(true);
 
     const timer = setTimeout(() => {
-      void searchTmConcordance(trimmed, 50, sourceLang, targetLang)
+      void searchTmConcordance(memoryIds, trimmed, 50, sourceLang, targetLang)
         .then((results) => {
           if (!cancelled) {
-            setConcordanceResults(results);
+            setConcordanceResults({ memoryIds, items: results });
             setIsSearchingConcordance(false);
           }
         })
         .catch(() => {
           if (!cancelled) {
-            setConcordanceResults([]);
+            setConcordanceResults(NOTHING_FOUND);
             setIsSearchingConcordance(false);
           }
         });
@@ -191,7 +216,7 @@ export function useTmAndGlossary({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [concordanceQuery, sourceLang, targetLang, tmVersion]);
+  }, [concordanceQuery, sourceLang, targetLang, memoryIds, tmVersion]);
 
   const saveSegmentToTm = useCallback(
     (segmentId: string, text?: string) => {
@@ -201,6 +226,7 @@ export function useTmAndGlossary({
       if (!seg || !seg.source.trim() || !target.trim()) return;
 
       void upsertTmEntry(
+        mainMemory,
         seg.source,
         target,
         activeProject.name,
@@ -223,6 +249,7 @@ export function useTmAndGlossary({
     [
       segments,
       activeProject.name,
+      mainMemory,
       sourceLang,
       targetLang,
       qaEditorSettings.autoSaveToTmOnConfirm,
@@ -265,7 +292,7 @@ export function useTmAndGlossary({
   );
 
   const handleImportTmxFile = useCallback(
-    async (file: File) => {
+    async (file: File, memoryId = mainMemory) => {
       try {
         if (file.size === 0) {
           showToast('Yüklenen TMX dosyası boş (0 bayt).', 'error');
@@ -281,6 +308,7 @@ export function useTmAndGlossary({
           return;
         }
         const importedCount = await bulkUpsertTmEntries(
+          memoryId,
           parsed,
           sourceLang,
           targetLang
@@ -296,18 +324,19 @@ export function useTmAndGlossary({
         );
       }
     },
-    [activeProject.name, sourceLang, targetLang, showToast]
+    [activeProject.name, mainMemory, sourceLang, targetLang, showToast]
   );
 
-  const handleExportTmx = useCallback(async () => {
+  const handleExportTmx = useCallback(async (memoryId = mainMemory) => {
     try {
-      const allEntries = await listAllTmEntries();
+      const allEntries = await listTmEntries([memoryId]);
       if (allEntries.length === 0) {
         showToast('Dışa aktarılacak TM kaydı yok.', 'info');
         return;
       }
       const res = await downloadTmxFile(
         allEntries,
+        memories.find((m) => m.id === memoryId)?.name ?? '',
         getLangIso(sourceLang),
         getLangIso(targetLang)
       );
@@ -324,7 +353,7 @@ export function useTmAndGlossary({
         'error'
       );
     }
-  }, [sourceLang, targetLang, showToast]);
+  }, [mainMemory, memories, sourceLang, targetLang, showToast]);
 
   // Termbase (MultiTerm) CRUD & CSV / TBX Import-Export
   const handleAddTerm = useCallback(
@@ -467,7 +496,9 @@ export function useTmAndGlossary({
   }, [activeProject.name, glossaryTerms, sourceLang, targetLang, showToast]);
 
   return {
+    tmMemories,
     tmCount,
+    tmTotalCount,
     tmVersion,
     tmPhrases,
     fuzzyMatches,

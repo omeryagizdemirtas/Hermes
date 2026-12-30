@@ -5,6 +5,7 @@ import {
   runSpellingQa,
 } from '../engine/deterministicQa';
 import { preTranslateSegmentWithContext } from '../engine/geminiPreTranslate';
+import { projectMemoryIds } from '../utils/tmMemories';
 import { runGeminiQa } from '../engine/geminiQa';
 import {
   createWordMatcher,
@@ -556,6 +557,7 @@ export function useQaAndAi({
         const res = await preTranslateSegmentWithContext({
           segments,
           segmentIndexInList: idx,
+          memoryIds: projectMemoryIds(activeProject),
           glossaryTerms,
           settings: aiSettings,
           sourceLang,
@@ -616,6 +618,8 @@ export function useQaAndAi({
     },
     [
       activeProject.id,
+      activeProject.tmMemoryId,
+      activeProject.tmReferenceIds,
       isCloudBlockedByNda,
       isActiveProviderReady,
       aiSettings,
@@ -745,6 +749,7 @@ export function useQaAndAi({
           const res = await preTranslateSegmentWithContext({
             segments: currentList,
             segmentIndexInList: segIdx,
+            memoryIds: projectMemoryIds(activeProject),
             glossaryTerms,
             settings: aiSettings,
             sourceLang,
@@ -826,6 +831,9 @@ export function useQaAndAi({
       batchAbortRef.current = null;
     }
   }, [
+    activeProject.id,
+    activeProject.tmMemoryId,
+    activeProject.tmReferenceIds,
     isCloudBlockedByNda,
     isActiveProviderReady,
     aiSettings,

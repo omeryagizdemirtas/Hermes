@@ -469,6 +469,9 @@ export interface Project {
   targetText: string;
   glossaryText: string;
   glossaryEntries?: GlossaryTerm[];
+  /** v2.1.0 — memory the project saves to, and the ones it only reads (`utils/tmMemories.ts`). */
+  tmMemoryId?: number;
+  tmReferenceIds?: number[];
   segmentationMode: SegmentationMode;
   confirmedSegmentIds: Record<string, boolean>;
   aiTranslatedSegmentIds?: Record<string, boolean>;
@@ -504,8 +507,16 @@ export interface Project {
   updatedAt: number;
 }
 
+export interface TmMemory {
+  id: number;
+  name: string;
+  entry_count: number;
+}
+
 export interface TmEntry {
   id: number;
+  /** Missing on browser entries saved before 2.1: the general memory. */
+  memory_id?: number;
   source_text: string;
   target_text: string;
   project_name: string;

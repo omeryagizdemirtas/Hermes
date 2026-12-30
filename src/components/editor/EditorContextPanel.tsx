@@ -29,6 +29,7 @@ import type { LiveDocMatch } from '../../services/liveDocsService';
 import type { ShortcutBindings } from '../../utils/shortcutProfiles';
 import { normalizeForSearch } from '../../utils/textNorm';
 import { QaReportPanel, type DictionaryScope } from '../QaReportPanel';
+import type { TmMemoryLinksProps } from '../TmMemoryLinks';
 import { TmPanel } from '../TmPanel';
 import {
   SegmentImagesSection,
@@ -77,6 +78,7 @@ export interface EditorContextPanelProps {
   onDismissPendingSuggestion?: (segmentId: string) => void;
   // TM & Concordance props
   tmCount: number;
+  tmMemories: TmMemoryLinksProps;
   activeSegment: Segment | null;
   sourceLang: LanguageCode;
   targetLang: LanguageCode;
@@ -143,6 +145,7 @@ export function EditorContextPanel({
   onAcceptPendingSuggestion,
   onDismissPendingSuggestion,
   tmCount,
+  tmMemories,
   activeSegment,
   sourceLang,
   targetLang,
@@ -594,6 +597,7 @@ export function EditorContextPanel({
             <div className="mt-1 flex min-h-[260px] flex-1 flex-col border-t border-line-subtle">
               <TmPanel
                 tmCount={tmCount}
+                tmMemories={tmMemories}
                 activeSegment={effectiveSegment}
                 sourceLang={sourceLang}
                 targetLang={targetLang}

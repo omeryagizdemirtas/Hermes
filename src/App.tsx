@@ -28,6 +28,7 @@ import { useProjects } from './hooks/useProjects';
 import { getLangIso } from './utils/projectModel';
 import { useQaAndAi, useToast } from './hooks/useQaAndAi';
 import { useTmAndGlossary } from './hooks/useTmAndGlossary';
+import { mainMemoryId } from './utils/tmMemories';
 import type { SegmentationMode, SettingsTab } from './types/qa';
 import {
   buildContextRecordsFromSegments,
@@ -114,7 +115,9 @@ export default function App() {
   });
 
   const tm = useTmAndGlossary({
+    projects: proj.projects,
     activeProject: proj.activeProject,
+    updateActiveProject: proj.updateActiveProject,
     segments: proj.segments,
     activeSegment: proj.activeSegment,
     glossaryTerms: proj.glossaryTerms,
@@ -427,6 +430,7 @@ export default function App() {
     proj.segments.some((s) => s.target.trim().length > 0);
 
   // Build context/key reference records from sibling workspace projects for CAT Grid %103 & %101–102 matching
+  const linkedMemoryIds = tm.tmMemories.memoryIds;
   const siblingContextRecords = useMemo<TmContextRecord[]>(() => {
     if (activeSection !== 'analysis') return [];
     const records: TmContextRecord[] = [];
@@ -436,6 +440,8 @@ export default function App() {
         (p.sourceLang ?? 'EN') === proj.sourceLang &&
         (p.targetLang ?? 'TR') === proj.targetLang;
       if (!samePair) continue;
+      // A project of another client is no more visible than its memory
+      if (!linkedMemoryIds.includes(mainMemoryId(p))) continue;
       const segs = Array.isArray(p.structuredSegments)
         ? p.structuredSegments
         : buildSegments(p.sourceText, p.targetText, p.segmentationMode);
@@ -446,6 +452,7 @@ export default function App() {
     activeSection,
     proj.projects,
     proj.activeProject.id,
+    linkedMemoryIds,
     proj.sourceLang,
     proj.targetLang,
   ]);
@@ -510,7 +517,7 @@ export default function App() {
           isExpanded={isSidebarExpanded}
           onToggleExpand={() => setIsSidebarExpanded((prev) => !prev)}
           glossaryCount={proj.glossaryTerms.length}
-          tmCount={tm.tmCount}
+          tmCount={tm.tmTotalCount}
           liveDocCount={liveDocs.documents.length}
           segmentCount={proj.segments.length}
         />
@@ -690,6 +697,11 @@ export default function App() {
                       );
                     }}
                     tmCount={tm.tmCount}
+                    tmMemories={{
+                      memories: tm.tmMemories.memories,
+                      linkedIds: tm.tmMemories.memoryIds,
+                      onLink: tm.tmMemories.linkMemories,
+                    }}
                     activeSegment={proj.activeSegment}
                     sourceLang={proj.sourceLang}
                     targetLang={proj.targetLang}
@@ -785,10 +797,11 @@ export default function App() {
 
             {activeSection === 'tm' && (
               <TmManagerView
+                tmMemories={tm.tmMemories}
                 tmVersion={tm.tmVersion}
                 onDeleteTmEntry={(id) => void tm.handleDeleteTmEntry(id)}
-                onImportTmxFile={(file) => void tm.handleImportTmxFile(file)}
-                onExportTmx={() => void tm.handleExportTmx()}
+                onImportTmxFile={(file, id) => void tm.handleImportTmxFile(file, id)}
+                onExportTmx={(id) => void tm.handleExportTmx(id)}
               />
             )}
 
@@ -802,6 +815,7 @@ export default function App() {
 
             {activeSection === 'analysis' && (
               <AnalysisView
+                memoryIds={tm.tmMemories.memoryIds}
                 projectName={proj.activeProject.name}
                 sourceLang={proj.sourceLang}
                 targetLang={proj.targetLang}

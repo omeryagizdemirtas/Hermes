@@ -30,6 +30,8 @@ import {
 } from '../utils/analysisUtils';
 
 interface AnalysisViewProps {
+  /** Memories linked to the project. Must keep its identity while they do not change. */
+  memoryIds: readonly number[];
   projectName: string;
   sourceLang: LanguageCode;
   targetLang: LanguageCode;
@@ -58,6 +60,7 @@ const DEFAULT_UNIT_PRICES: Record<CurrencyCode, number> = {
 };
 
 export function AnalysisView({
+  memoryIds,
   projectName,
   sourceLang,
   targetLang,
@@ -89,6 +92,7 @@ export function AnalysisView({
     try {
       const summary = await analyzeProjectSegments(segments, sourceLang, {
         targetLang,
+        memoryIds,
         tmContextRecords: siblingContextRecords,
       });
       setResult(summary);
@@ -100,7 +104,7 @@ export function AnalysisView({
   useEffect(() => {
     void runAnalysis();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [segments, tmVersion, sourceLang, targetLang, siblingContextRecords]);
+  }, [segments, memoryIds, tmVersion, sourceLang, targetLang, siblingContextRecords]);
 
   const activePreset = useMemo(
     () => presets.find((p) => p.id === activePresetId) ?? BUILT_IN_CAT_PRESET,

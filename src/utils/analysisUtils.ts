@@ -1,5 +1,5 @@
 import { buildHermesMarkSvg } from '../components/HermesLogo';
-import { batchBestTmScores, listAllTmEntries } from '../services/tmService';
+import { batchBestTmScores, listTmEntries } from '../services/tmService';
 import {
   matchesTmLangPair,
   type CurrencyCode,
@@ -175,6 +175,8 @@ export interface ProjectAnalysisOptions {
   ) => Promise<number[]> | number[];
   /** Skip reading persisted TM entries to derive sequential context (for pure tests). */
   skipStoredTmContext?: boolean;
+  /** Memories linked to the project; without them no stored entry counts. */
+  memoryIds?: readonly number[];
     /** Only TM entries of this target language count as matches. */
     targetLang?: LanguageCode;
 }
@@ -344,7 +346,7 @@ export async function analyzeProjectSegments(
   ];
   if (!options?.skipStoredTmContext && !options?.scoreLookup) {
     try {
-      const storedEntries = (await listAllTmEntries()).filter((e) =>
+      const storedEntries = (await listTmEntries(options?.memoryIds ?? [])).filter((e) =>
         matchesTmLangPair(e, sourceLang, options?.targetLang)
       );
       if (storedEntries.length > 0) {
@@ -470,6 +472,7 @@ export async function analyzeProjectSegments(
     const topScores = options?.scoreLookup
       ? await options.scoreLookup(queries, 50)
       : await batchBestTmScores(
+          options?.memoryIds ?? [],
           queries,
           50,
           sourceLang,

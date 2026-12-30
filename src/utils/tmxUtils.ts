@@ -103,12 +103,14 @@ ${tuBlocks.join('\n')}
 
 export async function downloadTmxFile(
   entries: TmEntry[],
+  memoryName: string,
   sourceLang = 'en-US',
   targetLang = 'tr-TR'
 ): Promise<SaveFileResult> {
   const xml = buildTmxXml(entries, sourceLang, targetLang);
+  const slug = memoryName.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
   return saveExportedFile(
-    'hermes-tm.tmx',
+    slug ? `hermes-tm-${slug}.tmx` : 'hermes-tm.tmx',
     xml,
     'application/xml;charset=utf-8'
   );

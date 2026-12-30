@@ -32,8 +32,9 @@ use tauri::{Emitter, Manager, WebviewWindow, WindowEvent};
 use weblookup::open_web_lookup;
 use tm::{
     init_tm_schema_and_migrate, tm_batch_best_scores, tm_bulk_upsert, tm_concordance_search,
-    tm_count, tm_delete, tm_fuzzy_search, tm_list_all, tm_search_concordance, tm_search_fuzzy,
-    tm_subsegment_search, tm_upsert,
+    backup_before_memories, tm_create_memory, tm_delete, tm_delete_memory, tm_fuzzy_search,
+    tm_list_all, tm_list_memories, tm_move_entries, tm_rename_memory, tm_search_concordance,
+    tm_search_fuzzy, tm_subsegment_search, tm_upsert,
 };
 
 /// How long the page may take to answer a close request before it counts as frozen.
@@ -99,6 +100,11 @@ pub fn run() {
                 .map_err(|e| format!("app_data_dir çözümlenemedi: {e}"))?;
             let db_path = app_data_dir.join("hermes_tm.db");
 
+            // The change only adds to the database, so a failed copy does not block the start
+            if let Err(e) = backup_before_memories(&db_path) {
+                log::warn!("{e}");
+            }
+
             let pool = DbPool::open_with_init(&db_path, |conn| {
                 init_tm_schema_and_migrate(conn)?;
                 init_project_tables(conn)?;
@@ -161,7 +167,11 @@ pub fn run() {
             tm_search_concordance,
             tm_subsegment_search,
             tm_list_all,
-            tm_count,
+            tm_list_memories,
+            tm_create_memory,
+            tm_rename_memory,
+            tm_delete_memory,
+            tm_move_entries,
             tm_delete,
             livedocs_add_document,
             livedocs_list_documents,
