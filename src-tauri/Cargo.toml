@@ -1,6 +1,6 @@
 [package]
 name = "hermes-cat"
-version = "1.7.0"
+version = "2.0.0"
 description = "Hermes — CAT & QA Studio Masaüstü Uygulaması"
 authors = ["Hermes"]
 license = "MIT"
