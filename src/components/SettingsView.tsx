@@ -866,6 +866,38 @@ export function SettingsView({
                 </div>
               </section>
 
+              {/* Predictive typing */}
+              <section className="py-5">
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <span className="text-ui font-semibold text-fg">
+                      Öngörülü yazım
+                    </span>
+                    <p className="mt-0.5 text-meta leading-relaxed text-fg-muted">
+                      Yazdığınız öbeğin devamını sözlükçeden, çeviri belleğindeki
+                      benzer cümlelerden ve kaynaktaki sayılardan bulup imlecin
+                      sağında soluk gösterir. <code>Tab</code> ekler,{' '}
+                      <code>Esc</code> kapatır.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={qaDraft.predictiveTypingEnabled}
+                    aria-label="Öngörülü yazım"
+                    onClick={() =>
+                      setQaDraft((prev) => ({
+                        ...prev,
+                        predictiveTypingEnabled: !prev.predictiveTypingEnabled,
+                      }))
+                    }
+                    className="hm-switch shrink-0"
+                  >
+                    <span />
+                  </button>
+                </div>
+              </section>
+
               {/* Browser Spellcheck */}
               <section className="py-5">
                 <div className="flex items-center justify-between gap-4">

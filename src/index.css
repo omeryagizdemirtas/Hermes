@@ -197,6 +197,13 @@
   background-color: var(--hm-selection-bg) !important;
 }
 
+/* Inline completion: shown after the caret, not part of the text */
+.hermes-cm-ghost {
+  color: var(--hm-fg-subtle);
+  pointer-events: none;
+  user-select: none;
+}
+
 .hermes-cm-root .cm-placeholder {
   color: var(--hm-fg-subtle);
 }

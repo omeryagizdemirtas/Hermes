@@ -39,6 +39,8 @@ export const SegmentRow = memo(function SegmentRow({
   compiledGlossary,
   autoSuggestGlossary,
   autoSuggestEnabled,
+  predictiveTypingEnabled,
+  tmPhrases,
   spellCheckEnabled,
   showInvisibles,
   compactTags,
@@ -116,6 +118,9 @@ export const SegmentRow = memo(function SegmentRow({
     isEditingActive,
     autoSuggestEnabled,
     autoSuggestGlossary,
+    predictiveTypingEnabled,
+    tmPhrases,
+    targetLangIso,
     shortcutBindings,
     pendingSuggestion,
     onAcceptPendingSuggestion,
@@ -341,7 +346,15 @@ export const SegmentRow = memo(function SegmentRow({
                 showInvisibles={showInvisibles}
                 ariaLabel={`Hedef segment ${segment.index}`}
                 ariaAutocomplete={
-                  autoSuggestEnabled && !isLocked ? 'list' : 'none'
+                  isLocked
+                    ? 'none'
+                    : autoSuggestEnabled
+                      ? predictiveTypingEnabled
+                        ? 'both'
+                        : 'list'
+                      : predictiveTypingEnabled
+                        ? 'inline'
+                        : 'none'
                 }
                 surfaceClassName={targetSurfaceClass}
                 autoFocus

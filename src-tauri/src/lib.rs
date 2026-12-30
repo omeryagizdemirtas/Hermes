@@ -29,7 +29,7 @@ use weblookup::open_web_lookup;
 use tm::{
     init_tm_schema_and_migrate, tm_batch_best_scores, tm_bulk_upsert, tm_concordance_search,
     tm_count, tm_delete, tm_fuzzy_search, tm_list_all, tm_search_concordance, tm_search_fuzzy,
-    tm_upsert,
+    tm_subsegment_search, tm_upsert,
 };
 
 /// How long the page may take to answer a close request before it counts as frozen.
@@ -140,6 +140,7 @@ pub fn run() {
             tm_batch_best_scores,
             tm_concordance_search,
             tm_search_concordance,
+            tm_subsegment_search,
             tm_list_all,
             tm_count,
             tm_delete,

@@ -477,6 +477,7 @@ export default function App() {
                   <SideBySideEditor
                     key={proj.activeProject.id}
                     workMode={workMode}
+                    tmPhrases={tm.tmPhrases}
                     onWorkModeChange={proj.handleSetWorkMode}
                     mdTemplate={proj.activeProject.importedFile?.mdTemplate}
                     revisionBaselines={proj.activeProject.revisionBaselines}

@@ -416,6 +416,8 @@ export interface QaEditorSettings {
   autoPropagationConfirm: boolean;
   // v1.1.0 Faz 2 — Inline AutoSuggest
   autoSuggestEnabled: boolean;
+  // v2.0.0 — inline completion from glossary terms, TM phrases and placeables
+  predictiveTypingEnabled: boolean;
   // v1.2 — Optional browser spellcheck on target textareas (default off to prevent false red underlines)
   spellCheckEnabled: boolean;
 }
@@ -446,6 +448,7 @@ export const DEFAULT_QA_EDITOR_SETTINGS: QaEditorSettings = {
   autoPropagationOverwriteConfirmed: false,
   autoPropagationConfirm: false,
   autoSuggestEnabled: true,
+  predictiveTypingEnabled: true,
   spellCheckEnabled: false,
 };
 

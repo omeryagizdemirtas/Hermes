@@ -24,6 +24,7 @@ import {
   type AtomicTagToken,
 } from '../../utils/atomicTags';
 import type { CaretViewportCoords } from '../../utils/caretCoords';
+import { ghostTextExtension, showGhostText } from './ghostText';
 
 export interface TargetEditorHandle {
   focus: (options?: { preventScroll?: boolean }) => void;
@@ -38,6 +39,8 @@ export interface TargetEditorHandle {
   isFocused: () => boolean;
   isConnected: () => boolean;
   getCaretCoords: (pos?: number) => CaretViewportCoords | null;
+  /** Shows a completion after the caret; null removes it. */
+  setGhostText: (text: string | null) => void;
 }
 
 export interface AtomicTargetEditorProps {
@@ -51,7 +54,7 @@ export interface AtomicTargetEditorProps {
   compactTags: boolean;
   showInvisibles: boolean;
   ariaLabel: string;
-  ariaAutocomplete: 'list' | 'none';
+  ariaAutocomplete: 'list' | 'inline' | 'both' | 'none';
   surfaceClassName: string;
   autoFocus?: boolean;
   initialClickCoords?: { x: number; y: number } | null;
@@ -415,6 +418,7 @@ export function AtomicTargetEditor({
         history(),
         keymap.of([...standardKeymap, ...historyKeymap]),
         EditorView.lineWrapping,
+        ghostTextExtension,
         comps.readOnly.of([
           EditorState.readOnly.of(init.readOnly),
           EditorView.editable.of(!init.readOnly),
@@ -518,6 +522,7 @@ export function AtomicTargetEditor({
       },
       isFocused: () => view.hasFocus,
       isConnected: () => view.dom.isConnected,
+      setGhostText: (text) => showGhostText(view, text),
       getCaretCoords: (pos) => {
         const len = view.state.doc.length;
         const targetPos = Math.max(

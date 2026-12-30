@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { EditorView } from '@codemirror/view';
 import {
   computeAutoSuggestions,
@@ -6,8 +6,13 @@ import {
   type AutoSuggestItem,
 } from '../../utils/autoSuggest';
 import type { CaretViewportCoords } from '../../utils/caretCoords';
+import {
+  buildPredictionIndex,
+  predictCompletion,
+} from '../../utils/predictiveTyping';
 import { matchesShortcut } from '../../utils/shortcutProfiles';
 import type { TargetEditorHandle } from './AtomicTargetEditor';
+import { getGhostText } from './ghostText';
 import type { SegmentRowProps } from './types';
 
 interface UseRowAutoSuggestOptions
@@ -18,6 +23,9 @@ interface UseRowAutoSuggestOptions
     | 'isEditingActive'
     | 'autoSuggestEnabled'
     | 'autoSuggestGlossary'
+    | 'predictiveTypingEnabled'
+    | 'tmPhrases'
+    | 'targetLangIso'
     | 'shortcutBindings'
     | 'pendingSuggestion'
     | 'onAcceptPendingSuggestion'
@@ -38,6 +46,9 @@ export function useRowAutoSuggest({
   isEditingActive,
   autoSuggestEnabled,
   autoSuggestGlossary,
+  predictiveTypingEnabled,
+  tmPhrases,
+  targetLangIso,
   shortcutBindings,
   pendingSuggestion,
   onAcceptPendingSuggestion,
@@ -56,6 +67,29 @@ export function useRowAutoSuggest({
     activeIndex: number;
     coords: CaretViewportCoords;
   } | null>(null);
+
+  const isPredicting = predictiveTypingEnabled && isEditingActive && !isLocked;
+  const predictionIndex = useMemo(
+    () =>
+      isPredicting
+        ? buildPredictionIndex(
+            segment.source,
+            targetLangIso,
+            autoSuggestGlossary,
+            tmPhrases ?? []
+          )
+        : null,
+    [isPredicting, segment.source, targetLangIso, autoSuggestGlossary, tmPhrases]
+  );
+
+  // While the list is open, the text after the caret previews its selected item
+  useEffect(() => {
+    if (!isPredicting || !suggestState) return;
+    const item = suggestState.items[suggestState.activeIndex];
+    const suffix = item?.text.slice(item.matchLength) ?? '';
+    localHandleRef.current?.setGhostText(suffix || null);
+    return () => localHandleRef.current?.setGhostText(null);
+  }, [isPredicting, suggestState]);
 
   const closeSuggest = useCallback(() => {
     setSuggestState(null);
@@ -76,13 +110,13 @@ export function useRowAutoSuggest({
   );
 
   const runAutoSuggest = useCallback(
-    (targetValue: string, caretPos: number, manual: boolean) => {
+    (targetValue: string, caretPos: number, manual: boolean): boolean => {
       if (isLocked || !autoSuggestEnabled) {
         setSuggestState(null);
-        return;
+        return false;
       }
       if (!manual && suggestDismissedRef.current) {
-        return;
+        return false;
       }
       const { items, token } = computeAutoSuggestions({
         source: segment.source,
@@ -93,12 +127,12 @@ export function useRowAutoSuggest({
       });
       if (items.length === 0) {
         setSuggestState(null);
-        return;
+        return false;
       }
       const coords = localHandleRef.current?.getCaretCoords(caretPos);
       if (!coords) {
         setSuggestState(null);
-        return;
+        return false;
       }
       setSuggestState({
         items,
@@ -106,6 +140,7 @@ export function useRowAutoSuggest({
         activeIndex: 0,
         coords,
       });
+      return true;
     },
     [isLocked, autoSuggestEnabled, segment.source, autoSuggestGlossary]
   );
@@ -232,7 +267,26 @@ export function useRowAutoSuggest({
         }
       }
 
-      // 3. Ghost AGT suggestion keyboard controls: Tab accepts (when target empty), Esc dismisses
+      // 3. Inline completion: Tab accepts, Esc dismisses; every other key stays as it is
+      const ghost = suggestState ? null : getGhostText(view);
+      if (
+        ghost &&
+        !isCtrlOrMeta &&
+        !nativeEvent.altKey &&
+        !nativeEvent.shiftKey &&
+        (nativeEvent.key === 'Tab' || nativeEvent.key === 'Escape')
+      ) {
+        nativeEvent.preventDefault();
+        nativeEvent.stopPropagation();
+        if (nativeEvent.key === 'Tab') {
+          localHandleRef.current?.insertTextAtCursor(ghost);
+        } else {
+          localHandleRef.current?.setGhostText(null);
+        }
+        return true;
+      }
+
+      // 4. Ghost AGT suggestion keyboard controls: Tab accepts (when target empty), Esc dismisses
       if (pendingSuggestion && !isLocked && !isCtrlOrMeta && !nativeEvent.altKey) {
         const currentText = view.state.doc.toString();
         if (
@@ -254,7 +308,7 @@ export function useRowAutoSuggest({
         }
       }
 
-      // 4. Profile-driven CAT shortcuts (Hermes / Trados / memoQ)
+      // 5. Profile-driven CAT shortcuts (Hermes / Trados / memoQ)
       return onKeyDown(nativeEvent, segment.id, visibleIdx);
     },
     [
@@ -276,7 +330,13 @@ export function useRowAutoSuggest({
   /** Typing re-enables suggestions that were dismissed with Esc. */
   const handleTyped = (value: string, caretPos: number) => {
     suggestDismissedRef.current = false;
-    runAutoSuggest(value, caretPos, false);
+    if (runAutoSuggest(value, caretPos, false)) return;
+    // Deleting must not offer back what was just removed
+    const isDeleting = value.length < segment.target.length;
+    const prediction = isDeleting
+      ? null
+      : predictCompletion(predictionIndex, value, caretPos);
+    localHandleRef.current?.setGhostText(prediction?.suffix ?? null);
   };
 
   return {

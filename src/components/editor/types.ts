@@ -14,6 +14,7 @@ import type {
   WorkMode,
 } from '../../types/qa';
 import type { CompiledAutoSuggestGlossary } from '../../utils/autoSuggest';
+import type { TmPhrase } from '../../utils/predictiveTyping';
 import type { ShortcutBindings } from '../../utils/shortcutProfiles';
 import type { CompiledGlossaryHighlighter } from '../HighlightedSourceText';
 import type { TargetEditorHandle } from './AtomicTargetEditor';
@@ -65,6 +66,8 @@ export interface FlatMatch {
 }
 
 export interface SideBySideEditorProps {
+  /** Predictive typing phrases for the active segment. */
+  tmPhrases?: { segmentId: string; phrases: readonly TmPhrase[] } | null;
   // ISO 17100 work mode & revision state
   workMode: WorkMode;
   onWorkModeChange: (mode: WorkMode) => void;
@@ -148,6 +151,9 @@ export interface SegmentRowProps {
   compiledGlossary: CompiledGlossaryHighlighter | null;
   autoSuggestGlossary: CompiledAutoSuggestGlossary | null;
   autoSuggestEnabled: boolean;
+  predictiveTypingEnabled: boolean;
+  /** Only set on the row the phrases were looked up for. */
+  tmPhrases?: readonly TmPhrase[];
   spellCheckEnabled: boolean;
   showInvisibles: boolean;
   compactTags: boolean;

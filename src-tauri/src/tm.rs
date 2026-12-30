@@ -1211,6 +1211,84 @@ pub(crate) fn fuzzy_search_inner(
     Ok(matches)
 }
 
+/// Longest run of words both sides share, and how many distinct words they share.
+fn shared_words(a: &[&str], b: &[&str]) -> (usize, usize) {
+    let mut run = 0;
+    let mut row = vec![0usize; b.len() + 1];
+    for word in a {
+        let mut next = vec![0usize; b.len() + 1];
+        for (j, other) in b.iter().enumerate() {
+            if word == other {
+                next[j + 1] = row[j] + 1;
+                run = run.max(next[j + 1]);
+            }
+        }
+        row = next;
+    }
+    let known: HashSet<&str> = b.iter().copied().collect();
+    let shared: HashSet<&str> = a.iter().copied().filter(|w| known.contains(w)).collect();
+    (run, shared.len())
+}
+
+fn split_words(norm: &str) -> Vec<&str> {
+    norm.split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect()
+}
+
+/// TM entries that share a phrase with the source, however different the rest is.
+pub(crate) fn subsegment_search_inner(
+    conn: &Connection,
+    source: &str,
+    max_results: usize,
+    source_lang: Option<&str>,
+    target_lang: Option<&str>,
+) -> Result<Vec<TmEntry>, String> {
+    let eff_lang = source_lang
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or_else(|| contains_turkish_specific_chars(source).then_some("tr"));
+    let source_norm = normalize_for_search(source, eff_lang);
+    let words = split_words(&source_norm);
+    if words.is_empty() || max_results == 0 {
+        return Ok(Vec::new());
+    }
+
+    let mut ranked: Vec<(usize, usize, CandidateRow)> = fetch_fuzzy_candidates(
+        conn,
+        &source_norm,
+        FUZZY_CANDIDATE_LIMIT,
+        &canonical_lang(source_lang),
+        &canonical_lang(target_lang),
+    )?
+    .into_iter()
+    .filter_map(|cand| {
+        let (run, count) = shared_words(&words, &split_words(&cand.source_normalized));
+        (run >= 2 || (words.len() == 1 && count == 1)).then_some((run, count, cand))
+    })
+    .collect();
+    ranked.sort_by(|a, b| {
+        b.0.cmp(&a.0)
+            .then_with(|| b.1.cmp(&a.1))
+            .then_with(|| b.2.updated_at.cmp(&a.2.updated_at))
+    });
+    ranked.truncate(max_results);
+
+    Ok(ranked
+        .into_iter()
+        .map(|(_, _, cand)| TmEntry {
+            id: cand.id,
+            source_text: cand.source_text,
+            target_text: cand.target_text,
+            project_name: cand.project_name,
+            created_at: cand.created_at,
+            updated_at: cand.updated_at,
+            source_lang: cand.source_lang,
+            target_lang: cand.target_lang,
+        })
+        .collect())
+}
+
 pub(crate) fn concordance_search_inner(
     conn: &Connection,
     query: &str,
@@ -1612,6 +1690,30 @@ pub async fn tm_batch_best_scores(
 }
 
 #[tauri::command]
+pub async fn tm_subsegment_search(
+    state: State<'_, DbPool>,
+    source: String,
+    limit: Option<usize>,
+    source_lang: Option<String>,
+    target_lang: Option<String>,
+) -> Result<Vec<TmEntry>, String> {
+    let pool = state.inner().clone();
+    tokio::task::spawn_blocking(move || {
+        pool.with_reader(|conn| {
+            subsegment_search_inner(
+                conn,
+                &source,
+                limit.unwrap_or(30),
+                source_lang.as_deref(),
+                target_lang.as_deref(),
+            )
+        })
+    })
+    .await
+    .map_err(|e| format!("TM alt-parça arama görevi başarısız oldu: {e}"))?
+}
+
+#[tauri::command]
 pub async fn tm_concordance_search(
     state: State<'_, DbPool>,
     query: String,
@@ -1811,6 +1913,36 @@ mod tests {
 
         drop(pool);
         cleanup_db_files(&path);
+    }
+
+    #[test]
+    fn subsegment_search_finds_shared_phrases_in_unlike_sentences() {
+        let mut conn = Connection::open_in_memory().expect("in-memory sqlite");
+        init_tm_schema_and_migrate(&mut conn).expect("schema");
+        for (source, target, tgt_lang) in [
+            ("Check the power supply before you call support", "Güç kaynağını kontrol edin", "TR"),
+            ("The power supply is not included", "Güç kaynağı dahil değildir", "TR"),
+            ("Power off the device", "Cihazı kapatın", "TR"),
+            ("The power supply is included", "Netzteil enthalten", "DE"),
+        ] {
+            upsert_entry_inner(&mut conn, source, target, "P", Some("EN"), Some(tgt_lang))
+                .expect("upsert");
+        }
+
+        let hits = subsegment_search_inner(
+            &conn,
+            "Replace the power supply every two years",
+            30,
+            Some("EN"),
+            Some("TR"),
+        )
+        .expect("search");
+        // "Power off" shares one word only; the German entry is another language pair
+        assert_eq!(hits.len(), 2);
+        assert!(hits.iter().all(|h| h.source_text.contains("power supply")));
+
+        let none = subsegment_search_inner(&conn, "  ", 30, None, None).expect("empty");
+        assert!(none.is_empty());
     }
 
     #[test]

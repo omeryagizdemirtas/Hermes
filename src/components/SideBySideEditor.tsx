@@ -48,6 +48,7 @@ export function SideBySideEditor({
   workMode,
   onWorkModeChange,
   mdTemplate,
+  tmPhrases,
   revisionBaselines,
   reviewedSegmentIds,
   onAcceptChanges,
@@ -191,6 +192,8 @@ export function SideBySideEditor({
   const maxSubtitleCps = qaEditorSettings?.maxSubtitleCps ?? 20;
   const maxSubtitleLineLength = qaEditorSettings?.maxSubtitleLineLength ?? 42;
   const autoSuggestEnabled = qaEditorSettings?.autoSuggestEnabled ?? true;
+  const predictiveTypingEnabled =
+    qaEditorSettings?.predictiveTypingEnabled ?? true;
   const spellCheckEnabled = qaEditorSettings?.spellCheckEnabled ?? false;
 
   const compiledGlossary = useMemo(
@@ -1040,6 +1043,12 @@ export function SideBySideEditor({
                       compiledGlossary={compiledGlossary}
                       autoSuggestGlossary={autoSuggestGlossary}
                       autoSuggestEnabled={autoSuggestEnabled}
+                      predictiveTypingEnabled={predictiveTypingEnabled}
+                      tmPhrases={
+                        tmPhrases?.segmentId === segment.id
+                          ? tmPhrases.phrases
+                          : undefined
+                      }
                       spellCheckEnabled={spellCheckEnabled}
                       showInvisibles={showInvisibles}
                       compactTags={compactTags}
