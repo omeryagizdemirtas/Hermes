@@ -24,7 +24,7 @@
 * **Geniş format yelpazesi, kayıpsız round-trip & SRX 2.0:** `.docx`, `.xlsx`, `.pptx`, `.resx`, `.sdlxliff`, `.mqxliff`, `.xliff`, `.po/.pot`, `.yaml`, `.json`, `.md`, `.srt` ve `.txt` dosyalarını dipnotları, formülleri, yorumları, kod bloklarını ve bağlantıları bozmadan çevirin. Yerleşik Türkçe/İngilizce kısaltma duyarlı **SRX 2.0** segmentasyon motoru (özel `.srx` yükleme destekli) cümleleri doğru böler.
 * **Atomik etiket editörü & Trados / memoQ kısayol profilleri:** CodeMirror 6 tabanlı bölünmez satır içi etiket çipleri (`<1>` kısa mod + ICU MessageFormat koruması) etiketlerin bozulmasını önler. Trados Studio, memoQ veya Hermes kısayol düzenini tek tıkla seçip 10.000+ satırlık dosyalarda akıcı sanallaştırma ve görünmez karakter (`¶`) görünümüyle çalışın.
 * **Hızlı Çeviri Belleği (TM), Türkçe Kök/Ek Uyumu & CAT Grid:** Yerel SQLite (WAL + FTS5) çeviri belleği on binlerce kayıt arasında anında benzer öneriler sunar; ünsüz yumuşaması (`kitap` ↔ `kitabın`) ve `İ/i/I/ı` ayrımıyla terimleri doğru eşleştirir. 9 bantlı **CAT Grid** (`%103`, `%101–102` bağlam eşleşmesi, bulanık bantlar) ile ağırlıklı kelime ve bütçe özeti çıkarın.
-* **Xbench Düzeyinde 17 QA Kuralı & ISO 5060 / MQM 2.0:** Eksik çeviri, çift yönlü tutarsızlık, sayı/URL/kod/etiket uyuşmazlığı, karakter limiti ve kendi Regex kontrol listenizle denetim yapın; yanlış pozitifleri yoksayın. **LQA İşaretle (Error Span)** modu, alan profilleri ve 7 boyutlu kök neden grafiğiyle kalibreli HTML/PDF, CSV ve XML raporları alın.
+* **Xbench Düzeyinde 17 QA Kuralı & ISO 5060 / MQM 2.0:** Eksik çeviri, çift yönlü tutarsızlık, sayı/URL/kod/etiket uyuşmazlığı, karakter limiti ve kendi Regex kontrol listenizle denetim yapın; yanlış pozitifleri yoksayın. **Yazım denetimi** Türkçe ve İngilizce hedefleri uygulamayla gelen sözlüklerle, tamamen çevrimdışı tarar. **LQA İşaretle (Error Span)** modu, alan profilleri ve 7 boyutlu kök neden grafiğiyle kalibreli HTML/PDF, CSV ve XML raporları alın.
 * **TM ve Sözlükçe Beslemeli AGT Yapay Zekâ & NDA Kilidi:** API anahtarları işletim sistemi kasasında (OS Keychain) saklanır. Gemini veya Ollama / LM Studio yerel modelleri TM eşleşmeleri, terimce ve ton profiliyle bağlamlı ön çeviri yapar (`machine_draft` ve hayalet öneri modu); gizli projeler **NDA Modu** ile ağa kapatılır.
 * **Sade, erişilebilir çalışma alanı:** Açık ve göz yormayan Koyu tema, segment bölme/birleştirme, segment kilitleme, yorum ekleme ve profilinize göre canlı güncellenen yerleşik kısayol rehberi (`F1`).
 
@@ -59,4 +59,4 @@ cargo test --manifest-path src-tauri/Cargo.toml
 
 ---
 
-[MIT Lisansı](LICENSE) — Copyright (c) 2026 Ömer Yağız Demirtaş.
+[MIT Lisansı](LICENSE) — Copyright (c) 2026 Ömer Yağız Demirtaş. Yazım sözlüklerinin lisansları: [spelling-dictionaries.txt](public/licenses/spelling-dictionaries.txt).

@@ -1,0 +1,47 @@
+# Everyday software / localization vocabulary missing from the source dictionary.
+# One entry per line or separated by spaces.
+#   word        nominal stem; final p ç t k soften as usual (önek -> öneki needs "!")
+#   word!       nominal stem without softening
+#   word^       back vowel with front endings (protokol^ -> protokolü)
+#   word/stem   irregular stem before vowels (blok/bloğ)
+#   ...mak/mek  verb: its whole paradigm is generated
+öğe arabirim önyükleme arabellek belirteç öznitelik bağdaştırıcı kapsayıcı üstbilgi altbilgi üstveri
+çevrimiçi çevrimdışı tamsayı önek! sonek! sözdizim eşzamanlı eşzamanlılık eşzamansız zamanuyumsuz zamanuyumlu
+milisaniye mikrosaniye nanosaniye kısayol altyazı önizleme önizlemeli veritaban veritabanı varolan varolmayan yetersayı
+süreölçer zamanlayıcı biriktirici gözatıcı gözatma senkron senkronize senkronizasyon asenkron önkoşul önbellek
+altyapı arayüz önyüz arkayüz altküme üstküme altsistem altdizin altklasör altağ altbölüm alttür üstsimge altsimge anasayfa
+eposta e-posta internet! intranet! ekstranet! web portal blog blok/bloğ mod modal modül modüler podcast! video
+segment! segmentasyon metadata token kod kodlayıcı kodçözücü şifresiz şifreli parola oturum kullanıcı yönetici
+opsiyonel hibrit! kompakt! entegral modalite normalizasyon optimizasyon otomasyon entegrasyon konfigürasyon simülasyon
+doğrulayıcı yapılandırıcı başlatıcı çalıştırıcı görüntüleyici düzenleyici yükleyici indirici dönüştürücü gölgelendirici
+antivirüs firewall sunucu istemci yazılım donanım bellenim sürücü yönlendirici yineleyici ayrıştırıcı derleyici
+bulut! çerez kurabiye bildirim abonelik üyelik profil avatar simge emoji etiket! hashtag bağlantı köprü sekme pencere
+araççubuğu durumçubuğu menü altmenü açılır iletişimkutusu onaykutusu düğme buton widget! eklenti uzantı tema şablon
+deterministik biyometrik kriptografik algoritmik istatistiksel sezgisel semantik sentetik dijital analog mobil online offline
+kaydırıcı sürükleyici filtre filtreleme sıralama gruplama önceliklendirme kişiselleştirme yerelleştirme uluslararasılaştırma
+küreselleştirme erişilebilirlik kullanılabilirlik güvenilirlik ölçeklenebilirlik ölçeklenebilir filtrelenebilir özelleştirilebilir
+yapılandırılabilir genişletilebilir taşınabilir yazdırılabilir indirilebilir düzenlenebilir özyinelemeli özyineleme çokdilli çokdillilik
+terimce sözlükçe çevirmen altyazıcı yayımcı tekilleştirme karma karmaşa önayar varsayılan geridönüş geribildirim
+yapayzeka chatbot! robot! drone sensör termostat! router modem hub hoparlör mikrofon kamera ekran görüntü çözünürlük piksel
+gigabayt! megabayt! kilobayt! terabayt! bayt! megabit! gigabit! kilobit! hertz megahertz gigahertz
+aktivasyon deaktivasyon kimliklendirme yetkilendirme akış iş akış hashleme karşıdan
+lisans lisanslama lisanslı lisanssız aboneliksiz reklamsız kablosuz kablolu dokunmatik! sürükle bırak
+sağlayıcı alıcı gönderici dinleyici tetikleyici işleyici yürütücü denetleyici izleyici gözlemleyici
+hatasız kayıpsız çakışma çakışmasız geridöndürülebilir geriuyumlu geriuyumluluk
+dahi dahaki dahili harici tümce tümcecik işleç opaklık onaltılı alfasayısal katalog/kataloğ benzetim belirtim ayıklayıcı semafor
+seçili modlu içerik üretici yapıt sunum gösterge gösterim yanıt! istek dönüş sürüm yineleme
+şub ağu eyl
+yoksaymak önizlemek önyüklemek gözatmak tekilleştirmek tekilleştirilmek güncelleştirmek güncelleştirilmek etkinleştirmek
+etkinleştirilmek senkronlamak eşitlemek eşitlenmek yapılandırmak yapılandırılmak yedeklemek yedeklenmek filtrelemek filtrelenmek
+şifrelemek şifrelenmek kopyalamak kopyalanmak yapıştırmak yapıştırılmak biçimlendirmek biçimlendirilmek yerelleştirmek
+yerelleştirilmek özelleştirmek özelleştirilmek kişiselleştirmek kişiselleştirilmek önceliklendirmek önceliklendirilmek
+zamanlamak zamanlanmak doğrulamak doğrulanmak karşılaştırmak karşılaştırılmak görselleştirmek görselleştirilmek
+indekslemek indekslenmek dizinlemek dizinlenmek çevrimlemek etiketlemek etiketlenmek arşivlemek arşivlenmek
+tanılamak tanılanmak optimize test testler loglamak loglanmak klonlamak klonlanmak formatlamak formatlanmak
+devredışı yoksayılmak önizlenmek önyüklenmek önbelleklemek önbelleklenmek sürümlemek sürümlenmek kodlamak kodlanmak
+ölçeklendirmek ölçeklendirilmek ölçeklemek ölçeklenmek sadeleştirmek sadeleştirilmek hizalamak hizalanmak yakınlaştırmak
+uzaklaştırmak daraltmak daraltılmak genişletmek genişletilmek sıfırlamak sıfırlanmak yetkilendirmek yetkilendirilmek
+# File formats, keys and product names used in Turkish text as they are
+html csv xml json docx xlsx pptx xliff xlf sdlxliff mqxliff tmx tbx srx resx yaml yml txt srt vtt pdf png jpg svg zip url uri api
+sql regex ctrl esc enter undo excel google windows android linux microsoft apple localhost boolean markdown termbase commit
+dilbilgisi sonnot bölünmek onaysız msgid

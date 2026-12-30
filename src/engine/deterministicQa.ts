@@ -1,3 +1,4 @@
+import type { SpellChecker } from '../spell/spellChecker';
 import {
   CATEGORY_LABELS,
   DEFAULT_QA_EDITOR_SETTINGS,
@@ -27,6 +28,8 @@ export interface DeterministicQaOptions {
   defaultMaxChars?: number;
   checklistRules?: QaChecklistRule[];
   ignoredFingerprints?: Record<string, boolean>;
+  /** Loaded spelling checker; without it the spelling check is skipped. */
+  spellChecker?: SpellChecker;
 }
 
 /**
@@ -662,6 +665,43 @@ function formatConflictingSegmentsLabel(indices: number[]): string {
     .join(', ');
   const tail = `#${uniqueSorted[uniqueSorted.length - 1]}`;
   return `Segment ${head} ve ${tail} çelişiyor`;
+}
+
+/** One finding for each distinct misspelled word of a segment. */
+export function runSpellingQa(
+  segments: Segment[],
+  spellChecker: SpellChecker,
+  ignoredFingerprints: Record<string, boolean> = {}
+): QaIssue[] {
+  return segments.flatMap((segment) => {
+    // A missing translation or source is reported on its own
+    if (!segment.source.trim() || !segment.target.trim()) return [];
+    return spellChecker
+      .check(segment.target, segment.source)
+      .map(({ word, ranges, suggestions }): QaIssue => {
+        const title = `Yazım hatası: "${word}"`;
+        const fingerprint = computeQaIssueFingerprint(segment.id, 'spelling', title);
+        const count = ranges.length > 1 ? ` (${ranges.length} kez geçiyor)` : '';
+        return {
+          id: `spell-${segment.id}-${word}`,
+          segmentId: segment.id,
+          segmentIndex: segment.index,
+          engine: 'deterministic',
+          category: 'spelling',
+          categoryLabel: CATEGORY_LABELS.spelling,
+          severity: 'warning',
+          mqmSeverity: 'minor',
+          title,
+          description:
+            suggestions.length > 0
+              ? `Sözlükte bulunamadı${count}. Öneriler: ${suggestions.join(', ')}.`
+              : `Sözlükte bulunamadı${count}.`,
+          spelling: { word, suggestions },
+          fingerprint,
+          ...(ignoredFingerprints[fingerprint] ? { ignored: true } : {}),
+        };
+      });
+  });
 }
 
 export function runDeterministicQa(
@@ -1365,6 +1405,11 @@ export function runDeterministicQa(
         }
       }
     }
+  }
+
+  // Spelling, against the built-in offline dictionaries
+  if (qaSettings.checkSpelling && opts.spellChecker) {
+    issues.push(...runSpellingQa(segments, opts.spellChecker, ignoredFingerprints));
   }
 
   // 5. ApSIC Xbench-style Inconsistency Checks (Cross-segment)

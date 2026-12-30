@@ -42,6 +42,7 @@ const STORAGE_KEYS = {
   showInvisibles: 'hermes_show_invisibles_v1',
   compactTags: 'hermes_compact_tags_v1',
   globalChecklist: 'hermes_qa_checklist_v1',
+  personalDictionary: 'hermes_personal_dictionary_v1',
 };
 
 function normalizeToneProfile(raw: unknown): AiToneProfile {
@@ -67,6 +68,19 @@ function loadInitialGlobalChecklist(): QaChecklistRule[] {
         typeof r.name === 'string' &&
         typeof r.targetPattern === 'string'
     );
+  } catch {
+    return [];
+  }
+}
+
+function loadInitialPersonalDictionary(): string[] {
+  try {
+    const parsed: unknown = JSON.parse(
+      localStorage.getItem(STORAGE_KEYS.personalDictionary) ?? '[]'
+    );
+    return Array.isArray(parsed)
+      ? parsed.filter((w): w is string => typeof w === 'string')
+      : [];
   } catch {
     return [];
   }
@@ -168,6 +182,9 @@ export function useAppSettings({ showToast }: UseAppSettingsOptions) {
   const [globalChecklistRules, setGlobalChecklistRules] = useState<
     QaChecklistRule[]
   >(loadInitialGlobalChecklist);
+  const [personalDictionary, setPersonalDictionary] = useState<string[]>(
+    loadInitialPersonalDictionary
+  );
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('qa-editor');
 
   const shortcutBindings = useMemo(
@@ -243,6 +260,18 @@ export function useAppSettings({ showToast }: UseAppSettingsOptions) {
     },
     []
   );
+
+  const handleSavePersonalDictionary = useCallback((words: string[]) => {
+    setPersonalDictionary(words);
+    try {
+      localStorage.setItem(
+        STORAGE_KEYS.personalDictionary,
+        JSON.stringify(words)
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
 
   const handleSaveApiKey = useCallback(
     async (provider: AiProvider, key: string): Promise<boolean> => {
@@ -380,6 +409,7 @@ export function useAppSettings({ showToast }: UseAppSettingsOptions) {
     showInvisibles,
     compactTags,
     globalChecklistRules,
+    personalDictionary,
     shortcutConfig,
     shortcutBindings,
     shortcutConflicts,
@@ -391,6 +421,7 @@ export function useAppSettings({ showToast }: UseAppSettingsOptions) {
     handleDeleteApiKey,
     handleSaveQaEditorSettings,
     handleSaveGlobalChecklistRules,
+    handleSavePersonalDictionary,
     handleToggleShowInvisibles,
     handleToggleCompactTags,
     handleSelectShortcutProfile,

@@ -270,7 +270,8 @@ export interface UseSegmentEditorShortcutsOptions {
   onRequestMergeWithNext: (segmentId: string) => void;
   onPreTranslateSegment: (segmentId: string) => void;
   onToggleLockSegment: (segmentId: string) => void;
-  onConfirmSegment: (segmentId: string) => void;
+  /** `onConfirmed` runs once the segment is confirmed, perhaps after a question. */
+  onConfirmSegment: (segmentId: string, onConfirmed?: () => void) => void;
   onConfirmSegmentWithoutTm: (segmentId: string) => void;
   onCopySourceToTarget: (segmentId: string) => void;
   onInsertNextTag: (segmentId: string) => void;
@@ -392,12 +393,12 @@ export function useSegmentEditorShortcuts({
     (action: ShortcutActionId, segmentId: string, visibleIdx: number): boolean => {
       switch (action) {
         case 'confirm_next_unconfirmed':
-          onConfirmSegment(segmentId);
-          advanceToNextUnconfirmed(segmentId, visibleIdx);
+          onConfirmSegment(segmentId, () =>
+            advanceToNextUnconfirmed(segmentId, visibleIdx)
+          );
           return true;
         case 'confirm_next':
-          onConfirmSegment(segmentId);
-          advanceToImmediateNext(visibleIdx);
+          onConfirmSegment(segmentId, () => advanceToImmediateNext(visibleIdx));
           return true;
         case 'confirm_without_tm':
           onConfirmSegmentWithoutTm(segmentId);

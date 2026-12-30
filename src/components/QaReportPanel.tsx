@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
+  BookPlus,
   Check,
   CheckCircle2,
   Eye,
@@ -22,12 +23,14 @@ import {
   SEVERITY_LABELS,
   type AiProvider,
   type ErrorSpanAnnotation,
+  type LanguageCode,
   type MqmProfileId,
   type ProjectMqmConfig,
   type QaIssue,
   type Segment,
   type Severity,
 } from '../types/qa';
+import { isSpellCheckSupported } from '../spell/spellChecker';
 import { SPAN_SEVERITY_META } from '../utils/errorSpans';
 import {
   calculateMqmScore,
@@ -36,6 +39,8 @@ import {
   MQM_LQA_PROFILE_LIST,
   resolveProjectMqmConfig,
 } from '../utils/mqmUtils';
+
+export type DictionaryScope = 'project' | 'personal';
 
 type ReportScopeFilter = 'all' | 'deterministic' | 'inconsistency' | 'ai' | 'spans';
 
@@ -58,6 +63,10 @@ interface QaReportPanelProps {
   onFocusSegment: (segmentId: string) => void;
   onApplyFix: (issue: QaIssue, customFix?: string) => void;
   onToggleIgnoreIssue?: (fingerprint: string) => void;
+  targetLang: LanguageCode;
+  isSpellingEnabled: boolean;
+  onToggleSpelling: () => void;
+  onAddToDictionary: (word: string, scope: DictionaryScope) => void;
   onExportMqmHtml: (filteredIssues?: QaIssue[]) => void;
   onExportCsv?: (filteredIssues?: QaIssue[]) => void;
   onExportXml?: (filteredIssues?: QaIssue[]) => void;
@@ -101,6 +110,10 @@ export function QaReportPanel({
   onFocusSegment,
   onApplyFix,
   onToggleIgnoreIssue,
+  targetLang,
+  isSpellingEnabled,
+  onToggleSpelling,
+  onAddToDictionary,
   onExportMqmHtml,
   onExportCsv,
   onExportXml,
@@ -127,6 +140,8 @@ export function QaReportPanel({
       }),
     [segments, issues, mqmConfig, errorSpans]
   );
+
+  const canCheckSpelling = isSpellCheckSupported(targetLang);
 
   const showMqmCard = hasRunQa || errorSpans.length > 0;
 
@@ -285,6 +300,28 @@ export function QaReportPanel({
             <span className="font-semibold tabular-nums text-fg">
               {counts.suggestion}
             </span>
+          </button>
+        </div>
+
+        <div className="flex items-center justify-between gap-3 px-4 pb-2 pt-1.5">
+          <span className="min-w-0 text-ui text-fg-secondary">
+            Yazım Denetimi{' '}
+            <span className="text-meta text-fg-subtle">
+              {canCheckSpelling
+                ? `· ${targetLang}, çevrimdışı`
+                : '· yalnızca TR ve EN hedef diller'}
+            </span>
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={canCheckSpelling && isSpellingEnabled}
+            aria-label="Yazım Denetimi"
+            disabled={!canCheckSpelling}
+            onClick={onToggleSpelling}
+            className="hm-switch"
+          >
+            <span />
           </button>
         </div>
       </div>
@@ -983,6 +1020,49 @@ export function QaReportPanel({
                   <p className="mt-0.5 text-ui leading-relaxed text-fg-muted">
                     {issue.description}
                   </p>
+
+                  {/* Spelling: corrections and dictionaries */}
+                  {issue.spelling && !issue.applied && !issue.ignored && (
+                    <div
+                      className="mt-2 flex flex-wrap items-center gap-1.5"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {issue.spelling.suggestions.map((suggestion) => (
+                        <button
+                          key={suggestion}
+                          type="button"
+                          onClick={() => onApplyFix(issue, suggestion)}
+                          aria-label={`"${issue.spelling!.word}" yerine "${suggestion}" yaz`}
+                          className="hm-btn hm-btn-tonal hm-btn-sm"
+                        >
+                          <Wand2 aria-hidden="true" />
+                          {suggestion}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onAddToDictionary(issue.spelling!.word, 'project')
+                        }
+                        title="Bu projede doğru kabul et"
+                        className="hm-btn hm-btn-sm"
+                      >
+                        <BookPlus aria-hidden="true" />
+                        Projeye ekle
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onAddToDictionary(issue.spelling!.word, 'personal')
+                        }
+                        title="Tüm projelerde doğru kabul et"
+                        className="hm-btn hm-btn-sm"
+                      >
+                        <BookPlus aria-hidden="true" />
+                        Kişisel sözlüğe ekle
+                      </button>
+                    </div>
+                  )}
 
                   {/* Conflicting Segments Preview */}
                   {issue.conflictingSegments && issue.conflictingSegments.length > 0 && (

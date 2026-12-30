@@ -2,9 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   computeQaIssueFingerprint,
   runDeterministicQa,
+  runSpellingQa,
 } from '../engine/deterministicQa';
 import { preTranslateSegmentWithContext } from '../engine/geminiPreTranslate';
 import { runGeminiQa } from '../engine/geminiQa';
+import {
+  createWordMatcher,
+  isSpellCheckSupported,
+  replaceMisspelling,
+  type SpellChecker,
+} from '../spell/spellChecker';
 import type {
   AiSettings,
   ApiKeyStatus,
@@ -19,7 +26,9 @@ import type {
   SettingsTab,
 } from '../types/qa';
 import { applySegmentsToProject } from '../utils/projectModel';
+import { markAsOwn } from '../utils/propagation';
 import { useEventCallback } from './useEventCallback';
+import { useSpellChecker } from './useSpellChecker';
 import type { NotifyFn } from './useAppSettings';
 
 export interface ToastState {
@@ -35,6 +44,8 @@ export interface ProjectQaState {
   issues: QaIssue[];
   hasRunQa: boolean;
   aiError: string | null;
+  /** The issues include the spelling check. */
+  spellingChecked?: boolean;
 }
 
 export const EMPTY_QA_STATE: ProjectQaState = {
@@ -43,6 +54,7 @@ export const EMPTY_QA_STATE: ProjectQaState = {
   aiError: null,
 };
 
+const EMPTY_WORDS: string[] = [];
 const EMPTY_PENDING_SUGGESTIONS: Record<string, PendingAiSuggestion> = {};
 
 /**
@@ -91,6 +103,7 @@ export interface UseQaAndAiOptions {
   geminiKeyStatus: ApiKeyStatus;
   qaEditorSettings: QaEditorSettings;
   globalChecklistRules: QaChecklistRule[];
+  personalDictionary?: string[];
   onSaveAiSettings: (next: AiSettings) => void;
   updateActiveProject: (updater: (proj: Project) => Project) => void;
   applyAiTranslatedTarget: (
@@ -120,6 +133,7 @@ export function useQaAndAi({
   geminiKeyStatus,
   qaEditorSettings,
   globalChecklistRules,
+  personalDictionary = EMPTY_WORDS,
   onSaveAiSettings,
   updateActiveProject,
   applyAiTranslatedTarget,
@@ -169,15 +183,36 @@ export function useQaAndAi({
     [globalChecklistRules, activeProject.qaChecklistRules]
   );
 
+  const customWords = useMemo(
+    () => [...(activeProject.customDictionary ?? []), ...personalDictionary],
+    [activeProject.customDictionary, personalDictionary]
+  );
+  const spell = useSpellChecker({
+    enabled: qaEditorSettings.checkSpelling,
+    targetLang,
+    glossaryTerms,
+    customWords,
+  });
+
   const rawActiveQa = qaByProject[activeProject.id] ?? EMPTY_QA_STATE;
   const ignoredFingerprints = activeProject.ignoredQaFingerprints ?? {};
 
   // Hydrate reactive `ignored` flag & stable fingerprints across both deterministic & AI findings
   const activeQa = useMemo<ProjectQaState>(() => {
     if (rawActiveQa.issues.length === 0) return rawActiveQa;
+    // Words added to a dictionary disappear from the report at once
+    const isCustomWord = isSpellCheckSupported(targetLang)
+      ? createWordMatcher(customWords, targetLang)
+      : () => false;
+    const showSpelling = qaEditorSettings.checkSpelling;
+    const visible = rawActiveQa.issues.filter(
+      ({ spelling, applied }) =>
+        !spelling || (showSpelling && (applied || !isCustomWord(spelling.word)))
+    );
     return {
       ...rawActiveQa,
-      issues: rawActiveQa.issues.map((issue) => {
+      spellingChecked: showSpelling && rawActiveQa.spellingChecked,
+      issues: visible.map((issue) => {
         const fp =
           issue.fingerprint ??
           computeQaIssueFingerprint(
@@ -192,7 +227,13 @@ export function useQaAndAi({
         return { ...issue, fingerprint: fp, ignored: isIgnored };
       }),
     };
-  }, [rawActiveQa, ignoredFingerprints]);
+  }, [
+    rawActiveQa,
+    ignoredFingerprints,
+    customWords,
+    targetLang,
+    qaEditorSettings.checkSpelling,
+  ]);
 
   const openQaCount = useMemo(
     () => activeQa.issues.filter((i) => !i.applied && !i.ignored).length,
@@ -252,6 +293,7 @@ export function useQaAndAi({
     (nextSegments: Segment[], affectedSegmentIds: Set<string>) => {
       updateActiveQa((prevQa) => {
         if (!prevQa.hasRunQa) return prevQa;
+        const spellChecker = spell.getSpellChecker();
         const freshDet = runDeterministicQa(
           nextSegments,
           glossaryTerms,
@@ -262,6 +304,7 @@ export function useQaAndAi({
             defaultMaxChars: activeProject.defaultMaxChars,
             checklistRules: combinedChecklistRules,
             ignoredFingerprints: activeProject.ignoredQaFingerprints,
+            spellChecker,
           }
         );
         const indexById = new Map<string, number>();
@@ -283,6 +326,7 @@ export function useQaAndAi({
         return {
           ...prevQa,
           issues: [...freshDet, ...survivingAiIssues],
+          spellingChecked: Boolean(spellChecker),
         };
       });
     },
@@ -295,8 +339,54 @@ export function useQaAndAi({
       activeProject.defaultMaxChars,
       activeProject.ignoredQaFingerprints,
       combinedChecklistRules,
+      spell.getSpellChecker,
     ]
   );
+
+  const loadSpellChecker = useCallback(async (): Promise<
+    SpellChecker | undefined
+  > => {
+    try {
+      return await spell.loadSpellChecker();
+    } catch {
+      showToast(
+        'Yazım sözlüğü açılamadı; yazım denetimi atlandı.',
+        'error'
+      );
+      return undefined;
+    }
+  }, [spell.loadSpellChecker, showToast]);
+
+  // Turning the check on after a QA run adds its findings without repeating the
+  // rest of the run (which may include a paid AI request)
+  const needsSpelling =
+    spell.isActive && rawActiveQa.hasRunQa && !rawActiveQa.spellingChecked;
+  useEffect(() => {
+    if (!needsSpelling) return;
+    const projectId = activeProject.id;
+    let cancelled = false;
+    void loadSpellChecker().then((checker) => {
+      if (cancelled) return;
+      const found = checker
+        ? runSpellingQa(latestSegmentsRef.current, checker)
+        : [];
+      setQaByProject((prev) => {
+        const state = prev[projectId];
+        if (!state?.hasRunQa) return prev;
+        return {
+          ...prev,
+          [projectId]: {
+            ...state,
+            issues: [...state.issues.filter((i) => !i.spelling), ...found],
+            spellingChecked: true,
+          },
+        };
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [needsSpelling, activeProject.id, loadSpellChecker]);
 
   const handleGeminiButtonClick = useCallback(() => {
     if (isCloudBlockedByNda) {
@@ -335,6 +425,9 @@ export function useQaAndAi({
     onOpenQaPanel();
     const projectIdAtStart = activeProject.id;
     const localOnlyAtStart = activeLocalOnly;
+    const spellChecker = spell.getSpellChecker() ?? (await loadSpellChecker());
+    // Also after a failure: the next run tries again
+    const spellingChecked = spell.isActive;
     const deterministicIssues = runDeterministicQa(
       segments,
       glossaryTerms,
@@ -345,6 +438,7 @@ export function useQaAndAi({
         defaultMaxChars: activeProject.defaultMaxChars,
         checklistRules: combinedChecklistRules,
         ignoredFingerprints: activeProject.ignoredQaFingerprints,
+        spellChecker,
       }
     );
 
@@ -354,6 +448,7 @@ export function useQaAndAi({
         issues: deterministicIssues,
         hasRunQa: true,
         aiError: null,
+        spellingChecked,
       },
     }));
 
@@ -383,6 +478,7 @@ export function useQaAndAi({
             issues: [...deterministicIssues, ...aiIssues],
             hasRunQa: true,
             aiError: null,
+            spellingChecked,
           },
         }));
       } catch (err) {
@@ -396,6 +492,7 @@ export function useQaAndAi({
             issues: deterministicIssues,
             hasRunQa: true,
             aiError: message,
+            spellingChecked,
           },
         }));
       } finally {
@@ -418,6 +515,9 @@ export function useQaAndAi({
     targetLang,
     onOpenQaPanel,
     showToast,
+    spell.isActive,
+    spell.getSpellChecker,
+    loadSpellChecker,
   ]);
 
   const handlePreTranslateSegment = useCallback(
@@ -748,9 +848,13 @@ export function useQaAndAi({
 
   const handleApplyFix = useCallback(
     (issue: QaIssue, customFix?: string) => {
-      const fixText = customFix ?? issue.suggestedFix;
-      if (!fixText) return;
       const targetSeg = segments.find((s) => s.id === issue.segmentId);
+      // A spelling fix replaces the word in the text as it is now
+      const fixText =
+        issue.spelling && customFix && targetSeg
+          ? replaceMisspelling(targetSeg.target, issue.spelling.word, customFix)
+          : (customFix ?? issue.suggestedFix);
+      if (!fixText) return;
       if (targetSeg?.locked) {
         showToast(
           `Segment #${targetSeg.index} kilitli — düzeltme uygulanmadı. Önce kilidi açın.`,
@@ -763,7 +867,12 @@ export function useQaAndAi({
         seg.id === issue.segmentId ? { ...seg, target: fixText } : seg
       );
 
-      updateActiveProject((p) => applySegmentsToProject(p, updatedSegments));
+      updateActiveProject((p) => ({
+        ...applySegmentsToProject(p, updatedSegments),
+        propagatedSegmentIds: markAsOwn(p.propagatedSegmentIds, [
+          issue.segmentId,
+        ]),
+      }));
       handleFocusSegment(issue.segmentId);
 
       const refreshedDet = runDeterministicQa(

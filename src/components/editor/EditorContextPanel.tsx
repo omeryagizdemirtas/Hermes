@@ -27,7 +27,7 @@ import type {
 } from '../../types/qa';
 import type { ShortcutBindings } from '../../utils/shortcutProfiles';
 import { normalizeForSearch } from '../../utils/textNorm';
-import { QaReportPanel } from '../QaReportPanel';
+import { QaReportPanel, type DictionaryScope } from '../QaReportPanel';
 import { TmPanel } from '../TmPanel';
 import type { RightPanelTab } from './types';
 
@@ -55,6 +55,9 @@ export interface EditorContextPanelProps {
   onFocusSegment: (segmentId: string) => void;
   onApplyFix: (issue: QaIssue, customFix?: string) => void;
   onToggleIgnoreIssue?: (fingerprint: string) => void;
+  isSpellingEnabled: boolean;
+  onToggleSpelling: () => void;
+  onAddToDictionary: (word: string, scope: DictionaryScope) => void;
   onExportMqmHtml: (filteredIssues?: QaIssue[]) => void;
   onExportCsv?: (filteredIssues?: QaIssue[]) => void;
   onExportXml?: (filteredIssues?: QaIssue[]) => void;
@@ -117,6 +120,9 @@ export function EditorContextPanel({
   onFocusSegment,
   onApplyFix,
   onToggleIgnoreIssue,
+  isSpellingEnabled,
+  onToggleSpelling,
+  onAddToDictionary,
   onExportMqmHtml,
   onExportCsv,
   onExportXml,
@@ -267,6 +273,10 @@ export function EditorContextPanel({
             onFocusSegment={onFocusSegment}
             onApplyFix={onApplyFix}
             onToggleIgnoreIssue={onToggleIgnoreIssue}
+            targetLang={targetLang}
+            isSpellingEnabled={isSpellingEnabled}
+            onToggleSpelling={onToggleSpelling}
+            onAddToDictionary={onAddToDictionary}
             onExportMqmHtml={onExportMqmHtml}
             onExportCsv={onExportCsv}
             onExportXml={onExportXml}

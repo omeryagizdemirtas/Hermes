@@ -74,6 +74,7 @@ export function applyRawTextEdit(
 
   const confirmedSegmentIds: Record<string, boolean> = {};
   const aiTranslatedSegmentIds: Record<string, boolean> = {};
+  const propagatedSegmentIds: NonNullable<Project['propagatedSegmentIds']> = {};
   const lockedSegmentIds: Record<string, boolean> = {};
   const segmentComments: Record<string, string> = {};
   const maxCharsBySegmentId: Record<string, number> = {};
@@ -92,6 +93,8 @@ export function applyRawTextEdit(
 
     if (old.source !== seg.source || old.target !== seg.target) return;
     unchangedIds.set(old.id, seg.id);
+    const mark = project.propagatedSegmentIds?.[old.id];
+    if (mark) propagatedSegmentIds[seg.id] = mark;
     const status = resolveSegmentStatus(
       old,
       project.confirmedSegmentIds,
@@ -106,6 +109,7 @@ export function applyRawTextEdit(
     structuredSegments: undefined,
     confirmedSegmentIds,
     aiTranslatedSegmentIds,
+    propagatedSegmentIds,
     lockedSegmentIds,
     segmentComments,
     maxCharsBySegmentId,

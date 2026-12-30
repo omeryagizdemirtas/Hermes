@@ -96,6 +96,7 @@ export type IssueCategory =
   | 'unpaired_quotes'
   | 'repeated_words'
   | 'whitespace_unicode'
+  | 'spelling'
   | 'length_anomaly'
   | 'glossary_violation'
   | 'forbidden_term'
@@ -330,6 +331,8 @@ export interface QaIssue {
   applyButtonLabel?: string;
   conflictingSegments?: ConflictingSegmentPreview[];
   applied?: boolean;
+  /** Only for `spelling`: the word as written and its likely corrections. */
+  spelling?: { word: string; suggestions: string[] };
   // v1.5.0 — deterministic fingerprint for persistent false-positive ignore memory
   fingerprint?: string;
   ignored?: boolean;
@@ -391,6 +394,8 @@ export interface QaEditorSettings {
   checkCamelCase: boolean; // default false
   checkAllCaps: boolean; // default false
   checkChecklist: boolean; // default true
+  // Built-in offline dictionaries (TR / EN targets); not the browser's spellcheck below
+  checkSpelling: boolean; // default true
   autoSaveToTmOnConfirm: boolean;
   // v1.1.0 — Auto-Propagation of confirmed translations to repeated source segments
   autoPropagation: boolean;
@@ -422,6 +427,7 @@ export const DEFAULT_QA_EDITOR_SETTINGS: QaEditorSettings = {
   checkCamelCase: false,
   checkAllCaps: false,
   checkChecklist: true,
+  checkSpelling: true,
   autoSaveToTmOnConfirm: true,
   autoPropagation: true,
   autoPropagationOverwriteConfirmed: false,
@@ -442,6 +448,8 @@ export interface Project {
   segmentationMode: SegmentationMode;
   confirmedSegmentIds: Record<string, boolean>;
   aiTranslatedSegmentIds?: Record<string, boolean>;
+  /** Auto-propagation history, see `utils/propagation.ts`. */
+  propagatedSegmentIds?: Record<string, 'propagated' | 'own'>;
   // v1.1.0 — lock / comment maps for plain-text (derived) segments.
   // Structured (imported) projects store these inline on `structuredSegments`.
   lockedSegmentIds?: Record<string, boolean>;
@@ -457,6 +465,8 @@ export interface Project {
   toneProfile?: AiToneProfile;
   ignoredQaFingerprints?: Record<string, boolean>;
   qaChecklistRules?: QaChecklistRule[];
+  /** Words the spelling check accepts in this project. */
+  customDictionary?: string[];
   // v1.5.0 Faz 3B — ISO 5060 / MQM 2.0 calibration profile & reviewer Error Span Annotations
   mqmConfig?: ProjectMqmConfig;
   errorSpans?: ErrorSpanAnnotation[];
@@ -524,6 +534,7 @@ export const CATEGORY_LABELS: Record<IssueCategory, string> = {
   unpaired_quotes: 'Eşleşmemiş Tırnak',
   repeated_words: 'Ardışık Tekrarlanan Kelime',
   whitespace_unicode: 'Boşluk / Gizli Unicode',
+  spelling: 'Yazım Hatası',
   length_anomaly: 'Uzunluk Anomalisi',
   glossary_violation: 'Terimce İhlali',
   forbidden_term: 'Yasaklı Terim Kullanımı',
