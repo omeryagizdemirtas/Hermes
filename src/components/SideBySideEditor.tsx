@@ -47,6 +47,8 @@ interface ScrollFocusOptions {
 export function SideBySideEditor({
   workMode,
   onWorkModeChange,
+  isPreviewOpen,
+  onTogglePreview,
   mdTemplate,
   tmPhrases,
   segmentImageIds,
@@ -891,6 +893,8 @@ export function SideBySideEditor({
       }`}
     >
       <EditorToolbar
+        isPreviewOpen={isPreviewOpen}
+        onTogglePreview={onTogglePreview}
         workMode={workMode}
         onWorkModeChange={handleWorkModeChange}
         onRequestBulkDecision={setPendingBulk}

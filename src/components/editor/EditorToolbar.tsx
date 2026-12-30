@@ -13,6 +13,7 @@ import {
   MoreHorizontal,
   PanelRightOpen,
   PencilLine,
+  PictureInPicture2,
   RotateCcw,
   Search,
   Sparkles,
@@ -30,6 +31,8 @@ import { FindReplaceBar, type FindScope } from '../FindReplaceBar';
 import type { BatchProgress, ClearAction, FilterCounts, SegmentFilter } from './types';
 
 interface EditorToolbarProps {
+  isPreviewOpen: boolean;
+  onTogglePreview: () => void;
   workMode: WorkMode;
   onWorkModeChange: (mode: WorkMode) => void;
   /** Accept or reject every tracked change; asks before it acts. */
@@ -93,6 +96,8 @@ interface EditorToolbarProps {
  * overflow menu so the bar never wraps onto a second line.
  */
 export function EditorToolbar({
+  isPreviewOpen,
+  onTogglePreview,
   workMode,
   onWorkModeChange,
   onRequestBulkDecision,
@@ -244,26 +249,26 @@ export function EditorToolbar({
               </div>
 
               {!isProofreading && (
-              <div className="relative" ref={filterMenuRef}>
+              <div className="relative min-w-0" ref={filterMenuRef}>
                 <button
                   type="button"
                   onClick={() => setFilterMenuOpen((v) => !v)}
                   aria-haspopup="menu"
                   aria-expanded={filterMenuOpen}
                   aria-label="Segment filtresi"
-                  className={`hm-btn ${
+                  className={`hm-btn max-w-full ${
                     activeFilter !== 'all'
                       ? 'bg-accent-soft text-accent-fg hover:text-accent-fg'
                       : ''
                   }`}
                 >
                   <Filter aria-hidden="true" />
-                  <span>{activeFilterItem.label}</span>
+                  <span className="min-w-0 truncate">{activeFilterItem.label}</span>
                   <span className="tabular-nums text-fg-muted">
                     {activeFilterItem.count}
                   </span>
                   <ChevronDown
-                    className={`ui-transition h-3 w-3 ${
+                    className={`ui-transition h-3 w-3 shrink-0 ${
                       filterMenuOpen ? 'rotate-180' : ''
                     }`}
                     aria-hidden="true"
@@ -422,7 +427,7 @@ export function EditorToolbar({
                   </div>
                 )}
 
-                {/* Compact AI Tone (xl+) + Batch Pre-Translate */}
+                {/* Compact AI Tone (2xl+) + Batch Pre-Translate */}
                 {workMode === 'translation' && (
                 <div className="mr-2 inline-flex items-center gap-0.5">
                   <select
@@ -432,7 +437,7 @@ export function EditorToolbar({
                       onToneProfileChange(e.target.value as AiToneProfile)
                     }
                     title="AGT AI ön-çeviri ton ve resmiyet profili"
-                    className="ui-transition hidden h-7 cursor-pointer rounded-control bg-transparent px-1.5 text-ui text-fg-secondary hover:bg-subtle-hover xl:inline-block"
+                    className="ui-transition hidden h-7 cursor-pointer rounded-control bg-transparent px-1.5 text-ui text-fg-secondary hover:bg-subtle-hover 2xl:inline-block"
                   >
                     {AI_TONE_PROFILES.map((opt) => (
                       <option
@@ -544,6 +549,21 @@ export function EditorToolbar({
                     <span className="hidden lg:inline">Bul</span>
                   </button>
 
+                  <button
+                    type="button"
+                    onClick={onTogglePreview}
+                    aria-pressed={isPreviewOpen}
+                    aria-label="Canlı önizleme penceresi"
+                    title={
+                      isPreviewOpen
+                        ? 'Canlı önizleme penceresini kapat'
+                        : 'Canlı önizlemeyi ayrı pencerede aç (ikinci monitör varsa orada açılır)'
+                    }
+                    className="hm-btn hm-btn-icon"
+                  >
+                    <PictureInPicture2 aria-hidden="true" />
+                  </button>
+
                   <div className="relative flex" ref={overflowMenuRef}>
                     <button
                       type="button"
@@ -585,7 +605,7 @@ export function EditorToolbar({
                         className="hm-menu absolute right-0 top-full z-40 mt-1 w-72 p-1.5"
                       >
                         {/* Tone selector for viewports < xl */}
-                        <div className="px-1.5 pb-3 pt-1 xl:hidden">
+                        <div className="px-1.5 pb-3 pt-1 2xl:hidden">
                           <label className="block text-meta text-fg-muted">
                             AI Ton ve Resmiyet Profili
                             <select

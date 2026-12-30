@@ -66,6 +66,8 @@ export interface FlatMatch {
 }
 
 export interface SideBySideEditorProps {
+  isPreviewOpen: boolean;
+  onTogglePreview: () => void;
   /** Predictive typing phrases for the active segment. */
   tmPhrases?: { segmentId: string; phrases: readonly TmPhrase[] } | null;
   // ISO 17100 work mode & revision state

@@ -13,7 +13,12 @@ function continuedSlots(mdTemplate: string): Set<string> {
   return continued;
 }
 
-function sameParagraph(a: Segment, b: Segment): boolean {
+/** What grouping needs to know, so the preview window can use a lighter segment. */
+type FlowSegment = Pick<Segment, 'lineGroup'> & {
+  meta?: Pick<NonNullable<Segment['meta']>, 'exportGroupId' | 'mdSlotId'>;
+};
+
+function sameParagraph(a: FlowSegment, b: FlowSegment): boolean {
   const groupA = a.meta?.exportGroupId;
   const groupB = b.meta?.exportGroupId;
   if (groupA || groupB) return groupA === groupB;
@@ -21,12 +26,12 @@ function sameParagraph(a: Segment, b: Segment): boolean {
 }
 
 /** Consecutive segments that came from the same paragraph of the document. */
-export function groupIntoParagraphs(
-  segments: readonly Segment[],
+export function groupIntoParagraphs<T extends FlowSegment>(
+  segments: readonly T[],
   mdTemplate?: string
-): Segment[][] {
+): T[][] {
   const continued = mdTemplate ? continuedSlots(mdTemplate) : null;
-  const paragraphs: Segment[][] = [];
+  const paragraphs: T[][] = [];
   for (const segment of segments) {
     const last = paragraphs[paragraphs.length - 1];
     const slot = segment.meta?.mdSlotId;

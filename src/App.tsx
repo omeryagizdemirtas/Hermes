@@ -45,6 +45,7 @@ import {
 } from './utils/webLookup';
 import { useSegmentImages } from './hooks/useSegmentImages';
 import { imagesOfSegment, segmentsOfImage } from './utils/segmentImages';
+import { useLivePreview } from './hooks/useLivePreview';
 import { useLiveDocs } from './hooks/useLiveDocs';
 import { getWorkMode } from './utils/revision';
 import { buildSegments } from './utils/segmenter';
@@ -205,6 +206,15 @@ export default function App() {
     concordanceQuery: tm.concordanceQuery,
     sourceLang: proj.sourceLang,
     targetLang: proj.targetLang,
+    showToast,
+  });
+
+  const preview = useLivePreview({
+    project: proj.activeProject,
+    segments: proj.segments,
+    activeSegmentId: proj.highlightedSegmentId,
+    lang: getLangIso(proj.targetLang),
+    theme: settings.resolvedTheme,
     showToast,
   });
 
@@ -528,6 +538,8 @@ export default function App() {
                     tmPhrases={tm.tmPhrases}
                     segmentImageIds={proj.activeProject.segmentImageIds}
                     onWorkModeChange={proj.handleSetWorkMode}
+                    isPreviewOpen={preview.isOpen}
+                    onTogglePreview={preview.toggle}
                     mdTemplate={proj.activeProject.importedFile?.mdTemplate}
                     revisionBaselines={proj.activeProject.revisionBaselines}
                     reviewedSegmentIds={proj.activeProject.reviewedSegmentIds}

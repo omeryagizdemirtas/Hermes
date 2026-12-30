@@ -3,6 +3,7 @@ mod export;
 mod images;
 mod livedocs;
 mod llm;
+mod preview;
 mod projects;
 mod secrets;
 mod text_norm;
@@ -19,6 +20,7 @@ use livedocs::{
 use llm::{
     llm_list_local_models, llm_semantic_qa, llm_test_connection, llm_translate, LlmHttpClient,
 };
+use preview::{MAIN_WINDOW, close_preview_window, on_window_destroyed, open_preview_window};
 use projects::{
     delete_project, init_project_tables, load_all_projects, load_project_blob, save_project,
     save_projects_order,
@@ -111,6 +113,14 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if let WindowEvent::Destroyed = event {
+                on_window_destroyed(window.app_handle(), window.label());
+                return;
+            }
+            // Only the editor has work to save; the preview closes at once
+            if window.label() != MAIN_WINDOW {
+                return;
+            }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let state = window.state::<CloseGuardState>();
                 if state.allow_close.load(Ordering::SeqCst) {
@@ -171,6 +181,8 @@ pub fn run() {
             llm_list_local_models,
             llm_test_connection,
             open_web_lookup,
+            open_preview_window,
+            close_preview_window,
         ])
         .run(tauri::generate_context!())
         .expect("error while building tauri application");
