@@ -31,13 +31,13 @@ export function getTmBackendLabel(): 'SQLite (WAL + FTS5)' | 'localStorage' {
   return isTauriRuntime() ? 'SQLite (WAL + FTS5)' : 'localStorage';
 }
 
-function resolveFallbackLang(text: string, lang?: string, fallback = 'en'): string {
+export function resolveFallbackLang(text: string, lang?: string, fallback = 'en'): string {
   const trimmed = lang?.trim();
   if (trimmed) return trimmed;
   return containsTurkishSpecificChars(text) ? 'tr' : fallback;
 }
 
-function normalizeTmText(text: string, lang?: string, fallback = 'en'): string {
+export function normalizeTmText(text: string, lang?: string, fallback = 'en'): string {
   return normalizeForSearch(text, resolveFallbackLang(text, lang, fallback));
 }
 
@@ -105,7 +105,7 @@ function levenshteinBounded(
   return prev[n] <= maxDist ? prev[n] : null;
 }
 
-function tokenizeWords(norm: string): string[] {
+export function tokenizeWords(norm: string): string[] {
   return norm.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 0);
 }
 
@@ -130,7 +130,7 @@ function wordSorensenDice(aWords: string[], bWords: string[]): number {
   return (2 * intersection) / (aWords.length + bWords.length);
 }
 
-function computeSimilarityScore(
+export function computeSimilarityScore(
   queryNorm: string,
   qChars: string[],
   qWords: string[],

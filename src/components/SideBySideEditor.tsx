@@ -47,6 +47,7 @@ interface ScrollFocusOptions {
 export function SideBySideEditor({
   workMode,
   onWorkModeChange,
+  mdTemplate,
   revisionBaselines,
   reviewedSegmentIds,
   onAcceptChanges,
@@ -316,8 +317,8 @@ export function SideBySideEditor({
 
   // Son Okuma lays out paragraphs instead of rows, in the same virtual list
   const paragraphs = useMemo(
-    () => (isProofreading ? groupIntoParagraphs(visibleSegments) : null),
-    [isProofreading, visibleSegments]
+    () => (isProofreading ? groupIntoParagraphs(visibleSegments, mdTemplate) : null),
+    [isProofreading, visibleSegments, mdTemplate]
   );
   const listIndexById = useMemo(() => {
     if (!paragraphs) return visibleIndexById;

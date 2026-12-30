@@ -12,6 +12,7 @@ import { PropagationChoiceModal } from './components/PropagationChoiceModal';
 import { SettingsView } from './components/SettingsView';
 import { Sidebar, type NavSection } from './components/Sidebar';
 import { SideBySideEditor } from './components/SideBySideEditor';
+import { LiveDocsView } from './components/livedocs/LiveDocsView';
 import { TmManagerView } from './components/TmManagerView';
 import { TxtImportModal } from './components/TxtImportModal';
 import { XlsxImportModal } from './components/XlsxImportModal';
@@ -33,6 +34,7 @@ import {
   type TmContextRecord,
 } from './utils/analysisUtils';
 import { applyRawTextEdit } from './utils/rawTextEdit';
+import { useLiveDocs } from './hooks/useLiveDocs';
 import { getWorkMode } from './utils/revision';
 import { buildSegments } from './utils/segmenter';
 
@@ -138,6 +140,14 @@ export default function App() {
     (projectId: string) => proj.handleDeleteProject(projectId, qa.clearProjectQa),
     [proj.handleDeleteProject, qa.clearProjectQa]
   );
+
+  const liveDocs = useLiveDocs({
+    activeSegment: proj.activeSegment ?? proj.segments[0] ?? null,
+    concordanceQuery: tm.concordanceQuery,
+    sourceLang: proj.sourceLang,
+    targetLang: proj.targetLang,
+    showToast,
+  });
 
   const workMode = getWorkMode(proj.activeProject);
   const isRevision = workMode === 'revision';
@@ -406,6 +416,7 @@ export default function App() {
           onToggleExpand={() => setIsSidebarExpanded((prev) => !prev)}
           glossaryCount={proj.glossaryTerms.length}
           tmCount={tm.tmCount}
+          liveDocCount={liveDocs.documents.length}
           segmentCount={proj.segments.length}
         />
 
@@ -430,6 +441,7 @@ export default function App() {
                     key={proj.activeProject.id}
                     workMode={workMode}
                     onWorkModeChange={proj.handleSetWorkMode}
+                    mdTemplate={proj.activeProject.importedFile?.mdTemplate}
                     revisionBaselines={proj.activeProject.revisionBaselines}
                     reviewedSegmentIds={proj.activeProject.reviewedSegmentIds}
                     onAcceptChanges={proj.handleAcceptChanges}
@@ -593,6 +605,7 @@ export default function App() {
                     onDeleteTmEntry={(id) => void tm.handleDeleteTmEntry(id)}
                     onImportTmxFile={(file) => void tm.handleImportTmxFile(file)}
                     onExportTmx={() => void tm.handleExportTmx()}
+                    liveDocs={liveDocs.documents.length > 0 ? liveDocs : undefined}
                     tmSearchInputRef={tm.tmSearchInputRef}
                   />
                 )}
@@ -658,6 +671,14 @@ export default function App() {
                 onDeleteTmEntry={(id) => void tm.handleDeleteTmEntry(id)}
                 onImportTmxFile={(file) => void tm.handleImportTmxFile(file)}
                 onExportTmx={() => void tm.handleExportTmx()}
+              />
+            )}
+
+            {activeSection === 'livedocs' && (
+              <LiveDocsView
+                liveDocs={liveDocs}
+                sourceLang={proj.sourceLang}
+                targetLang={proj.targetLang}
               />
             )}
 

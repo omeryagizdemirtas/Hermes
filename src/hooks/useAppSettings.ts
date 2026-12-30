@@ -123,6 +123,7 @@ function loadInitialAiSettings(): AiSettings {
           typeof parsed.localModel === 'string' ? parsed.localModel : '',
         toneProfile: normalizeToneProfile(parsed.toneProfile),
         suggestionMode: normalizeSuggestionMode(parsed.suggestionMode),
+        useLiveDocs: parsed.useLiveDocs === true,
       };
     }
 
@@ -236,6 +237,7 @@ export function useAppSettings({ showToast }: UseAppSettingsOptions) {
       localModel: next.localModel.trim(),
       toneProfile: normalizeToneProfile(next.toneProfile),
       suggestionMode: normalizeSuggestionMode(next.suggestionMode),
+      useLiveDocs: next.useLiveDocs === true,
     };
     setAiSettings(normalized);
     try {

@@ -10,13 +10,15 @@ import {
   X,
 } from 'lucide-react';
 import { getTmBackendLabel, isSqliteTmBackend } from '../services/tmService';
+import type { LiveDocMatch } from '../services/liveDocsService';
 import type { LanguageCode, Segment, TmEntry, TmMatch } from '../types/qa';
 import {
   TM_INSERT_ACTION_IDS,
   type ShortcutBindings,
 } from '../utils/shortcutProfiles';
-import { splitTextForHighlight } from '../utils/textNorm';
 import { computeTmDiffParts } from '../utils/wordDiff';
+import { LiveDocsMatches } from './LiveDocsMatches';
+import { HighlightQueryText, MatchDiff } from './MatchText';
 
 interface TmPanelProps {
   tmCount: number;
@@ -34,6 +36,8 @@ interface TmPanelProps {
   onDeleteTmEntry: (id: number) => void;
   onImportTmxFile: (file: File) => void;
   onExportTmx: () => void;
+  /** Undefined while there is no reference document. */
+  liveDocs?: { matches: LiveDocMatch[]; concordance: LiveDocMatch[] };
   searchInputRef?: React.RefObject<HTMLInputElement | null>;
 }
 
@@ -49,36 +53,6 @@ function formatDateShort(ts: number): string {
   } catch {
     return '';
   }
-}
-
-function HighlightQueryText({
-  text,
-  query,
-  lang,
-}: {
-  text: string;
-  query: string;
-  lang?: string;
-}) {
-  const chunks = splitTextForHighlight(text, query, lang);
-  if (chunks.length === 0) return <>{text}</>;
-
-  return (
-    <>
-      {chunks.map((chunk, i) =>
-        chunk.matched ? (
-          <mark
-            key={i}
-            className="rounded-xs bg-mark-bg px-0.5 font-semibold text-warning-fg"
-          >
-            {chunk.text}
-          </mark>
-        ) : (
-          <span key={i}>{chunk.text}</span>
-        ),
-      )}
-    </>
-  );
 }
 
 export function TmPanel({
@@ -97,6 +71,7 @@ export function TmPanel({
   onDeleteTmEntry,
   onImportTmxFile,
   onExportTmx,
+  liveDocs,
   searchInputRef,
 }: TmPanelProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -383,35 +358,7 @@ export function TmPanel({
 
                           {/* Source Word-Level Diff */}
                           <div className="mt-1 text-ui leading-relaxed text-fg-muted">
-                            <div className="flex flex-wrap gap-x-1 gap-y-0.5">
-                              {diffParts.map((tok, tIdx) => {
-                                if (tok.op === 'delete') {
-                                  return (
-                                    <span
-                                      key={tIdx}
-                                      className="rounded-xs bg-danger-soft px-1 text-danger-fg line-through decoration-2"
-                                      title="Mevcut kaynakta var, TM kaydında yok"
-                                    >
-                                      <span className="sr-only">silinen: </span>
-                                      {tok.text}
-                                    </span>
-                                  );
-                                }
-                                if (tok.op === 'insert') {
-                                  return (
-                                    <span
-                                      key={tIdx}
-                                      className="rounded-xs bg-success-soft px-1 text-success-fg underline decoration-success-icon decoration-2 underline-offset-2"
-                                      title="TM kaydında farklı/ek kelime"
-                                    >
-                                      <span className="sr-only">eklenen: </span>
-                                      {tok.text}
-                                    </span>
-                                  );
-                                }
-                                return <span key={tIdx}>{tok.text}</span>;
-                              })}
-                            </div>
+                            <MatchDiff parts={diffParts} origin="TM kaydında" />
                           </div>
 
                           {/* TM Target & Apply */}
@@ -441,6 +388,17 @@ export function TmPanel({
               </>
             )}
           </>
+        )}
+
+        {liveDocs && (isConcordanceMode || activeSegment) && (
+          <LiveDocsMatches
+            matches={isConcordanceMode ? liveDocs.concordance : liveDocs.matches}
+            query={isConcordanceMode ? concordanceQuery.trim() : undefined}
+            sourceLang={sourceLang}
+            targetLang={targetLang}
+            segmentIndex={activeSegment?.index}
+            onApply={onApplyTmTarget}
+          />
         )}
       </div>
     </div>

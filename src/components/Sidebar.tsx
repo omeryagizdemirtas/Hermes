@@ -5,6 +5,7 @@ import {
   BookOpenText,
   Columns2,
   Database,
+  Files,
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
@@ -15,6 +16,7 @@ export type NavSection =
   | 'import-export'
   | 'glossary'
   | 'tm'
+  | 'livedocs'
   | 'analysis'
   | 'guide'
   | 'settings';
@@ -26,6 +28,7 @@ interface SidebarProps {
   onToggleExpand: () => void;
   glossaryCount: number;
   tmCount: number;
+  liveDocCount: number;
   segmentCount: number;
 }
 
@@ -43,6 +46,7 @@ export function Sidebar({
   onToggleExpand,
   glossaryCount,
   tmCount,
+  liveDocCount,
   segmentCount,
 }: SidebarProps) {
   const mainItems: NavItemConfig[] = [
@@ -68,6 +72,12 @@ export function Sidebar({
       label: 'Çeviri Belleği',
       icon: Database,
       badge: tmCount > 0 ? tmCount : undefined,
+    },
+    {
+      id: 'livedocs',
+      label: 'LiveDocs',
+      icon: Files,
+      badge: liveDocCount > 0 ? liveDocCount : undefined,
     },
     {
       id: 'analysis',

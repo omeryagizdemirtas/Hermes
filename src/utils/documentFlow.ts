@@ -1,6 +1,18 @@
 import type { Segment } from '../types/qa';
 import { parseAtomicTags, type AtomicTagKind } from './atomicTags';
 
+/** Markdown sentences that follow another one on the same line of the template. */
+function continuedSlots(mdTemplate: string): Set<string> {
+  const slot = /\{\{__HERMES_MD_SLOT_(\d+)__\}\}/g;
+  const continued = new Set<string>();
+  let end = -1;
+  for (const match of mdTemplate.matchAll(slot)) {
+    if (end >= 0 && mdTemplate.slice(end, match.index) === ' ') continued.add(match[1]);
+    end = match.index + match[0].length;
+  }
+  return continued;
+}
+
 function sameParagraph(a: Segment, b: Segment): boolean {
   const groupA = a.meta?.exportGroupId;
   const groupB = b.meta?.exportGroupId;
@@ -9,11 +21,22 @@ function sameParagraph(a: Segment, b: Segment): boolean {
 }
 
 /** Consecutive segments that came from the same paragraph of the document. */
-export function groupIntoParagraphs(segments: readonly Segment[]): Segment[][] {
+export function groupIntoParagraphs(
+  segments: readonly Segment[],
+  mdTemplate?: string
+): Segment[][] {
+  const continued = mdTemplate ? continuedSlots(mdTemplate) : null;
   const paragraphs: Segment[][] = [];
   for (const segment of segments) {
     const last = paragraphs[paragraphs.length - 1];
-    if (last && sameParagraph(last[last.length - 1], segment)) last.push(segment);
+    const slot = segment.meta?.mdSlotId;
+    if (
+      last &&
+      ((slot !== undefined && continued?.has(slot)) ||
+        sameParagraph(last[last.length - 1], segment))
+    ) {
+      last.push(segment);
+    }
     else paragraphs.push([segment]);
   }
   return paragraphs;

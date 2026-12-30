@@ -25,6 +25,7 @@ import type {
   TmEntry,
   TmMatch,
 } from '../../types/qa';
+import type { LiveDocMatch } from '../../services/liveDocsService';
 import type { ShortcutBindings } from '../../utils/shortcutProfiles';
 import { normalizeForSearch } from '../../utils/textNorm';
 import { QaReportPanel, type DictionaryScope } from '../QaReportPanel';
@@ -86,6 +87,7 @@ export interface EditorContextPanelProps {
   onDeleteTmEntry: (id: number) => void;
   onImportTmxFile: (file: File) => void;
   onExportTmx: () => void;
+  liveDocs?: { matches: LiveDocMatch[]; concordance: LiveDocMatch[] };
   tmSearchInputRef: RefObject<HTMLInputElement | null>;
 }
 
@@ -149,6 +151,7 @@ export function EditorContextPanel({
   onDeleteTmEntry,
   onImportTmxFile,
   onExportTmx,
+  liveDocs,
   tmSearchInputRef,
 }: EditorContextPanelProps) {
   const effectiveSegment = activeSegment ?? segments[0] ?? null;
@@ -590,6 +593,7 @@ export function EditorContextPanel({
                 onDeleteTmEntry={onDeleteTmEntry}
                 onImportTmxFile={onImportTmxFile}
                 onExportTmx={onExportTmx}
+                liveDocs={liveDocs}
                 searchInputRef={tmSearchInputRef}
               />
             </div>

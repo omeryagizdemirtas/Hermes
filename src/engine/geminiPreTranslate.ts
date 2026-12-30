@@ -1,4 +1,5 @@
 import { invokeLlmTranslate } from '../services/llmService';
+import { searchLiveDocs } from '../services/liveDocsService';
 import { searchTmFuzzy } from '../services/tmService';
 import {
   LANGUAGE_OPTIONS,
@@ -48,6 +49,8 @@ export interface BuildPreTranslatePromptInput {
   glossaryTerms: GlossaryTerm[];
   /** Top 3-5 fuzzy TM matches retrieved from SQLite FTS5. */
   tmMatches?: AgtTmExample[];
+  /** Similar sentences from reference documents, when the user allows it. */
+  liveDocMatches?: AgtTmExample[];
   toneProfile?: AiToneProfile;
   srcLangLabel: string;
   tgtLangLabel: string;
@@ -95,6 +98,7 @@ export function buildPreTranslatePrompt({
   nextSeg,
   glossaryTerms,
   tmMatches,
+  liveDocMatches = [],
   toneProfile = 'default',
   srcLangLabel,
   tgtLangLabel,
@@ -143,6 +147,16 @@ export function buildPreTranslatePrompt({
           )
           .join('\n')}\n`
       : tmHintBlock;
+
+  const liveDocsBlock =
+    liveDocMatches.length > 0
+      ? `\nReferans Belgelerden Benzer Cümleler (yalnızca terminoloji ve üslup için; TM ve sözlükçe önceliklidir):\n${liveDocMatches
+          .map(
+            (m, i) =>
+              `${i + 1}. [%${m.score}] Kaynak: "${m.source_text}" => Hedef: "${m.target_text}"`
+          )
+          .join('\n')}\n`
+      : '';
 
   // 3. Neighboring context: previous 2 + next 1 segments
   const resolvedPrev: Segment[] =
@@ -207,7 +221,7 @@ Zorunlu Kurallar:
 - Satır içi etiketleri ve yer tutucuları (<g>, </g>, <x/>, <ph>, [1], [/1], {0}, {name}, {{var}}, %s, %1$s, <b>, <i>, \\n vb.) aynen koru.
 - Eşleşen zorunlu sözlükçe terimlerini doğru Türkçe ek/çekimle kullan; yasaklı terimleri kesinlikle kullanma.
 - Verilen TM örneklerinin üslubunu ve terminolojisini referans al.
-${toneBlock}${contextBlock}${commentBlock}${charLimitBlock}${glossaryBlock}${forbiddenBlock}${computedTmBlock}${tagsBlock}
+${toneBlock}${contextBlock}${commentBlock}${charLimitBlock}${glossaryBlock}${forbiddenBlock}${computedTmBlock}${liveDocsBlock}${tagsBlock}
 Çevrilecek Kaynak Segment:
 """
 ${current.source}
@@ -277,6 +291,12 @@ export async function preTranslateSegmentWithContext({
     tmMatches = [];
   }
 
+  const liveDocMatches = settings.useLiveDocs
+    ? await searchLiveDocs(current.source, 50, 3, sourceLang, targetLang).catch(
+        () => []
+      )
+    : [];
+
   const { matchedApproved } = matchGlossaryTermsForSource(
     current.source,
     glossaryTerms,
@@ -289,6 +309,7 @@ export async function preTranslateSegmentWithContext({
     nextSeg,
     glossaryTerms,
     tmMatches,
+    liveDocMatches,
     toneProfile: effectiveTone,
     srcLangLabel,
     tgtLangLabel,

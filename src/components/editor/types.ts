@@ -68,6 +68,8 @@ export interface SideBySideEditorProps {
   // ISO 17100 work mode & revision state
   workMode: WorkMode;
   onWorkModeChange: (mode: WorkMode) => void;
+  /** Markdown layout; tells which sentences share a paragraph. */
+  mdTemplate?: string;
   revisionBaselines?: Record<string, RevisionBaseline>;
   reviewedSegmentIds?: Record<string, boolean>;
   onAcceptChanges: (segmentIds: string[]) => void;
