@@ -95,7 +95,7 @@ export function StatusBar({
     <footer
       aria-label="Durum çubuğu"
       data-testid="cockpit-status-bar"
-      className="sticky bottom-0 z-20 flex h-[var(--lg-statusbar-height)] shrink-0 flex-col border-t border-line-subtle bg-subtle"
+      className="sticky bottom-0 z-20 flex h-[var(--hm-statusbar-height)] shrink-0 flex-col border-t border-line-subtle bg-subtle"
     >
       {/* Ultra-slim 2px Progress Hairline along top of StatusBar */}
       <div

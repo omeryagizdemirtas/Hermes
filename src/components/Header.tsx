@@ -142,7 +142,7 @@ export function Header({
   };
 
   return (
-    <header className="sticky top-0 z-30 h-[var(--lg-header-height)] border-b border-line-subtle bg-header">
+    <header className="sticky top-0 z-30 h-[var(--hm-header-height)] border-b border-line-subtle bg-header">
       <div className="flex h-full items-center justify-between gap-2.5 px-3">
         {/* Left: Hermes Brand Lockup + Compact Inline Project Tabs */}
         <div className="flex min-w-0 flex-1 items-center gap-2.5">

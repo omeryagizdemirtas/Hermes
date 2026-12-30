@@ -321,7 +321,7 @@ export default function App() {
         onDownloadMqmHtml={() => void exportFlow.handleExportMqmHtml()}
       />
 
-      <div className="flex min-h-[calc(100vh-var(--lg-shell-offset))]">
+      <div className="flex min-h-[calc(100vh-var(--hm-shell-offset))]">
         <Sidebar
           activeSection={activeSection}
           onSelectSection={handleSelectNavSection}

@@ -24,7 +24,7 @@ export function SegmentSourceCell({
   return (
     <div
       data-segment-source-id={segment.id}
-      className="min-w-0 break-words px-1 py-1 text-[14.5px] font-normal leading-[var(--lg-editor-line-height)] text-fg"
+      className="min-w-0 break-words px-1 py-1 text-[14.5px] font-normal leading-[var(--hm-editor-line-height)] text-fg"
     >
       {(segment.meta?.keyPath ||
         segment.meta?.unitId ||

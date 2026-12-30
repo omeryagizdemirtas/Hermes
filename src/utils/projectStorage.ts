@@ -4,10 +4,8 @@ import type { Project } from '../types/qa';
 import { arrayBufferToBase64, base64ToArrayBuffer } from './downloadUtils';
 
 export const PROJECT_STORAGE_KEYS = {
-  legacyGlossary: 'lingoguard_glossary_text',
-  projects: 'lingoguard_projects_v2',
-  activeProjectId: 'lingoguard_active_project_id',
-  migratedFlag: 'lingoguard_projects_migrated_v1',
+  projects: 'hermes_projects_v2',
+  activeProjectId: 'hermes_active_project_id',
 } as const;
 
 const DOCX_MIME_TYPE =
@@ -31,7 +29,6 @@ interface ProjectBlobPayload {
 export interface LoadedProjectsResult {
   projects: Project[];
   activeProjectId: string;
-  migratedCount: number;
 }
 
 // In-memory store for DOCX binary archives (avoids re-reading SQLite during the active session)
@@ -72,7 +69,7 @@ function stripBinaryOfficePayloadForJson(project: Project): Project {
   return project;
 }
 
-function readLegacyLocalProjects(): {
+function readLocalProjects(): {
   projects: Project[];
   activeProjectId: string | null;
 } | null {
@@ -91,9 +88,9 @@ function readLegacyLocalProjects(): {
 }
 
 export function loadProjectsSyncFallback(
-  createDefaultProject: (name: string, glossaryText?: string) => Project
+  createDefaultProject: (name: string) => Project
 ): LoadedProjectsResult {
-  const local = readLegacyLocalProjects();
+  const local = readLocalProjects();
   if (local) {
     const activeProjectId = local.projects.some(
       (p) => p.id === local.activeProjectId
@@ -103,23 +100,13 @@ export function loadProjectsSyncFallback(
     return {
       projects: local.projects,
       activeProjectId,
-      migratedCount: 0,
     };
   }
 
-  let legacyGlossary = '';
-  try {
-    legacyGlossary =
-      localStorage.getItem(PROJECT_STORAGE_KEYS.legacyGlossary) ?? '';
-  } catch {
-    legacyGlossary = '';
-  }
-
-  const initial = createDefaultProject('Proje 1', legacyGlossary);
+  const initial = createDefaultProject('Proje 1');
   return {
     projects: [initial],
     activeProjectId: initial.id,
-    migratedCount: 0,
   };
 }
 
@@ -217,7 +204,7 @@ export async function loadProjectBlob(
 }
 
 export async function loadAllProjectsFromStorage(
-  createDefaultProject: (name: string, glossaryText?: string) => Project
+  createDefaultProject: (name: string) => Project
 ): Promise<LoadedProjectsResult> {
   if (!isTauriRuntime()) {
     return loadProjectsSyncFallback(createDefaultProject);
@@ -246,63 +233,17 @@ export async function loadAllProjectsFromStorage(
     return {
       projects: parsedProjects,
       activeProjectId,
-      migratedCount: 0,
-    };
-  }
-
-  // SQLite is empty: attempt one-time automatic migration from legacy localStorage
-  const legacy = readLegacyLocalProjects();
-  if (legacy && legacy.projects.length > 0) {
-    const activeProjectId = legacy.projects.some(
-      (p) => p.id === legacy.activeProjectId
-    )
-      ? (legacy.activeProjectId as string)
-      : legacy.projects[0].id;
-
-    const cleanedProjects: Project[] = [];
-    for (let i = 0; i < legacy.projects.length; i++) {
-      const proj = legacy.projects[i];
-      await saveProjectToStorage(proj, i);
-      cleanedProjects.push(stripBinaryOfficePayloadForJson(proj));
-    }
-
-    await saveProjectsOrderToStorage(
-      cleanedProjects.map((p) => p.id),
-      activeProjectId
-    );
-
-    try {
-      localStorage.setItem(PROJECT_STORAGE_KEYS.migratedFlag, 'true');
-      localStorage.removeItem(PROJECT_STORAGE_KEYS.projects);
-      localStorage.removeItem(PROJECT_STORAGE_KEYS.activeProjectId);
-    } catch {
-      // ignore cleanup errors if localStorage is restricted
-    }
-
-    return {
-      projects: cleanedProjects,
-      activeProjectId,
-      migratedCount: cleanedProjects.length,
     };
   }
 
   // Brand-new workspace: seed initial project in SQLite
-  let legacyGlossary = '';
-  try {
-    legacyGlossary =
-      localStorage.getItem(PROJECT_STORAGE_KEYS.legacyGlossary) ?? '';
-  } catch {
-    legacyGlossary = '';
-  }
-
-  const initial = createDefaultProject('Proje 1', legacyGlossary);
+  const initial = createDefaultProject('Proje 1');
   await saveProjectToStorage(initial, 0);
   await saveProjectsOrderToStorage([initial.id], initial.id);
 
   return {
     projects: [initial],
     activeProjectId: initial.id,
-    migratedCount: 0,
   };
 }
 

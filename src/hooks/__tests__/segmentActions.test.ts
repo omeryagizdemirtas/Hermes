@@ -37,7 +37,7 @@ beforeEach(() => {
     confirmedSegmentIds: {},
     updatedAt: 1,
   };
-  const store = new Map([['lingoguard_projects_v2', JSON.stringify([project])]]);
+  const store = new Map([['hermes_projects_v2', JSON.stringify([project])]]);
   Object.defineProperty(globalThis, 'localStorage', {
     configurable: true,
     value: {

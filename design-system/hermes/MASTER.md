@@ -25,7 +25,7 @@ Single-family UI + heading stack (**Inter**, offline-bundled via `@fontsource/in
 |---|---|---|---|---|
 | Page title | `text-page` | 18px / 24px | 600 (`-0.01em`) | Top-level view titles (`AnalysisView`, `SettingsView`, etc.) |
 | Section / panel title | `text-section` | 14px / 20px | 600 | Panel headers, modal titles, settings groups |
-| Segment text (source & target) | `--lg-editor-font-size` / `text-body` | 14–14.5px / 1.57–1.62 | 400 | Source column & CodeMirror 6 `.cm-editor` (always linked to same token) |
+| Segment text (source & target) | `--hm-editor-font-size` / `text-body` | 14–14.5px / 1.57–1.62 | 400 | Source column & CodeMirror 6 `.cm-editor` (always linked to same token) |
 | UI base | `text-ui` | 13px / 18px | 400–500 | Buttons, selects, menus, inputs, nav items |
 | Meta / table / issue list | `text-meta` | 12px / 16px | 400–500 (`tabular-nums`) | Data tables, project tabs, counts, issue feed metadata |
 | Micro label | `text-micro` | 11px / 14px | 600 (`+0.02em`) | Sticky column headers, menu group labels, compact chips |
@@ -39,9 +39,9 @@ Single-family UI + heading stack (**Inter**, offline-bundled via `@fontsource/in
 
 | Region / Component | Spec | Token / Utility |
 |---|---|---|
-| Top header | **44px** solid surface + 1px bottom hairline (no backdrop blur) | `h-11` / `--lg-header-height: 44px` |
-| Project tab strip | **32px** + 2px progress hairline | `h-8` + `h-[2px]` (`--lg-shell-offset: 78px`) |
-| Sidebar rail | **48px** collapsed / **200px** expanded; 32px (`h-8`) nav rows | `sticky top-[var(--lg-header-height)]` |
+| Top header | **44px** solid surface + 1px bottom hairline (no backdrop blur) | `h-11` / `--hm-header-height: 44px` |
+| Project tab strip | **32px** + 2px progress hairline | `h-8` + `h-[2px]` (`--hm-shell-offset: 78px`) |
+| Sidebar rail | **48px** collapsed / **200px** expanded; 32px (`h-8`) nav rows | `sticky top-[var(--hm-header-height)]` |
 | Editor toolbar | **36px** compact row with hairline-divided segmented groups | `min-h-9` |
 | Grid / table column header | **28px** sticky header, `text-micro` | `h-7` |
 | Control heights | `xs` 22px (`h-5.5`) · `sm` 24px (`h-6`) · **`md` 28px (`h-7`, default)** · `lg` 32px (`h-8`) | Uniform across header, toolbars, filters |
@@ -58,14 +58,14 @@ All normal body and secondary text maintains **>= 4.5:1** contrast against both 
 ### Neutrals & Accent
 | Role | Light (`[data-theme="light"]`) | Dark (`[data-theme="dark"]`) | Token |
 |---|---|---|---|
-| Canvas | `#F7F8FA` | `#121418` | `--lg-bg-canvas` / `bg-canvas` |
-| Surface | `#FFFFFF` | `#171A21` | `--lg-bg-surface` / `bg-surface` |
-| Subtle | `#F2F4F7` | `#14171D` | `--lg-bg-subtle` / `bg-subtle` |
-| Muted | `#E4E7EC` | `#232834` | `--lg-bg-muted` / `bg-muted` |
-| Hairline subtle / default / strong | `#E4E7EC` / `#D0D5DD` / `#8A94A6` | `#626C7E` / `#747F94` / `#8D98AC` | `--lg-border-*` / `border-line*` |
-| Text primary / secondary / muted / subtle | `#0F172A` / `#344054` / `#475467` / `#5D6B82` | `#EAECEF` / `#CDD4DF` / `#9CA7B9` / `#8894A8` | `--lg-fg-*` / `text-fg*` |
-| Primary Accent (Cobalt) | `#1849C6` (hover `#133BA3`, soft `#EEF4FF`) | `#265AD6` (fg `#8BB4FA`, soft `rgba(75,131,245,0.14)`) | `--lg-accent*` / `*-accent*` |
-| Keyboard Focus Ring | `2px solid #1849C6` (`offset: 1px`) | `2px solid #8BB4FA` (`offset: 1px`) | `--lg-focus-ring` |
+| Canvas | `#F7F8FA` | `#121418` | `--hm-bg-canvas` / `bg-canvas` |
+| Surface | `#FFFFFF` | `#171A21` | `--hm-bg-surface` / `bg-surface` |
+| Subtle | `#F2F4F7` | `#14171D` | `--hm-bg-subtle` / `bg-subtle` |
+| Muted | `#E4E7EC` | `#232834` | `--hm-bg-muted` / `bg-muted` |
+| Hairline subtle / default / strong | `#E4E7EC` / `#D0D5DD` / `#8A94A6` | `#626C7E` / `#747F94` / `#8D98AC` | `--hm-border-*` / `border-line*` |
+| Text primary / secondary / muted / subtle | `#0F172A` / `#344054` / `#475467` / `#5D6B82` | `#EAECEF` / `#CDD4DF` / `#9CA7B9` / `#8894A8` | `--hm-fg-*` / `text-fg*` |
+| Primary Accent (Cobalt) | `#1849C6` (hover `#133BA3`, soft `#EEF4FF`) | `#265AD6` (fg `#8BB4FA`, soft `rgba(75,131,245,0.14)`) | `--hm-accent*` / `*-accent*` |
+| Keyboard Focus Ring | `2px solid #1849C6` (`offset: 1px`) | `2px solid #8BB4FA` (`offset: 1px`) | `--hm-focus-ring` |
 
 ### MQM 2.0 / ISO 5060 Severity Ramp
 Always pair color with its icon and label/weight (`×25`, `×5`, `×1`):
@@ -99,11 +99,11 @@ Render as **8×8 squares (`rounded-xs`)** next to band text labels and reuse in 
 ## 5. Shape, Motion, Z-Index & Accessibility
 
 - **Radii:** tag chip / swatch `2px` (`rounded-xs`) · controls / badges `4px` (`rounded-control` / `rounded-badge`) · popovers / cards `6px` (`rounded-card`) · modals `8px` (`rounded-modal`). **No pill shapes or `rounded-full` status dots.**
-- **Motion:** `120ms` (`--lg-duration-fast`) hover/press, `160ms` (`--lg-duration-base`) panels/drawers, `cubic-bezier(0.22, 1, 0.36, 1)` (`--lg-ease-out`). Explicit properties only (`.ui-transition`, never `transition-all`). Zero transforms on segment rows. Honor `prefers-reduced-motion: reduce`.
+- **Motion:** `120ms` (`--hm-duration-fast`) hover/press, `160ms` (`--hm-duration-base`) panels/drawers, `cubic-bezier(0.22, 1, 0.36, 1)` (`--hm-ease-out`). Explicit properties only (`.ui-transition`, never `transition-all`). Zero transforms on segment rows. Honor `prefers-reduced-motion: reduce`.
 - **Z-Index Scale:** base `0` · sticky headers `10` · sidebar `20` · top header `30` · menus/popovers/tooltips `40` · modals & drag overlay `50` · toasts `60` · inline editor autocomplete `70`.
 - **Keyboard & Focus (WCAG 2.2 AA):**
-  - Global `:focus-visible` 2px solid ring (`--lg-focus-ring`, 1px offset); `.cm-content` uses its target container border instead.
-  - `scroll-padding-top: var(--lg-header-height)` on `:root` so sticky headers never obscure keyboard focus.
+  - Global `:focus-visible` 2px solid ring (`--hm-focus-ring`, 1px offset); `.cm-content` uses its target container border instead.
+  - `scroll-padding-top: var(--hm-header-height)` on `:root` so sticky headers never obscure keyboard focus.
   - Compact flex rows use `min-w-0 whitespace-nowrap truncate` for labels and `shrink-0` for icons/dismiss buttons (never clip fixed-height rows with `overflow-hidden`).
 
 ---

@@ -767,8 +767,8 @@ export function SideBySideEditor({
     <section
       className={`bg-surface ${
         hasVisibleRows
-          ? 'flex h-[72vh] flex-col lg:h-[calc(100vh-var(--lg-shell-offset))]'
-          : 'min-h-[calc(100vh-var(--lg-shell-offset))]'
+          ? 'flex h-[72vh] flex-col lg:h-[calc(100vh-var(--hm-shell-offset))]'
+          : 'min-h-[calc(100vh-var(--hm-shell-offset))]'
       }`}
     >
       <EditorToolbar

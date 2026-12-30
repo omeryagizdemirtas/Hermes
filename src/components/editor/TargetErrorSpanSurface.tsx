@@ -111,7 +111,7 @@ export function TargetErrorSpanSurface({
         aria-label="Hata işaretleme (Error Span) hedef metin alanı"
         onMouseUp={captureSelection}
         onKeyUp={captureSelection}
-        className="min-h-[56px] w-full cursor-text select-text whitespace-pre-wrap break-words rounded-control border border-dashed border-accent-border bg-input px-3 py-2 text-[14.5px] font-normal leading-[var(--lg-editor-line-height)] text-fg transition hover:border-accent"
+        className="min-h-[56px] w-full cursor-text select-text whitespace-pre-wrap break-words rounded-control border border-dashed border-accent-border bg-input px-3 py-2 text-[14.5px] font-normal leading-[var(--hm-editor-line-height)] text-fg transition hover:border-accent"
       >
         {targetText.trim().length === 0 ? (
           <span className="select-none text-xs italic text-fg-subtle">

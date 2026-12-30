@@ -148,7 +148,7 @@ export function TmPanel({
               }
               title={
                 isSqlite
-                  ? 'Yerel SQLite WAL (1W/4R) + FTS5 Trigram motoru aktif (lingoguard_tm.db)'
+                  ? 'Yerel SQLite WAL (1W/4R) + FTS5 Trigram motoru aktif (hermes_tm.db)'
                   : 'Tarayıcı geliştirme modu (localStorage yedeği)'
               }
             >

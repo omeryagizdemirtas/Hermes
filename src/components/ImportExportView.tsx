@@ -271,7 +271,7 @@ export function ImportExportView({
                 onChange={(e) => onSourceChange(e.target.value)}
                 rows={9}
                 placeholder="Kaynak metni buraya yazın veya yapıştırın..."
-                className="w-full resize-y rounded-control border border-line bg-input p-3.5 text-[14.5px] font-normal leading-[var(--lg-editor-line-height)] text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
+                className="w-full resize-y rounded-control border border-line bg-input p-3.5 text-[14.5px] font-normal leading-[var(--hm-editor-line-height)] text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
               />
             </div>
 
@@ -294,7 +294,7 @@ export function ImportExportView({
                 onChange={(e) => onTargetChange(e.target.value)}
                 rows={9}
                 placeholder="Hedef çeviriyi buraya yazın veya yapıştırın..."
-                className="w-full resize-y rounded-control border border-line bg-input p-3.5 text-[14.5px] font-normal leading-[var(--lg-editor-line-height)] text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
+                className="w-full resize-y rounded-control border border-line bg-input p-3.5 text-[14.5px] font-normal leading-[var(--hm-editor-line-height)] text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-ring"
               />
             </div>
           </div>

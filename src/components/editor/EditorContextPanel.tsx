@@ -194,7 +194,7 @@ export function EditorContextPanel({
 
   return (
     <div className="min-w-0">
-      <aside className="flex flex-col overflow-hidden border-t border-line-subtle bg-surface lg:sticky lg:top-[var(--lg-header-height)] lg:h-[calc(100vh-var(--lg-shell-offset))] lg:border-l lg:border-t-0">
+      <aside className="flex flex-col overflow-hidden border-t border-line-subtle bg-surface lg:sticky lg:top-[var(--hm-header-height)] lg:h-[calc(100vh-var(--hm-shell-offset))] lg:border-l lg:border-t-0">
         {/* Compact 36px Tab Header (aligns flush with 36px EditorToolbar) */}
         <div className="flex h-9 shrink-0 items-stretch border-b border-line-subtle bg-surface px-1.5">
           <div

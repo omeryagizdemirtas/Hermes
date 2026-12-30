@@ -192,7 +192,7 @@ describe('fileFormats round-trip', () => {
   it('round-trips .json preserving nested keys, dot keys, arrays, and non-string primitives', async () => {
     const originalObj = {
       app: {
-        title: 'LingoGuard Studio',
+        title: 'Hermes Studio',
         version: 2,
         beta: false,
         nullable: null,
@@ -216,7 +216,7 @@ describe('fileFormats round-trip', () => {
     ]);
 
     const targets = [
-      'LingoGuard Stüdyo',
+      'Hermes Stüdyo',
       'Kaydet',
       'İptal',
       'Hesabınıza giriş yapın',
@@ -240,7 +240,7 @@ describe('fileFormats round-trip', () => {
     expect(parsedOut.app.version).toBe(2);
     expect(parsedOut.app.beta).toBe(false);
     expect(parsedOut.app.nullable).toBeNull();
-    expect(parsedOut.app.title).toBe('LingoGuard Stüdyo');
+    expect(parsedOut.app.title).toBe('Hermes Stüdyo');
     expect(parsedOut.app.actions).toEqual(['Kaydet', 'İptal']);
     expect(parsedOut['auth.login.title']).toBe('Hesabınıza giriş yapın');
 
@@ -263,7 +263,7 @@ describe('fileFormats round-trip', () => {
   <file original="ui.ts" source-language="en-US" target-language="tr-TR" datatype="plaintext">
     <body>
       <trans-unit id="welcome_msg">
-        <source>Welcome to LingoGuard</source>
+        <source>Welcome to Hermes</source>
       </trans-unit>
       <trans-unit id="terms_notice">
         <source>Read terms &amp; conditions</source>
@@ -280,7 +280,7 @@ describe('fileFormats round-trip', () => {
     expect(imported.importedFile.format).toBe('xliff');
     expect(imported.segments).toHaveLength(2);
     expect(imported.segments[0]).toMatchObject({
-      source: 'Welcome to LingoGuard',
+      source: 'Welcome to Hermes',
       target: '',
       meta: { unitId: 'welcome_msg', xliffVersion: '1.2', xliffOrderIndex: 0 },
     });
@@ -291,7 +291,7 @@ describe('fileFormats round-trip', () => {
     });
 
     const translated: Segment[] = [
-      { ...imported.segments[0], target: "LingoGuard'a hoş geldiniz" },
+      { ...imported.segments[0], target: "Hermes'e hoş geldiniz" },
       { ...imported.segments[1], target: 'Şartlar & koşulları okuyun' },
     ];
 
@@ -309,8 +309,8 @@ describe('fileFormats round-trip', () => {
 
     expect(reimported.segments).toHaveLength(2);
     expect(reimported.segments[0]).toMatchObject({
-      source: 'Welcome to LingoGuard',
-      target: "LingoGuard'a hoş geldiniz",
+      source: 'Welcome to Hermes',
+      target: "Hermes'e hoş geldiniz",
       meta: { unitId: 'welcome_msg', xliffVersion: '1.2' },
     });
     expect(reimported.segments[1]).toMatchObject({
@@ -379,7 +379,7 @@ describe('fileFormats round-trip', () => {
   <w:body>
     <w:p>
       <w:pPr><w:jc w:val="left"/></w:pPr>
-      <w:r><w:t>Welcome to LingoGuard</w:t></w:r>
+      <w:r><w:t>Welcome to Hermes</w:t></w:r>
     </w:p>
     <w:p>
       <w:r><w:t xml:space="preserve">Please read </w:t></w:r>
@@ -400,14 +400,14 @@ describe('fileFormats round-trip', () => {
 
     expect(imported.importedFile.format).toBe('docx');
     expect(imported.segments).toHaveLength(2);
-    expect(imported.segments[0].source).toBe('Welcome to LingoGuard');
+    expect(imported.segments[0].source).toBe('Welcome to Hermes');
     expect(imported.segments[1].source).toBe(
       'Please read [1]important terms[/1] carefully.'
     );
     expect(imported.segments[1].meta?.docxTags?.['1']).toContain('w:b');
 
     const translated: Segment[] = [
-      { ...imported.segments[0], target: 'LingoGuard uygulamasına hoş geldiniz' },
+      { ...imported.segments[0], target: 'Hermes uygulamasına hoş geldiniz' },
       {
         ...imported.segments[1],
         target: 'Lütfen [1]önemli şartları[/1] dikkatlice okuyun.',
@@ -443,7 +443,7 @@ describe('fileFormats round-trip', () => {
         .map((t) => t.textContent ?? '')
         .join('');
     expect(getParagraphText(paragraphs[0])).toBe(
-      'LingoGuard uygulamasına hoş geldiniz'
+      'Hermes uygulamasına hoş geldiniz'
     );
     expect(getParagraphText(paragraphs[1])).toBe(
       'Lütfen önemli şartları dikkatlice okuyun.'
@@ -465,7 +465,7 @@ describe('fileFormats round-trip', () => {
       )
     );
     expect(reimported.segments[0].source).toBe(
-      'LingoGuard uygulamasına hoş geldiniz'
+      'Hermes uygulamasına hoş geldiniz'
     );
     expect(reimported.segments[1].source).toBe(
       'Lütfen [1]önemli şartları[/1] dikkatlice okuyun.'
