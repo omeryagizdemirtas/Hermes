@@ -34,6 +34,15 @@ import {
   type TmContextRecord,
 } from './utils/analysisUtils';
 import { applyRawTextEdit } from './utils/rawTextEdit';
+import { WebLookupDialog } from './components/WebLookupDialog';
+import { openWebLookup } from './services/webLookupService';
+import {
+  NDA_WEB_LOOKUP_MESSAGE,
+  buildLookupUrl,
+  cleanLookupQuery,
+  usableSources,
+  type WebSource,
+} from './utils/webLookup';
 import { useLiveDocs } from './hooks/useLiveDocs';
 import { getWorkMode } from './utils/revision';
 import { buildSegments } from './utils/segmenter';
@@ -48,6 +57,8 @@ export default function App() {
   const [pendingReset, setPendingReset] = useState<'sample' | 'clear' | null>(
     null
   );
+
+  const [lookupQuery, setLookupQuery] = useState<string | null>(null);
 
   const { toastState, showToast, dismissToast } = useToast();
   const settings = useAppSettings({ showToast });
@@ -299,6 +310,31 @@ export default function App() {
     [tm.setConcordanceQuery, tm.tmSearchInputRef]
   );
 
+  const lookupPair = { source: proj.sourceLang, target: proj.targetLang };
+
+  const openLookupSources = useEventCallback(
+    (sources: WebSource[], query: string) => {
+      const urls = sources.flatMap((s) => buildLookupUrl(s, query, lookupPair) ?? []);
+      setLookupQuery(null);
+      openWebLookup(urls, proj.activeLocalOnly).catch((err: unknown) =>
+        showToast(err instanceof Error ? err.message : String(err), 'error')
+      );
+    }
+  );
+
+  const handleWebLookup = useEventCallback((query: string) => {
+    if (proj.activeLocalOnly) {
+      showToast(NDA_WEB_LOOKUP_MESSAGE, 'error');
+      return;
+    }
+    const usable = usableSources(settings.webLookup, lookupPair);
+    if (settings.webLookup.openAllDirectly && cleanLookupQuery(query) && usable.length > 0) {
+      openLookupSources(usable, query);
+    } else {
+      setLookupQuery(query);
+    }
+  });
+
   useGlobalEditorShortcuts({
     bindings: settings.shortcutBindings,
     isEditorActive: activeSection === 'editor',
@@ -323,6 +359,7 @@ export default function App() {
       void qa.handleRunQa();
     }, [qa.handleRunQa]),
     onOpenConcordance: handleOpenConcordance,
+    onWebLookup: handleWebLookup,
     onApplyTmTarget: tm.handleApplyTmTarget,
     onNotify: showToast,
   });
@@ -707,6 +744,8 @@ export default function App() {
 
             {activeSection === 'settings' && (
               <SettingsView
+                webLookup={settings.webLookup}
+                onSaveWebLookup={settings.handleSaveWebLookup}
                 activeTab={settings.settingsTab}
                 onTabChange={settings.setSettingsTab}
                 aiSettings={settings.aiSettings}
@@ -818,6 +857,21 @@ export default function App() {
           else if (action === 'clear') handleClearAll();
         }}
       />
+
+      {lookupQuery !== null && (
+        <WebLookupDialog
+          initialQuery={lookupQuery}
+          settings={settings.webLookup}
+          pair={lookupPair}
+          localOnly={proj.activeLocalOnly}
+          onOpen={openLookupSources}
+          onOpenSettings={() => {
+            setLookupQuery(null);
+            openSettingsAtTab('qa-editor');
+          }}
+          onClose={() => setLookupQuery(null)}
+        />
+      )}
 
       <AppOverlays
         isDraggingFile={fileImport.isDraggingFile}

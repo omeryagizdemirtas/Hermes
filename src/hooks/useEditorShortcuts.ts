@@ -1,6 +1,8 @@
 import { useCallback, useEffect, type RefObject } from 'react';
+import { EditorView } from '@codemirror/view';
 import type { TargetEditorHandle } from '../components/editor/AtomicTargetEditor';
 import type { Segment, TmMatch } from '../types/qa';
+import { cleanLookupQuery, wordAt } from '../utils/webLookup';
 import {
   resolveShortcutAction,
   TM_INSERT_ACTION_IDS,
@@ -89,11 +91,30 @@ export function getSelectedTextWithOrigin(): SelectedTextInfo {
   return { text: '', origin: 'other' };
 }
 
+/** What to look up on the web: the selection, or the word at the caret. */
+export function getLookupQuery(): string {
+  const { text } = getSelectedTextWithOrigin();
+  if (text) return cleanLookupQuery(text);
+  const activeEl = document.activeElement;
+  if (
+    activeEl instanceof HTMLTextAreaElement ||
+    (activeEl instanceof HTMLInputElement && activeEl.type !== 'password')
+  ) {
+    return wordAt(activeEl.value, activeEl.selectionStart ?? 0);
+  }
+  const editor =
+    activeEl instanceof HTMLElement ? EditorView.findFromDOM(activeEl) : null;
+  return editor
+    ? wordAt(editor.state.doc.toString(), editor.state.selection.main.head)
+    : '';
+}
+
 const GLOBAL_WORKSPACE_ACTIONS: readonly ShortcutActionId[] = [
   'toggle_guide',
   'toggle_sidebar',
   'run_qa',
   'concordance',
+  'web_lookup',
 ];
 
 const EDITOR_MODAL_ACTIONS: readonly ShortcutActionId[] = [
@@ -136,6 +157,7 @@ export interface UseGlobalEditorShortcutsOptions {
   onToggleSidebar: () => void;
   onRunQa: () => void;
   onOpenConcordance: (selectedText: string) => void;
+  onWebLookup: (query: string) => void;
   onApplyTmTarget: (targetText: string, label?: string) => void;
   onNotify?: (msg: string, variant?: 'success' | 'error' | 'info') => void;
 }
@@ -155,6 +177,7 @@ export function useGlobalEditorShortcuts({
   onToggleSidebar,
   onRunQa,
   onOpenConcordance,
+  onWebLookup,
   onApplyTmTarget,
   onNotify,
 }: UseGlobalEditorShortcutsOptions): void {
@@ -196,6 +219,11 @@ export function useGlobalEditorShortcuts({
           e.preventDefault();
           const { text } = getSelectedTextWithOrigin();
           onOpenConcordance(text);
+          return;
+        }
+        if (globalAction === 'web_lookup') {
+          e.preventDefault();
+          onWebLookup(getLookupQuery());
           return;
         }
       }
@@ -259,6 +287,7 @@ export function useGlobalEditorShortcuts({
     onToggleSidebar,
     onRunQa,
     onOpenConcordance,
+    onWebLookup,
     onApplyTmTarget,
     onNotify,
   ]);

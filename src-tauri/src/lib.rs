@@ -6,6 +6,7 @@ mod projects;
 mod secrets;
 mod text_norm;
 mod tm;
+mod weblookup;
 
 use db::DbPool;
 use export::save_export_file;
@@ -24,6 +25,7 @@ use secrets::{delete_api_key, get_api_key_status, has_api_key, save_api_key};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 use tauri::{Emitter, Manager, WebviewWindow, WindowEvent};
+use weblookup::open_web_lookup;
 use tm::{
     init_tm_schema_and_migrate, tm_batch_best_scores, tm_bulk_upsert, tm_concordance_search,
     tm_count, tm_delete, tm_fuzzy_search, tm_list_all, tm_search_concordance, tm_search_fuzzy,
@@ -161,6 +163,7 @@ pub fn run() {
             llm_semantic_qa,
             llm_list_local_models,
             llm_test_connection,
+            open_web_lookup,
         ])
         .run(tauri::generate_context!())
         .expect("error while building tauri application");

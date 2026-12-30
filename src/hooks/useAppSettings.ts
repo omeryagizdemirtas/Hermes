@@ -30,6 +30,12 @@ import {
   type ShortcutProfileId,
 } from '../utils/shortcutProfiles';
 
+import {
+  loadWebLookupSettings,
+  saveWebLookupSettings,
+  type WebLookupSettings,
+} from '../utils/webLookup';
+
 export type NotifyFn = (
   msg: string,
   variant?: 'success' | 'error' | 'info',
@@ -186,6 +192,9 @@ export function useAppSettings({ showToast }: UseAppSettingsOptions) {
   const [personalDictionary, setPersonalDictionary] = useState<string[]>(
     loadInitialPersonalDictionary
   );
+  const [webLookup, setWebLookup] = useState<WebLookupSettings>(
+    loadWebLookupSettings
+  );
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('qa-editor');
 
   const shortcutBindings = useMemo(
@@ -332,6 +341,11 @@ export function useAppSettings({ showToast }: UseAppSettingsOptions) {
     }
   }, []);
 
+  const handleSaveWebLookup = useCallback((next: WebLookupSettings) => {
+    setWebLookup(next);
+    saveWebLookupSettings(next);
+  }, []);
+
   const handleSelectShortcutProfile = useCallback(
     (profileId: ShortcutProfileId) => {
       const next: ShortcutConfig = { profileId, overrides: {} };
@@ -416,6 +430,8 @@ export function useAppSettings({ showToast }: UseAppSettingsOptions) {
     shortcutBindings,
     shortcutConflicts,
     hasCustomShortcuts,
+    webLookup,
+    handleSaveWebLookup,
     settingsTab,
     setSettingsTab,
     handleSaveAiSettings,

@@ -29,6 +29,7 @@ import { QaChecklistEditor } from './QaChecklistEditor';
 import { ShortcutSettingsPanel } from './ShortcutSettingsPanel';
 import { SpellDictionaryEditor } from './SpellDictionaryEditor';
 import { SrxSettingsCard } from './SrxSettingsCard';
+import { WebSourcesEditor } from './WebSourcesEditor';
 import {
   AI_TONE_PROFILES,
   DEFAULT_LOCAL_LLM_BASE_URL,
@@ -51,7 +52,11 @@ import type {
   ShortcutProfileId,
 } from '../utils/shortcutProfiles';
 
+import type { WebLookupSettings } from '../utils/webLookup';
+
 interface SettingsViewProps {
+  webLookup: WebLookupSettings;
+  onSaveWebLookup: (next: WebLookupSettings) => void;
   activeTab: SettingsTab;
   onTabChange: (tab: SettingsTab) => void;
   aiSettings: AiSettings;
@@ -84,6 +89,8 @@ interface SettingsViewProps {
 }
 
 export function SettingsView({
+  webLookup,
+  onSaveWebLookup,
   activeTab,
   onTabChange,
   aiSettings,
@@ -604,6 +611,14 @@ export function SettingsView({
                   activeProjectName={activeProjectName}
                   onSavePersonalWords={onSavePersonalDictionary}
                   onSaveProjectWords={onSaveProjectDictionary}
+                />
+              </section>
+
+              <section className="py-5">
+                <WebSourcesEditor
+                  settings={webLookup}
+                  shortcut={shortcutBindings.web_lookup}
+                  onSave={onSaveWebLookup}
                 />
               </section>
 

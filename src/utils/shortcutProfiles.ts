@@ -19,6 +19,7 @@ export type ShortcutActionId =
   | 'peek_source'
   | 'auto_suggest'
   | 'concordance'
+  | 'web_lookup'
   | 'quick_add_term'
   | 'insert_tm_1'
   | 'insert_tm_2'
@@ -225,6 +226,14 @@ export const SHORTCUT_ACTIONS: ShortcutActionMeta[] = [
     scope: 'Genel',
   },
   {
+    id: 'web_lookup',
+    label: 'Web sözlüklerinde ara',
+    description:
+      'Seçili metni, seçim yoksa imleçteki kelimeyi Tureng, TDK gibi kaynaklarda arar. NDA modunda kapalıdır.',
+    category: 'tm_glossary',
+    scope: 'Genel',
+  },
+  {
     id: 'quick_add_term',
     label: 'Hızlı terim ekle',
     description:
@@ -380,6 +389,7 @@ export const SHORTCUT_PRESETS: Record<ShortcutProfileId, ShortcutBindings> = {
     peek_source: 'Alt+K',
     auto_suggest: 'Ctrl+Space',
     concordance: 'F3',
+    web_lookup: 'Ctrl+F3',
     quick_add_term: 'Ctrl+E',
     insert_tm_1: 'Ctrl+1',
     insert_tm_2: 'Ctrl+2',
@@ -410,6 +420,7 @@ export const SHORTCUT_PRESETS: Record<ShortcutProfileId, ShortcutBindings> = {
     peek_source: 'Alt+K',
     auto_suggest: 'Ctrl+Space',
     concordance: 'F3',
+    web_lookup: 'Ctrl+F3',
     quick_add_term: 'Ctrl+Shift+F2',
     insert_tm_1: 'Ctrl+1',
     insert_tm_2: 'Ctrl+2',
@@ -440,6 +451,7 @@ export const SHORTCUT_PRESETS: Record<ShortcutProfileId, ShortcutBindings> = {
     peek_source: 'Alt+K',
     auto_suggest: 'Ctrl+Space',
     concordance: 'Ctrl+K',
+    web_lookup: 'Ctrl+F3',
     quick_add_term: 'Ctrl+E',
     insert_tm_1: 'Ctrl+1',
     insert_tm_2: 'Ctrl+2',
