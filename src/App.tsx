@@ -6,6 +6,7 @@ import { EmptySegmentsExportModal } from './components/EmptySegmentsExportModal'
 import { GlossaryView } from './components/GlossaryView';
 import { GuideView } from './components/GuideView';
 import { Header } from './components/Header';
+import { FileProblemsDialog, ImportChoiceDialog } from './components/ImportDialogs';
 import { ImportExportView } from './components/ImportExportView';
 import { StatusBar } from './components/layout/StatusBar';
 import { PropagationChoiceModal } from './components/PropagationChoiceModal';
@@ -37,6 +38,7 @@ import {
   buildContextRecordsFromSegments,
   type TmContextRecord,
 } from './utils/analysisUtils';
+import { fileLabels, projectFiles, summarizeFiles } from './utils/projectFiles';
 import { applyRawTextEdit } from './utils/rawTextEdit';
 import { WebLookupDialog } from './components/WebLookupDialog';
 import { openWebLookup } from './services/webLookupService';
@@ -53,6 +55,9 @@ import { useLivePreview } from './hooks/useLivePreview';
 import { useLiveDocs } from './hooks/useLiveDocs';
 import { getWorkMode } from './utils/revision';
 import { buildSegments } from './utils/segmenter';
+
+const IMPORT_ACCEPT =
+  '.docx,.xlsx,.pptx,.resx,.txt,.md,.markdown,.srt,.json,.yaml,.yml,.po,.pot,.xliff,.xlf,.sdlxliff,.mqxliff';
 
 export default function App() {
   // Navigation & layout shell state
@@ -111,12 +116,14 @@ export default function App() {
   const qa = useQaAndAi({
     activeProject: proj.activeProject,
     segments: proj.segments,
+    viewSegments: proj.viewSegments,
     glossaryTerms: proj.glossaryTerms,
     sourceLang: proj.sourceLang,
     targetLang: proj.targetLang,
     activeLocalOnly: proj.activeLocalOnly,
     aiSettings: settings.aiSettings,
     geminiKeyStatus: settings.geminiKeyStatus,
+    deeplKeyStatus: settings.deeplKeyStatus,
     qaEditorSettings: settings.qaEditorSettings,
     globalChecklistRules: settings.globalChecklistRules,
     personalDictionary: settings.personalDictionary,
@@ -209,6 +216,8 @@ export default function App() {
     onResetActiveQa: qa.resetActiveQa,
     onHighlightSegment: proj.setHighlightedSegmentId,
     onSwitchToEditor: () => setActiveSection('editor'),
+    onAddFiles: (projectId, payloads) =>
+      proj.addFiles(projectId, payloads, qa.syncQaAfterStructuralChange),
     onImagesDropped: handleImagesDropped,
     showToast,
   });
@@ -216,6 +225,7 @@ export default function App() {
   const exportFlow = useExportWorkflow({
     activeProject: proj.activeProject,
     segments: proj.segments,
+    viewSegments: proj.viewSegments,
     qaIssues: qa.activeQa.issues,
     sourceLang: proj.sourceLang,
     targetLang: proj.targetLang,
@@ -231,6 +241,7 @@ export default function App() {
   const liveDocs = useLiveDocs({
     activeSegment: proj.activeSegment ?? proj.segments[0] ?? null,
     concordanceQuery: tm.concordanceQuery,
+    memoryIds: tm.tmMemories.memoryIds,
     sourceLang: proj.sourceLang,
     targetLang: proj.targetLang,
     showToast,
@@ -244,6 +255,26 @@ export default function App() {
     theme: settings.resolvedTheme,
     showToast,
   });
+
+  // Kept between edits, so the editor and the analysis do not start over
+  const files = useMemo(
+    () => projectFiles(proj.activeProject),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [proj.activeProject.importedFile, proj.activeProject.files]
+  );
+  const labels = useMemo(() => fileLabels(files), [files]);
+  const fileSummaries = useMemo(
+    () => summarizeFiles(proj.activeProject, proj.segments),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [files, proj.segments, proj.activeProject.confirmedSegmentIds]
+  );
+  const isMultiFile = files.length > 1;
+  const viewErrorSpans = useMemo(() => {
+    const spans = proj.activeProject.errorSpans ?? [];
+    if (!proj.activeFileId) return spans;
+    const shown = new Set(proj.viewSegments.map((s) => s.id));
+    return spans.filter((s) => shown.has(s.segmentId));
+  }, [proj.activeProject.errorSpans, proj.activeFileId, proj.viewSegments]);
 
   const workMode = getWorkMode(proj.activeProject);
   const isRevision = workMode === 'revision';
@@ -428,6 +459,9 @@ export default function App() {
       proj.pendingPropagation !== null ||
       Boolean(fileImport.pendingTxtImport) ||
       Boolean(fileImport.pendingXlsxImport) ||
+      Boolean(fileImport.pendingChoice) ||
+      fileImport.problems.length > 0 ||
+      exportFlow.exportProblems.length > 0 ||
       Boolean(exportFlow.pendingEmptyExport),
     segmentCount: proj.segments.length,
     activeSegment: proj.activeSegment,
@@ -492,7 +526,8 @@ export default function App() {
       <input
         ref={fileImport.fileImportInputRef}
         type="file"
-        accept=".docx,.xlsx,.pptx,.resx,.txt,.md,.markdown,.srt,.json,.yaml,.yml,.po,.pot,.xliff,.xlf,.sdlxliff,.mqxliff"
+        multiple
+        accept={IMPORT_ACCEPT}
         onChange={fileImport.handleFileInputChange}
         className="hidden"
         aria-label="Çeviri dosyası içe aktar"
@@ -519,13 +554,17 @@ export default function App() {
         hasContent={hasContent}
         hasTargetText={hasTargetText}
         hasQaReport={qa.activeQa.hasRunQa}
-        importedFormat={proj.activeProject.importedFile?.format}
+        importedFormat={
+          (isMultiFile ? files.find((f) => f.id === proj.activeFileId) : files[0])?.info.format
+        }
+        fileCount={isMultiFile ? files.length : undefined}
+        onExportAllFiles={() => void exportFlow.handleExportAllFiles()}
         runQaShortcut={settings.shortcutBindings.run_qa}
         onRunQa={() => void qa.handleRunQa()}
         onGeminiButtonClick={qa.handleGeminiButtonClick}
         onCopyTarget={exportFlow.handleCopyTarget}
         onDownloadOriginalFormat={() =>
-          void exportFlow.handleDownloadOriginalFormat()
+          void exportFlow.handleDownloadOriginalFormat(proj.activeFileId ?? undefined)
         }
         onDownloadTxt={() => void exportFlow.handleDownloadTxt()}
         onDownloadMarkdown={() => void exportFlow.handleDownloadMarkdown()}
@@ -571,7 +610,13 @@ export default function App() {
                     onWorkModeChange={proj.handleSetWorkMode}
                     isPreviewOpen={preview.isOpen}
                     onTogglePreview={preview.toggle}
-                    mdTemplate={proj.activeProject.importedFile?.mdTemplate}
+                    files={files}
+                    fileSummaries={isMultiFile ? fileSummaries : undefined}
+                    activeFileId={proj.activeFileId}
+                    onSelectFile={proj.handleSelectFile}
+                    onAddFiles={fileImport.triggerAddFiles}
+                    allSegments={proj.segments}
+                    onFocusSegment={proj.handleFocusSegment}
                     revisionBaselines={proj.activeProject.revisionBaselines}
                     reviewedSegmentIds={proj.activeProject.reviewedSegmentIds}
                     onAcceptChanges={proj.handleAcceptChanges}
@@ -580,7 +625,6 @@ export default function App() {
                       handleCommitProofread(segmentId, proj.activeProject.id)
                     }
                     segmentationMode={proj.activeProject.segmentationMode}
-                    importedFile={proj.activeProject.importedFile}
                     qaEditorSettings={settings.qaEditorSettings}
                     shortcutBindings={settings.shortcutBindings}
                     showInvisibles={settings.showInvisibles}
@@ -601,13 +645,13 @@ export default function App() {
                     onToggleAnnotationMode={() =>
                       setAnnotationMode((prev) => !prev)
                     }
-                    errorSpans={proj.activeProject.errorSpans ?? []}
+                    errorSpans={viewErrorSpans}
                     onAddErrorSpan={proj.handleAddErrorSpan}
                     onDeleteErrorSpan={proj.handleDeleteErrorSpan}
                     sourceLang={proj.sourceLang}
                     targetLang={proj.targetLang}
                     targetLangIso={getLangIso(proj.targetLang)}
-                    segments={proj.segments}
+                    segments={proj.viewSegments}
                     glossaryTerms={proj.glossaryTerms}
                     confirmedSegmentIds={proj.activeProject.confirmedSegmentIds}
                     aiTranslatedSegmentIds={
@@ -668,11 +712,11 @@ export default function App() {
                     activeTab={rightTab}
                     onTabChange={setRightTab}
                     onCollapse={() => setIsRightPanelCollapsed(true)}
-                    segments={proj.segments}
-                    qaIssues={qa.activeQa.issues}
+                    segments={proj.viewSegments}
+                    qaIssues={qa.viewIssues}
                     mqmConfig={proj.activeProject.mqmConfig}
                     onUpdateMqmConfig={proj.handleUpdateMqmConfig}
-                    errorSpans={proj.activeProject.errorSpans ?? []}
+                    errorSpans={viewErrorSpans}
                     onDeleteErrorSpan={proj.handleDeleteErrorSpan}
                     hasRunQa={qa.activeQa.hasRunQa}
                     openQaCount={qa.openQaCount}
@@ -681,6 +725,11 @@ export default function App() {
                     aiProvider={settings.aiSettings.provider}
                     localOnlyPolicy={proj.activeLocalOnly}
                     isAiReady={qa.isActiveProviderReady}
+                    preTranslate={{
+                      isReady: qa.isPreTranslateReady,
+                      isBlockedByNda: qa.isPreTranslateBlockedByNda,
+                      usesDeepl: qa.usesDeepl,
+                    }}
                     isAiEnabled={settings.aiSettings.enabled}
                     highlightedSegmentId={proj.highlightedSegmentId}
                     onSelectIssue={qa.handleSelectIssue}
@@ -760,7 +809,7 @@ export default function App() {
                           }
                         : undefined
                     }
-                    liveDocs={liveDocs.documents.length > 0 ? liveDocs : undefined}
+                    liveDocs={liveDocs.hasVisible ? liveDocs : undefined}
                     tmSearchInputRef={tm.tmSearchInputRef}
                   />
                 )}
@@ -783,7 +832,26 @@ export default function App() {
                 }
                 txtImportMode={fileImport.txtImportMode}
                 onTxtImportModeChange={fileImport.setTxtImportMode}
-                importedFile={proj.activeProject.importedFile}
+                importedFile={isMultiFile ? undefined : files[0]?.info}
+                projectFiles={
+                  files.length > 0
+                    ? {
+                        files: fileSummaries,
+                        onAddFiles: fileImport.triggerAddFiles,
+                        onOpenFile: (fileId) => {
+                          proj.handleSelectFile(isMultiFile ? fileId : null);
+                          setActiveSection('editor');
+                        },
+                        onMoveFile: (fileId, by) =>
+                          proj.moveFile(fileId, by, qa.syncQaAfterStructuralChange),
+                        onRemoveFile: (fileId) =>
+                          proj.removeFile(fileId, qa.syncQaAfterStructuralChange),
+                        onExportFile: (fileId) =>
+                          void exportFlow.handleDownloadOriginalFormat(fileId),
+                        onExportAll: () => void exportFlow.handleExportAllFiles(),
+                      }
+                    : undefined
+                }
                 segmentCount={proj.segments.length}
                 hasTargetText={hasTargetText}
                 hasQaReport={qa.activeQa.hasRunQa}
@@ -826,6 +894,7 @@ export default function App() {
             {activeSection === 'livedocs' && (
               <LiveDocsView
                 liveDocs={liveDocs}
+                tmMemories={tm.tmMemories}
                 sourceLang={proj.sourceLang}
                 targetLang={proj.targetLang}
               />
@@ -840,6 +909,7 @@ export default function App() {
                 segments={proj.segments}
                 tmVersion={tm.tmVersion}
                 siblingContextRecords={siblingContextRecords}
+                fileLabels={labels}
                 onNotify={showToast}
               />
             )}
@@ -865,6 +935,7 @@ export default function App() {
                 aiSettings={settings.aiSettings}
                 geminiKeyStatus={settings.geminiKeyStatus}
                 localTokenStatus={settings.localTokenStatus}
+                deeplKeyStatus={settings.deeplKeyStatus}
                 activeProjectLocalOnly={proj.activeLocalOnly}
                 activeProjectName={proj.activeProject.name}
                 qaEditorSettings={settings.qaEditorSettings}
@@ -917,6 +988,7 @@ export default function App() {
           paragraphCount={fileImport.pendingTxtImport.paragraphCount}
           sentenceCount={fileImport.pendingTxtImport.sentenceCount}
           initialMode={fileImport.txtImportMode}
+          remaining={fileImport.pendingTxtImport.remaining}
           onConfirm={fileImport.handleConfirmTxtImport}
           onCancel={fileImport.cancelTxtImport}
         />
@@ -924,9 +996,34 @@ export default function App() {
 
       {fileImport.pendingXlsxImport && (
         <XlsxImportModal
+          key={fileImport.pendingXlsxImport.file.name}
           preview={fileImport.pendingXlsxImport.preview}
+          remaining={fileImport.pendingXlsxImport.remaining}
           onConfirm={fileImport.handleConfirmXlsxImport}
           onCancel={fileImport.cancelXlsxImport}
+        />
+      )}
+
+      {fileImport.pendingChoice && (
+        <ImportChoiceDialog
+          files={fileImport.pendingChoice}
+          onChoose={fileImport.chooseImportMode}
+        />
+      )}
+
+      {fileImport.problems.length > 0 && (
+        <FileProblemsDialog
+          title={`${fileImport.problems.length} dosya açılamadı`}
+          problems={fileImport.problems}
+          onClose={fileImport.closeProblems}
+        />
+      )}
+
+      {exportFlow.exportProblems.length > 0 && (
+        <FileProblemsDialog
+          title="Dışa aktarmada dikkat edilecekler"
+          problems={exportFlow.exportProblems}
+          onClose={exportFlow.closeExportProblems}
         />
       )}
 

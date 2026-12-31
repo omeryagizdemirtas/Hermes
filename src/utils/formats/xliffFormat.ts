@@ -461,7 +461,7 @@ export async function exportXliffProject(
   const serializer = new XMLSerializer();
   const outXml = serializer.serializeToString(doc);
   const ext = info.fileName.toLowerCase().endsWith('.xlf') ? 'xlf' : 'xliff';
-  const result = await saveExportedFile(
+  const result = await (options?.save ?? saveExportedFile)(
     buildTranslatedFileName(info.fileName, ext),
     outXml,
     'application/xml;charset=utf-8'

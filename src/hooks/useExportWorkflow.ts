@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { LanguageCode, Project, QaIssue, Segment } from '../types/qa';
 import {
   copyTargetToClipboard,
@@ -13,12 +13,21 @@ import {
   exportOriginalFormat,
   type EmptySegmentPolicy,
 } from '../utils/fileFormats';
+import { isTauriRuntime } from '../services/tmService';
+import { chooseExportFolder, saveToExportFolder } from '../utils/downloadUtils';
+import { fileLabels, fileView, projectFiles, segmentsOfFile } from '../utils/projectFiles';
 import { downloadMqmHtmlReport } from '../utils/mqmUtils';
 import { reconstructTargetText } from '../utils/segmenter';
 import type { NotifyFn } from './useAppSettings';
+import type { FileProblem } from './useFileImport';
+
+const isXliffFormat = (format: string) =>
+  format === 'xliff' || format === 'sdlxliff' || format === 'mqxliff';
 
 export interface PendingEmptyExport {
-  kind: 'original' | 'txt';
+  kind: 'original' | 'all' | 'txt';
+  /** The file to export, when the project has several. */
+  fileId?: string;
   emptyCount: number;
   totalCount: number;
   formatLabel: string;
@@ -28,6 +37,8 @@ export interface PendingEmptyExport {
 export interface UseExportWorkflowOptions {
   activeProject: Project;
   segments: Segment[];
+  /** The segments of the selected file: what the QA panel lists and reports on. */
+  viewSegments: Segment[];
   qaIssues: QaIssue[];
   sourceLang: LanguageCode;
   targetLang: LanguageCode;
@@ -40,13 +51,21 @@ export interface UseExportWorkflowOptions {
  * pre-export untranslated segment detection and confirmation modal state.
  */
 export function useExportWorkflow({
-  activeProject,
+  activeProject: project,
   segments,
+  viewSegments,
   qaIssues,
   sourceLang,
   targetLang,
   showToast,
 }: UseExportWorkflowOptions) {
+  // With one file, however stored, the project is that file
+  const activeProject = useMemo(() => {
+    const files = projectFiles(project);
+    return files.length === 1 ? fileView(project, files[0]) : project;
+  }, [project]);
+  const [exportProblems, setExportProblems] = useState<FileProblem[]>([]);
+  const closeExportProblems = useCallback(() => setExportProblems([]), []);
   const [pendingEmptyExport, setPendingEmptyExport] =
     useState<PendingEmptyExport | null>(null);
 
@@ -64,9 +83,12 @@ export function useExportWorkflow({
   }, [activeProject, segments, showToast]);
 
   const executeOriginalFormatExport = useCallback(
-    async (policy: EmptySegmentPolicy) => {
+    async (policy: EmptySegmentPolicy, fileId?: string) => {
       try {
-        const res = await exportOriginalFormat(activeProject, segments, {
+        const file = projectFiles(activeProject).find((f) => f.id === fileId);
+        const target = file ? fileView(activeProject, file) : activeProject;
+        const own = file ? segmentsOfFile(segments, file.id) : segments;
+        const res = await exportOriginalFormat(target, own, {
           emptySegmentPolicy: policy,
         });
         if (res.saved) {
@@ -74,7 +96,7 @@ export function useExportWorkflow({
             showToast(res.warnings[0], 'error');
           } else {
             showToast(
-              `Orijinal formatında (.${activeProject.importedFile?.format}) dışa aktarıldı.`
+              `Orijinal formatında (.${target.importedFile?.format}) dışa aktarıldı.`
             );
           }
         }
@@ -126,25 +148,90 @@ export function useExportWorkflow({
     [activeProject, segments, showToast]
   );
 
-  const handleDownloadOriginalFormat = useCallback(async () => {
-    const fmt = activeProject.importedFile?.format;
+  /** Writes every file in its own format; one that fails does not stop the rest. */
+  const executeExportAll = useCallback(
+    async (policy: EmptySegmentPolicy) => {
+      const files = projectFiles(activeProject);
+      const labels = fileLabels(files);
+      const inTauri = isTauriRuntime();
+      const problems: FileProblem[] = [];
+      let saved = 0;
+      try {
+        const folder = inTauri ? await chooseExportFolder() : '';
+        if (folder === null) return;
+        for (const file of files) {
+          try {
+            const res = await exportOriginalFormat(
+              fileView(activeProject, file),
+              segmentsOfFile(segments, file.id),
+              {
+                emptySegmentPolicy: policy,
+                save: inTauri ? saveToExportFolder : undefined,
+              }
+            );
+            if (res.saved) saved++;
+            for (const message of res.warnings ?? []) {
+              problems.push({ fileName: labels[file.id], message });
+            }
+          } catch (err) {
+            problems.push({
+              fileName: labels[file.id],
+              message: err instanceof Error ? err.message : 'Dosya dışa aktarılamadı.',
+            });
+          }
+        }
+        if (saved > 0) {
+          showToast(
+            `${saved} / ${files.length} dosya ${folder ? `"${folder}" klasörüne ` : ''}kaydedildi.`
+          );
+        }
+        setExportProblems(problems);
+      } catch (err) {
+        showToast(
+          err instanceof Error ? err.message : 'Dosyalar dışa aktarılamadı.',
+          'error'
+        );
+      }
+    },
+    [activeProject, segments, showToast]
+  );
+
+  const handleDownloadOriginalFormat = useCallback(
+    async (fileId?: string) => {
+      const file = projectFiles(activeProject).find((f) => f.id === fileId);
+      const fmt = (file?.info ?? activeProject.importedFile)?.format;
+      const own = file ? segmentsOfFile(segments, file.id) : segments;
+      const emptyCount = countUntranslatedSegments(own);
+      if (emptyCount > 0 && fmt) {
+        setPendingEmptyExport({
+          kind: 'original',
+          fileId,
+          emptyCount,
+          totalCount: own.length,
+          formatLabel: `.${fmt}`,
+          isXliff: isXliffFormat(fmt),
+        });
+        return;
+      }
+      await executeOriginalFormatExport('keep-empty', fileId);
+    },
+    [activeProject, segments, executeOriginalFormatExport]
+  );
+
+  const handleExportAllFiles = useCallback(async () => {
     const emptyCount = countUntranslatedSegments(segments);
-    if (emptyCount > 0 && fmt) {
+    if (emptyCount > 0) {
       setPendingEmptyExport({
-        kind: 'original',
+        kind: 'all',
         emptyCount,
         totalCount: segments.length,
-        formatLabel: `.${fmt}`,
-        isXliff: fmt === 'xliff' || fmt === 'sdlxliff' || fmt === 'mqxliff',
+        formatLabel: 'özgün',
+        isXliff: projectFiles(activeProject).some((f) => isXliffFormat(f.info.format)),
       });
       return;
     }
-    await executeOriginalFormatExport('keep-empty');
-  }, [
-    activeProject.importedFile?.format,
-    segments,
-    executeOriginalFormatExport,
-  ]);
+    await executeExportAll('keep-empty');
+  }, [activeProject, segments, executeExportAll]);
 
   const handleDownloadTxt = useCallback(async () => {
     const emptyCount = countUntranslatedSegments(segments);
@@ -167,12 +254,14 @@ export function useExportWorkflow({
       setPendingEmptyExport(null);
       if (!pending) return;
       if (pending.kind === 'original') {
-        void executeOriginalFormatExport(policy);
+        void executeOriginalFormatExport(policy, pending.fileId);
+      } else if (pending.kind === 'all') {
+        void executeExportAll(policy);
       } else {
         void executeTxtExport(policy);
       }
     },
-    [pendingEmptyExport, executeOriginalFormatExport, executeTxtExport]
+    [pendingEmptyExport, executeOriginalFormatExport, executeExportAll, executeTxtExport]
   );
 
   const cancelEmptyExport = useCallback(() => {
@@ -258,7 +347,8 @@ export function useExportWorkflow({
           customIssues ?? qaIssues.filter((i) => !i.ignored);
         const res = await downloadMqmHtmlReport(
           activeProject,
-          segments,
+          // The panel sends its own list, which is about the file it shows
+          customIssues ? viewSegments : segments,
           list,
           sourceLang,
           targetLang
@@ -277,11 +367,14 @@ export function useExportWorkflow({
         );
       }
     },
-    [activeProject, segments, qaIssues, sourceLang, targetLang, showToast]
+    [activeProject, segments, viewSegments, qaIssues, sourceLang, targetLang, showToast]
   );
 
   return {
     pendingEmptyExport,
+    exportProblems,
+    closeExportProblems,
+    handleExportAllFiles,
     handleCopyTarget,
     handleDownloadOriginalFormat,
     handleDownloadTxt,

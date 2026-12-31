@@ -55,6 +55,7 @@ export interface EditorContextPanelProps {
   aiProvider: AiProvider;
   localOnlyPolicy: boolean;
   isAiReady: boolean;
+  preTranslate: { isReady: boolean; isBlockedByNda: boolean; usesDeepl: boolean };
   isAiEnabled: boolean;
   highlightedSegmentId: string | null;
   onSelectIssue: (issue: QaIssue) => void;
@@ -124,6 +125,7 @@ export function EditorContextPanel({
   aiProvider,
   localOnlyPolicy,
   isAiReady,
+  preTranslate,
   isAiEnabled,
   highlightedSegmentId,
   onSelectIssue,
@@ -205,7 +207,6 @@ export function EditorContextPanel({
     return errorSpans.filter((s) => s.segmentId === effectiveSegment.id);
   }, [effectiveSegment, errorSpans]);
 
-  const isCloudBlockedByNda = localOnlyPolicy && aiProvider === 'gemini';
   const isTranslatingActive = Boolean(
     effectiveSegment && translatingSegmentId === effectiveSegment.id
   );
@@ -325,17 +326,15 @@ export function EditorContextPanel({
                         {term.forbidden ? (
                           <span className="inline-flex items-center gap-1 font-semibold">
                             <Ban className="h-3 w-3 shrink-0" aria-hidden="true" />
-                            <span>Yasaklı: {term.target}</span>
+                            <span>Yasaklı: <bdi>{term.target}</bdi></span>
                           </span>
                         ) : (
                           <>
-                            <span className="text-fg-muted">{term.source}</span>
+                            <bdi className="text-fg-muted">{term.source}</bdi>
                             <span className="mx-1 text-fg-subtle" aria-hidden="true">
                               →
                             </span>
-                            <span className="font-medium text-fg">
-                              {term.target}
-                            </span>
+                            <bdi className="font-medium text-fg">{term.target}</bdi>
                           </>
                         )}
                       </div>
@@ -398,8 +397,8 @@ export function EditorContextPanel({
                     disabled={
                       Boolean(effectiveSegment.locked) ||
                       isTranslatingActive ||
-                      isCloudBlockedByNda ||
-                      !isAiReady ||
+                      preTranslate.isBlockedByNda ||
+                      !preTranslate.isReady ||
                       !effectiveSegment.source.trim()
                     }
                     onClick={() => onPreTranslateSegment(effectiveSegment.id)}
@@ -426,16 +425,18 @@ export function EditorContextPanel({
                   <p className="text-body text-fg">
                     {activePendingSuggestion.translation}
                   </p>
-                  <p className="mt-1 text-meta tabular-nums text-fg-muted">
-                    {activePendingSuggestion.tmMatchCount} TM ·{' '}
-                    {activePendingSuggestion.glossaryTermCount} terim
-                  </p>
+                  {!preTranslate.usesDeepl && (
+                    <p className="mt-1 text-meta tabular-nums text-fg-muted">
+                      {activePendingSuggestion.tmMatchCount} TM ·{' '}
+                      {activePendingSuggestion.glossaryTermCount} terim
+                    </p>
+                  )}
                 </div>
               ) : (
                 <p className="mt-0.5 text-meta text-fg-subtle">
-                  {isCloudBlockedByNda ? (
+                  {preTranslate.isBlockedByNda ? (
                     'NDA modu aktif — yalnızca yerel LLM kullanılabilir.'
-                  ) : !isAiReady ? (
+                  ) : !preTranslate.isReady ? (
                     <>
                       Öneri almak için{' '}
                       <button
@@ -448,9 +449,9 @@ export function EditorContextPanel({
                       yapılandırın.
                     </>
                   ) : effectiveSegment ? (
-                    `TM ve sözlükçe bağlamıyla öneri almak için "${shortcutBindings?.ai_translate || 'Alt+Enter'}" kısayolunu kullanın.`
+                    `${preTranslate.usesDeepl ? 'DeepL’den' : 'TM ve sözlükçe bağlamıyla'} öneri almak için "${shortcutBindings?.ai_translate || 'Alt+Enter'}" kısayolunu kullanın.`
                   ) : (
-                    'Bir segment seçildiğinde bağlamlı AGT önerisi burada görünür.'
+                    'Bir segment seçildiğinde öneri burada görünür.'
                   )}
                 </p>
               )}

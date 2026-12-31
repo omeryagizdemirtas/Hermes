@@ -226,6 +226,7 @@ export function SplitSegmentModal({
             </div>
             <textarea
               id="split-source-textarea"
+              dir="auto"
               ref={sourceTextareaRef}
               readOnly
               value={segment.source}
@@ -286,6 +287,7 @@ export function SplitSegmentModal({
                   </div>
                   <textarea
                     id="split-target-textarea"
+                    dir="auto"
                     ref={targetTextareaRef}
                     readOnly
                     value={segment.target}

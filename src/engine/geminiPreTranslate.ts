@@ -1,3 +1,4 @@
+import { translateWithDeepl } from '../services/deeplService';
 import { invokeLlmTranslate } from '../services/llmService';
 import { searchLiveDocs } from '../services/liveDocsService';
 import { searchTmFuzzy } from '../services/tmService';
@@ -10,6 +11,7 @@ import {
   type Segment,
   type TmMatch,
 } from '../types/qa';
+import { neighbourInFile } from '../utils/projectFiles';
 import { extractTags } from '../utils/tagUtils';
 import { matchGlossaryTermsForSource } from '../utils/turkishMorph';
 
@@ -249,7 +251,8 @@ export async function preTranslateSegmentWithContext({
     throw new DOMException('İşlem iptal edildi.', 'AbortError');
   }
 
-  if (localOnlyPolicy && settings.provider === 'gemini') {
+  const usesDeepl = settings.preTranslateEngine === 'deepl';
+  if (localOnlyPolicy && (usesDeepl || settings.provider === 'gemini')) {
     throw new Error(
       'Bu proje NDA / Yalnızca Yerel Modda kilitli; bulut AI kullanılamaz.'
     );
@@ -267,13 +270,31 @@ export async function preTranslateSegmentWithContext({
 
   // Neighboring context: previous 2 + next 1 segments
   const prevSegments: Segment[] = [];
-  if (segmentIndexInList - 2 >= 0) {
-    prevSegments.push(segments[segmentIndexInList - 2]);
+  for (const offset of [-2, -1]) {
+    const prev = neighbourInFile(segments, segmentIndexInList, offset);
+    if (prev) prevSegments.push(prev);
   }
-  if (segmentIndexInList - 1 >= 0) {
-    prevSegments.push(segments[segmentIndexInList - 1]);
+  const nextSeg = neighbourInFile(segments, segmentIndexInList, 1) ?? null;
+
+  if (usesDeepl) {
+    const translation = await translateWithDeepl({
+      source: current.source,
+      neighbours: [...prevSegments, ...(nextSeg ? [nextSeg] : [])].map((s) => s.source),
+      sourceLang,
+      targetLang,
+      toneProfile: effectiveTone,
+      localOnly: localOnlyPolicy,
+    });
+    if (signal?.aborted) {
+      throw new DOMException('İşlem iptal edildi.', 'AbortError');
+    }
+    return {
+      translation,
+      tmMatchCount: 0,
+      glossaryTermCount: 0,
+      toneProfile: effectiveTone,
+    };
   }
-  const nextSeg = segments[segmentIndexInList + 1] ?? null;
 
   const srcLangLabel =
     LANGUAGE_OPTIONS.find((l) => l.code === sourceLang)?.label ?? sourceLang;
@@ -296,9 +317,14 @@ export async function preTranslateSegmentWithContext({
   }
 
   const liveDocMatches = settings.useLiveDocs
-    ? await searchLiveDocs(current.source, 50, 3, sourceLang, targetLang).catch(
-        () => []
-      )
+    ? await searchLiveDocs(
+        memoryIds,
+        current.source,
+        50,
+        3,
+        sourceLang,
+        targetLang
+      ).catch(() => [])
     : [];
 
   const { matchedApproved } = matchGlossaryTermsForSource(

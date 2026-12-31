@@ -65,6 +65,23 @@ async function contentToUint8Array(
   return new Uint8Array(buf);
 }
 
+/** Asks for the folder several files go to. Null when cancelled. */
+export async function chooseExportFolder(): Promise<string | null> {
+  return invoke<string | null>('choose_export_folder');
+}
+
+/** Saves into the chosen folder; an existing file is kept and the new one numbered. */
+export const saveToExportFolder: typeof saveExportedFile = async (
+  filename,
+  content
+) => {
+  const savedPath = await invoke<string>('save_to_export_folder', {
+    fileName: filename,
+    contentBase64: uint8ArrayToBase64(await contentToUint8Array(content)),
+  });
+  return { saved: true, savedPath };
+};
+
 /**
  * Saves/downloads an exported file reliably across both standard browsers
  * and Tauri v2 desktop windows (WebView2 native OS Save As dialog).

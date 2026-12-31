@@ -3,10 +3,10 @@ import type {
   AiToneProfile,
   ErrorSpanAnnotation,
   GlossaryTerm,
-  ImportedFileInfo,
   LanguageCode,
   PendingAiSuggestion,
   Project,
+  ProjectFile,
   QaEditorSettings,
   QaIssue,
   Segment,
@@ -14,6 +14,7 @@ import type {
   SegmentationMode,
   WorkMode,
 } from '../../types/qa';
+import type { FileSummary } from '../../utils/projectFiles';
 import type { CompiledAutoSuggestGlossary } from '../../utils/autoSuggest';
 import type { TmPhrase } from '../../utils/predictiveTyping';
 import type { ShortcutBindings } from '../../utils/shortcutProfiles';
@@ -74,8 +75,6 @@ export interface SideBySideEditorProps {
   // ISO 17100 work mode & revision state
   workMode: WorkMode;
   onWorkModeChange: (mode: WorkMode) => void;
-  /** Markdown layout; tells which sentences share a paragraph. */
-  mdTemplate?: string;
   segmentImageIds?: Record<string, string[]>;
   revisionBaselines?: Record<string, RevisionBaseline>;
   reviewedSegmentIds?: Record<string, boolean>;
@@ -84,7 +83,13 @@ export interface SideBySideEditorProps {
   /** A sentence edited in Son Okuma was left. */
   onCommitProofread: (segmentId: string) => void;
   segmentationMode: SegmentationMode;
-  importedFile?: ImportedFileInfo;
+  /** The files of the project; empty for pasted text. */
+  files: ProjectFile[];
+  /** Set when the project has several files. */
+  fileSummaries?: FileSummary[];
+  activeFileId: string | null;
+  onSelectFile: (fileId: string | null) => void;
+  onAddFiles: () => void;
   qaEditorSettings?: QaEditorSettings;
   shortcutBindings: ShortcutBindings;
   showInvisibles: boolean;
@@ -108,7 +113,11 @@ export interface SideBySideEditorProps {
   sourceLang?: LanguageCode;
   targetLang?: LanguageCode;
   targetLangIso?: string;
+  /** What is shown: the selected file, or everything. */
   segments: Segment[];
+  allSegments: Segment[];
+  /** Goes to a segment, showing its file when it is hidden. */
+  onFocusSegment: (segmentId: string) => void;
   glossaryTerms: GlossaryTerm[];
   confirmedSegmentIds: Record<string, boolean>;
   aiTranslatedSegmentIds: Record<string, boolean>;
@@ -165,6 +174,7 @@ export interface SegmentRowProps {
   showInvisibles: boolean;
   compactTags: boolean;
   defaultMaxChars?: number;
+  sourceLangIso: string;
   targetLangIso: string;
   shortcutBindings: ShortcutBindings;
   issueCounts?: SegmentIssueCounts;

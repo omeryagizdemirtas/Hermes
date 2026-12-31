@@ -1,6 +1,7 @@
 import { FileText, Wand2 } from 'lucide-react';
 import type { LiveDocMatch } from '../services/liveDocsService';
 import type { LanguageCode } from '../types/qa';
+import { textDir } from '../utils/scripts';
 import { HighlightQueryText, MatchDiff } from './MatchText';
 
 const NEIGHBOUR_LENGTH = 110;
@@ -79,7 +80,7 @@ export function LiveDocsMatches({
                   <span className="shrink-0 tabular-nums">· {match.position + 1}</span>
                 </span>
               </div>
-              <p className="mt-1 text-ui leading-relaxed text-fg-secondary">
+              <p dir={textDir(sourceLang)} className="mt-1 text-ui leading-relaxed text-fg-secondary">
                 <Neighbour text={match.previous?.source_text} side="before" />
                 {query ? (
                   <HighlightQueryText
@@ -92,7 +93,7 @@ export function LiveDocsMatches({
                 )}
                 <Neighbour text={match.next?.source_text} side="after" />
               </p>
-              <p className="mt-1 text-body text-fg">
+              <p dir={textDir(targetLang)} className="mt-1 text-body text-fg">
                 <Neighbour text={match.previous?.target_text} side="before" />
                 {query ? (
                   <HighlightQueryText

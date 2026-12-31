@@ -10,7 +10,7 @@ import {
   DEFAULT_AI_SETTINGS,
   DEFAULT_LOCAL_LLM_BASE_URL,
   DEFAULT_QA_EDITOR_SETTINGS,
-  type AiProvider,
+  type KeyOwner,
   type AiSettings,
   type AiSuggestionMode,
   type AiToneProfile,
@@ -116,6 +116,7 @@ function loadInitialAiSettings(): AiSettings {
       const parsed = JSON.parse(raw) as Partial<AiSettings>;
       return {
         provider: parsed.provider === 'local' ? 'local' : 'gemini',
+        preTranslateEngine: parsed.preTranslateEngine === 'deepl' ? 'deepl' : 'ai',
         enabled: Boolean(parsed.enabled),
         geminiModel:
           typeof parsed.geminiModel === 'string' && parsed.geminiModel.trim()
@@ -167,6 +168,10 @@ export function useAppSettings({ showToast }: UseAppSettingsOptions) {
     loadInitialAiSettings
   );
   const [geminiKeyStatus, setGeminiKeyStatus] = useState<ApiKeyStatus>({
+    hasKey: false,
+    maskedHint: null,
+  });
+  const [deeplKeyStatus, setDeeplKeyStatus] = useState<ApiKeyStatus>({
     hasKey: false,
     maskedHint: null,
   });
@@ -229,6 +234,13 @@ export function useAppSettings({ showToast }: UseAppSettingsOptions) {
       } catch {
         // Optional local token; ignore if keychain unavailable
       }
+
+      try {
+        const deeplStatus = await getApiKeyStatus('deepl');
+        if (!cancelled) setDeeplKeyStatus(deeplStatus);
+      } catch {
+        // Optional as well
+      }
     };
 
     void initKeychain();
@@ -240,6 +252,7 @@ export function useAppSettings({ showToast }: UseAppSettingsOptions) {
   const handleSaveAiSettings = useCallback((next: AiSettings) => {
     const normalized: AiSettings = {
       provider: next.provider === 'local' ? 'local' : 'gemini',
+      preTranslateEngine: next.preTranslateEngine === 'deepl' ? 'deepl' : 'ai',
       enabled: Boolean(next.enabled),
       geminiModel: next.geminiModel.trim() || DEFAULT_AI_SETTINGS.geminiModel,
       localBaseUrl: next.localBaseUrl.trim() || DEFAULT_LOCAL_LLM_BASE_URL,
@@ -285,12 +298,15 @@ export function useAppSettings({ showToast }: UseAppSettingsOptions) {
   }, []);
 
   const handleSaveApiKey = useCallback(
-    async (provider: AiProvider, key: string): Promise<boolean> => {
+    async (provider: KeyOwner, key: string): Promise<boolean> => {
       try {
         const status = await saveApiKey(provider, key);
         if (provider === 'gemini') {
           setGeminiKeyStatus(status);
           showToast('Gemini API anahtarı OS anahtar kasasına kaydedildi.');
+        } else if (provider === 'deepl') {
+          setDeeplKeyStatus(status);
+          showToast('DeepL API anahtarı OS anahtar kasasına kaydedildi.');
         } else {
           setLocalTokenStatus(status);
           showToast('Yerel LLM erişim token’ı OS anahtar kasasına kaydedildi.');
@@ -310,12 +326,15 @@ export function useAppSettings({ showToast }: UseAppSettingsOptions) {
   );
 
   const handleDeleteApiKey = useCallback(
-    async (provider: AiProvider): Promise<void> => {
+    async (provider: KeyOwner): Promise<void> => {
       try {
         const status = await deleteApiKey(provider);
         if (provider === 'gemini') {
           setGeminiKeyStatus(status);
           showToast('Gemini API anahtarı OS kasasından silindi.', 'info');
+        } else if (provider === 'deepl') {
+          setDeeplKeyStatus(status);
+          showToast('DeepL API anahtarı OS kasasından silindi.', 'info');
         } else {
           setLocalTokenStatus(status);
           showToast('Yerel LLM token’ı OS kasasından silindi.', 'info');
@@ -421,6 +440,7 @@ export function useAppSettings({ showToast }: UseAppSettingsOptions) {
     aiSettings,
     geminiKeyStatus,
     localTokenStatus,
+    deeplKeyStatus,
     qaEditorSettings,
     showInvisibles,
     compactTags,

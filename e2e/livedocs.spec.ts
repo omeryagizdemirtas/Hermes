@@ -83,6 +83,41 @@ test('aligns two documents, corrects them and shows matches in the editor', asyn
   await expect(target).toHaveText('Rapor 5 gün içinde gönderilir.');
 });
 
+test('a document bound to a client memory stays out of other projects', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Çeviri Belleği', exact: true }).click();
+  await page.getByRole('button', { name: 'Yeni bellek' }).click();
+  await page.getByLabel('Bellek adı').fill('Acme');
+  await page.getByRole('button', { name: 'Oluştur', exact: true }).click();
+
+  await openLiveDocs(page);
+  await page.getByRole('button', { name: 'Belge ekle' }).click();
+  await expect(page.getByLabel('Bellek', { exact: true })).toHaveValue('1');
+  await page.getByLabel('Bellek', { exact: true }).selectOption({ label: 'Acme' });
+  await page.getByLabel('Kaynak metin').fill(SOURCE);
+  await page.getByLabel('Hedef metin').fill(TARGET);
+  await page.getByLabel('Belge adı').fill('Bakım');
+  await page.getByRole('button', { name: 'Hizala', exact: true }).click();
+  await page.getByRole('button', { name: "LiveDocs'a kaydet" }).click();
+  const memory = page.getByLabel('Bakım belgesinin belleği');
+  await expect(memory.locator('option:checked')).toHaveText('Acme');
+
+  const panel = page.getByRole('region', { name: 'LiveDocs eşleşmeleri' });
+  const search = page.getByPlaceholder(/Bellekte ara/);
+  await page.getByRole('button', { name: /^Editör$/ }).click();
+  await page.keyboard.press('F3');
+  await search.fill('pompayı');
+  await expect(page.getByText('Çeviri belleğinde bu ifadeyi içeren kayıt bulunamadı.')).toBeVisible();
+  await expect(panel).toHaveCount(0);
+
+  await openLiveDocs(page);
+  await memory.selectOption({ label: 'Tüm projeler' });
+  await page.getByRole('button', { name: /^Editör$/ }).click();
+  await page.keyboard.press('F3');
+  await search.fill('pompayı');
+  await expect(panel.locator('mark')).toHaveText('pompayı');
+});
+
 test('takes the pairs of a TMX as they are and deletes a document after a question', async ({ page }) => {
   await page.goto('/');
   await openLiveDocs(page);

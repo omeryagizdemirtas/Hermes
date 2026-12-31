@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   Columns2,
   Database,
+  Files,
   FileText,
   Keyboard,
   Save,
@@ -42,6 +43,7 @@ type GuideCategoryId =
   | 'qa'
   | 'ai'
   | 'formats'
+  | 'files'
   | 'backup'
   | 'shortcuts';
 
@@ -231,7 +233,7 @@ function buildGuideSections(bindings: ShortcutBindings): GuideSectionConfig[] {
         },
         {
           title: 'LiveDocs: Referans Belgeler',
-          body: `Sol menüdeki LiveDocs sayfasında eski bir belgeyi çevirisiyle birlikte ekleyin; cümleler otomatik hizalanır ve kaydetmeden önce kayan satırları kaydırıp bölebilir, birleştirebilir veya çıkarabilirsiniz. Benzer cümleler Bağlam panelinde önceki ve sonraki cümlesiyle listelenir, ${concordanceKey} araması da bu belgelere bakar. Kayıtlar çeviri belleğine karışmaz.`,
+          body: `Sol menüdeki LiveDocs sayfasında eski bir belgeyi çevirisiyle birlikte ekleyin; cümleler otomatik hizalanır ve kaydetmeden önce kayan satırları kaydırıp bölebilir, birleştirebilir veya çıkarabilirsiniz. Benzer cümleler Bağlam panelinde önceki ve sonraki cümlesiyle listelenir, ${concordanceKey} araması da bu belgelere bakar. Her belge bir belleğe bağlanır ve yalnızca o belleği kullanan projelerde görünür; “Tüm projeler” seçilirse her yerde görünür. Kayıtlar çeviri belleğine karışmaz.`,
         },
         {
           title: 'Standart TMX 1.4 İçe ve Dışa Aktarma',
@@ -286,6 +288,14 @@ function buildGuideSections(bindings: ShortcutBindings): GuideSectionConfig[] {
           body: 'Ayarlar → AI & API sekmesinden Yerel LLM seçip Ollama (http://localhost:11434/v1) veya LM Studio (http://localhost:1234/v1) sunucunuza bağlanabilir, kurulu modelleri (qwen3:14b, gemma3:12b vb.) tek tıkla listeleyebilirsiniz.',
         },
         {
+          title: 'Dil Çifti ve Sağdan Sola Yazım',
+          body: 'Dil çiftini üst çubuktan 24 dil arasından seçin. Cümle bölme, terim eşleme, sayı ve tarih denetimleri seçilen dilin kurallarına uyar. Arapça sağdan sola yazılır; Word ve PowerPoint dışa aktarımında çevrilen paragrafların yönü de değişir, ancak tablo sütunlarının sırası değişmez. Yazım denetimi sözlüğü yalnızca Türkçe ve İngilizce için vardır.',
+        },
+        {
+          title: 'DeepL ile Ön Çeviri',
+          body: 'Ayarlar → AI & API altında ön çeviri motoru olarak DeepL’i seçip kendi API anahtarınızı kaydedin. Etiketler korunur, resmi ve samimi üslup destekleyen dillerde uygulanır. DeepL belleğinizi ve terimcenizi kullanmaz; yapay zekâ denetimi yine seçili AI sağlayıcıyla yapılır.',
+        },
+        {
           title: 'Proje Bazlı NDA / Yalnızca Yerel Mod Kilidi',
           body: 'Gizli (NDA) projeler için sekme çubuğundan NDA Modu açıldığında Rust ağ katmanı tüm bulut AI isteklerini ağa çıkmadan reddeder ve yalnızca yerel loopback adreslerine (localhost, 127.0.0.1, ::1) izin verir.',
         },
@@ -325,11 +335,32 @@ function buildGuideSections(bindings: ShortcutBindings): GuideSectionConfig[] {
       ],
     },
     {
+      id: 'files',
+      title: 'Çok Dosyalı Projeler',
+      subtitle: 'Birden çok dosyayı tek projede çevirme',
+      icon: Files,
+      badge: '8. Dosyalar',
+      items: [
+        {
+          title: 'Dosyaları Toplama',
+          body: 'Birden çok dosyayı birlikte seçin veya pencereye bırakın, sonra “Tek projede topla”yı seçin. Açık projeye sonradan dosya eklemek, dosyaları sıralamak veya çıkarmak için İçe / Dışa Aktar sekmesindeki Proje dosyaları listesini kullanın.',
+        },
+        {
+          title: 'Tek Dosyaya Odaklanma',
+          body: 'Editör araç çubuğundaki dosya seçici yalnızca bir dosyayı gösterir. Arama, tekrar yayılımı ve AI ön çeviri o sırada yalnızca bu dosyada çalışır. Farklı dosyalardaki segmentler birleştirilemez.',
+        },
+        {
+          title: 'Hepsini Dışa Aktarma',
+          body: 'Dışa Aktar → Tüm dosyaları dışa aktar, her dosyayı kendi biçiminde seçtiğiniz klasöre yazar. Aynı adda bir dosya varsa üzerine yazılmaz, yeni dosyaya numara eklenir.',
+        },
+      ],
+    },
+    {
       id: 'backup',
       title: 'Yedekleme & Geri Yükleme',
       subtitle: 'Günlük otomatik yedek ve başka bilgisayara taşıma',
       icon: Save,
-      badge: '8. Yedekleme',
+      badge: '9. Yedekleme',
       items: [
         {
           title: 'Otomatik ve Elle Yedek',
@@ -415,6 +446,7 @@ const CATEGORY_PILLS: Array<{ id: GuideCategoryId; label: string }> = [
   { id: 'qa', label: 'MQM & QA' },
   { id: 'ai', label: 'AI & Yerel LLM' },
   { id: 'formats', label: 'Formatlar' },
+  { id: 'files', label: 'Çok Dosya' },
   { id: 'backup', label: 'Yedekleme' },
   { id: 'shortcuts', label: 'Klavye Kısayolları' },
 ];

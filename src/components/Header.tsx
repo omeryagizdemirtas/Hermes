@@ -7,6 +7,7 @@ import {
   Copy,
   Download,
   FileCheck2,
+  FolderDown,
   FileCode2,
   FileSpreadsheet,
   FileText,
@@ -48,7 +49,11 @@ interface HeaderProps {
   hasContent: boolean;
   hasTargetText: boolean;
   hasQaReport: boolean;
+  /** Format of the only file, or of the one selected among several. */
   importedFormat?: ImportedFileFormat;
+  /** Number of files, when the project has several. */
+  fileCount?: number;
+  onExportAllFiles: () => void;
   runQaShortcut?: string;
   onRunQa: () => void;
   onGeminiButtonClick: () => void;
@@ -77,6 +82,37 @@ const FORMAT_EXT_LABEL: Record<ImportedFileFormat, string> = {
   mqxliff: '.mqxliff',
 };
 
+/** Shows only the code while closed; the open list names the languages. */
+function LanguageSelect({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: LanguageCode;
+  onChange: (lang: LanguageCode) => void;
+}) {
+  return (
+    <span className="ui-transition relative inline-flex h-7 items-center gap-0.5 rounded-control px-1 text-ui font-medium text-fg hover:bg-subtle-hover has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent-icon">
+      <span aria-hidden="true">{value}</span>
+      <ChevronDown className="h-3 w-3 text-fg-subtle" aria-hidden="true" />
+      <select
+        aria-label={label}
+        title={LANGUAGE_OPTIONS.find((o) => o.code === value)?.label}
+        value={value}
+        onChange={(e) => onChange(e.target.value as LanguageCode)}
+        className="absolute inset-0 cursor-pointer opacity-0"
+      >
+        {LANGUAGE_OPTIONS.map((opt) => (
+          <option key={opt.code} value={opt.code}>
+            {opt.label}
+          </option>
+        ))}
+      </select>
+    </span>
+  );
+}
+
 export function Header({
   projects,
   activeProjectId,
@@ -99,6 +135,8 @@ export function Header({
   hasTargetText,
   hasQaReport,
   importedFormat,
+  fileCount,
+  onExportAllFiles,
   runQaShortcut,
   onRunQa,
   onGeminiButtonClick,
@@ -169,20 +207,11 @@ export function Header({
             role="group"
             aria-label="Dil çifti seçici"
           >
-            <select
-              aria-label="Kaynak dil"
+            <LanguageSelect
+              label="Kaynak dil"
               value={sourceLang}
-              onChange={(e) =>
-                onSourceLangChange(e.target.value as LanguageCode)
-              }
-              className="ui-transition h-7 cursor-pointer rounded-control bg-transparent px-1 text-ui font-medium text-fg hover:bg-subtle-hover"
-            >
-              {LANGUAGE_OPTIONS.map((opt) => (
-                <option key={opt.code} value={opt.code}>
-                  {opt.code}
-                </option>
-              ))}
-            </select>
+              onChange={onSourceLangChange}
+            />
 
             <button
               type="button"
@@ -194,20 +223,11 @@ export function Header({
               <ArrowLeftRight aria-hidden="true" />
             </button>
 
-            <select
-              aria-label="Hedef dil"
+            <LanguageSelect
+              label="Hedef dil"
               value={targetLang}
-              onChange={(e) =>
-                onTargetLangChange(e.target.value as LanguageCode)
-              }
-              className="ui-transition h-7 cursor-pointer rounded-control bg-transparent px-1 text-ui font-medium text-fg hover:bg-subtle-hover"
-            >
-              {LANGUAGE_OPTIONS.map((opt) => (
-                <option key={opt.code} value={opt.code}>
-                  {opt.code}
-                </option>
-              ))}
-            </select>
+              onChange={onTargetLangChange}
+            />
           </div>
 
           {/* Active Project NDA / Local-Only Semantic Status Toggle */}
@@ -302,6 +322,21 @@ export function Header({
                 role="menu"
                 className="hm-menu absolute right-0 z-40 mt-1 w-72"
               >
+                {fileCount && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      onExportAllFiles();
+                      setExportOpen(false);
+                    }}
+                    className="hm-menu-item font-semibold"
+                  >
+                    <FolderDown aria-hidden="true" />
+                    <span>Tüm dosyaları dışa aktar ({fileCount})</span>
+                  </button>
+                )}
+                {fileCount && !importedFormat && <div className="hm-menu-sep" />}
                 {importedFormat && (
                   <>
                     <button
@@ -315,7 +350,10 @@ export function Header({
                     >
                       <FileCheck2 aria-hidden="true" />
                       <span>
-                        Orijinal Formatında Dışa Aktar (
+                        {fileCount
+                          ? 'Seçili dosyayı dışa aktar'
+                          : 'Orijinal Formatında Dışa Aktar'}{' '}
+                        (
                         {FORMAT_EXT_LABEL[importedFormat]})
                       </span>
                     </button>

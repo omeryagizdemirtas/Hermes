@@ -1,4 +1,5 @@
 import { resolveSegmentStatus, type Project, type Segment } from '../types/qa';
+import { isFileProject } from './projectFiles';
 import { carryRevisionState, getWorkMode } from './revision';
 import { remapSegmentImages } from './segmentImages';
 import { buildSegments } from './segmenter';
@@ -58,7 +59,7 @@ export function applyRawTextEdit(
   patch: RawTextPatch
 ): Project {
   const next: Project = { ...project, ...patch };
-  if (project.importedFile) return next;
+  if (isFileProject(project)) return next;
 
   const oldSegs =
     project.structuredSegments ??

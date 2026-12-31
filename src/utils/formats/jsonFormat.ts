@@ -224,7 +224,7 @@ export async function exportJsonProject(
   }
   outJson += template.slice(copied);
 
-  return saveExportedFile(
+  return (options?.save ?? saveExportedFile)(
     buildTranslatedFileName(info.fileName, 'json'),
     outJson,
     'application/json;charset=utf-8'

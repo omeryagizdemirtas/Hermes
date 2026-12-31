@@ -178,7 +178,7 @@ export async function exportTxtProject(
   }
 
   const content = buildTxtExportContent(project, segments, emptySegmentPolicy);
-  return saveExportedFile(
+  return (options?.save ?? saveExportedFile)(
     buildTranslatedFileName(info.fileName, 'txt'),
     content,
     'text/plain;charset=utf-8'

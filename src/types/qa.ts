@@ -50,7 +50,31 @@ export interface ErrorSpanAnnotation {
 
 export type IssueEngine = 'deterministic' | 'ai';
 
-export type LanguageCode = 'EN' | 'TR' | 'JA' | 'DE' | 'FR' | 'ES';
+export type LanguageCode =
+  | 'EN'
+  | 'TR'
+  | 'DE'
+  | 'FR'
+  | 'ES'
+  | 'JA'
+  | 'AR'
+  | 'AZ'
+  | 'BG'
+  | 'CS'
+  | 'DA'
+  | 'EL'
+  | 'FI'
+  | 'HU'
+  | 'IT'
+  | 'KO'
+  | 'NL'
+  | 'PL'
+  | 'PT'
+  | 'RO'
+  | 'RU'
+  | 'SV'
+  | 'UK'
+  | 'ZH';
 
 export interface LanguageOption {
   code: LanguageCode;
@@ -61,10 +85,28 @@ export interface LanguageOption {
 export const LANGUAGE_OPTIONS: LanguageOption[] = [
   { code: 'EN', label: 'İngilizce (EN)', iso: 'en-US' },
   { code: 'TR', label: 'Türkçe (TR)', iso: 'tr-TR' },
-  { code: 'JA', label: 'Japonca (JA)', iso: 'ja-JP' },
   { code: 'DE', label: 'Almanca (DE)', iso: 'de-DE' },
   { code: 'FR', label: 'Fransızca (FR)', iso: 'fr-FR' },
   { code: 'ES', label: 'İspanyolca (ES)', iso: 'es-ES' },
+  { code: 'AR', label: 'Arapça (AR)', iso: 'ar' },
+  { code: 'AZ', label: 'Azerbaycan Türkçesi (AZ)', iso: 'az-AZ' },
+  { code: 'BG', label: 'Bulgarca (BG)', iso: 'bg-BG' },
+  { code: 'CS', label: 'Çekçe (CS)', iso: 'cs-CZ' },
+  { code: 'ZH', label: 'Çince, Basitleştirilmiş (ZH)', iso: 'zh-CN' },
+  { code: 'DA', label: 'Danca (DA)', iso: 'da-DK' },
+  { code: 'NL', label: 'Felemenkçe (NL)', iso: 'nl-NL' },
+  { code: 'FI', label: 'Fince (FI)', iso: 'fi-FI' },
+  { code: 'SV', label: 'İsveççe (SV)', iso: 'sv-SE' },
+  { code: 'IT', label: 'İtalyanca (IT)', iso: 'it-IT' },
+  { code: 'JA', label: 'Japonca (JA)', iso: 'ja-JP' },
+  { code: 'KO', label: 'Korece (KO)', iso: 'ko-KR' },
+  { code: 'PL', label: 'Lehçe (PL)', iso: 'pl-PL' },
+  { code: 'HU', label: 'Macarca (HU)', iso: 'hu-HU' },
+  { code: 'PT', label: 'Portekizce (PT)', iso: 'pt-PT' },
+  { code: 'RO', label: 'Rumence (RO)', iso: 'ro-RO' },
+  { code: 'RU', label: 'Rusça (RU)', iso: 'ru-RU' },
+  { code: 'UK', label: 'Ukraynaca (UK)', iso: 'uk-UA' },
+  { code: 'EL', label: 'Yunanca (EL)', iso: 'el-GR' },
 ];
 
 export type TermDomain =
@@ -282,6 +324,14 @@ export interface ImportedFileInfo {
   txtSegmentationMode?: TxtSegmentationMode;
   txtLeadingWhitespace?: string;
   txtTrailingNewline?: string;
+  /** Set by `fileView` only: where the stored original of this file is. */
+  storedFileId?: string;
+}
+
+/** v2.2.0 — one file of a multi-file project, see `utils/projectFiles.ts`. */
+export interface ProjectFile {
+  id: string;
+  info: ImportedFileInfo;
 }
 
 export interface ConflictingSegmentPreview {
@@ -305,6 +355,8 @@ export interface Segment {
   maxChars?: number;
   // v1.5.0 — explicit workflow status (`machine_draft` preserved until confirmed)
   status?: SegmentStatus;
+  /** v2.2.0 — the file it belongs to, in projects with `files`. */
+  fileId?: string;
 }
 
 export interface GlossaryTerm {
@@ -365,6 +417,12 @@ export interface QaIssue {
 
 export type AiProvider = 'gemini' | 'local';
 
+/** Services with a key in the OS keychain. DeepL translates but cannot review. */
+export type KeyOwner = AiProvider | 'deepl';
+
+/** What pre-translates: the selected AI provider, or DeepL. */
+export type PreTranslateEngine = 'ai' | 'deepl';
+
 export interface ApiKeyStatus {
   hasKey: boolean;
   maskedHint: string | null;
@@ -372,6 +430,7 @@ export interface ApiKeyStatus {
 
 export interface AiSettings {
   provider: AiProvider;
+  preTranslateEngine: PreTranslateEngine;
   enabled: boolean;
   geminiModel: string;
   localBaseUrl: string;
@@ -388,6 +447,7 @@ export const LM_STUDIO_BASE_URL = 'http://localhost:1234/v1';
 
 export const DEFAULT_AI_SETTINGS: AiSettings = {
   provider: 'gemini',
+  preTranslateEngine: 'ai',
   enabled: false,
   geminiModel: 'gemini-2.5-flash',
   localBaseUrl: DEFAULT_LOCAL_LLM_BASE_URL,
@@ -505,6 +565,8 @@ export interface Project {
   images?: Record<string, SegmentImage>;
   segmentImageIds?: Record<string, string[]>;
   importedFile?: ImportedFileInfo;
+  /** v2.2.0 — replaces `importedFile` when the project has several files. */
+  files?: ProjectFile[];
   structuredSegments?: Segment[];
   // v1.3.0 — Project-level NDA / Local-Only lock (enforced in Rust network layer)
   localOnlyPolicy?: boolean;

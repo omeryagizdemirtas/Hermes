@@ -1097,7 +1097,7 @@ export function QaReportPanel({
                                 <span className="font-semibold text-fg-secondary">
                                   Kaynak:{' '}
                                 </span>
-                                {peer.source}
+                                <bdi>{peer.source}</bdi>
                               </p>
                             )}
 
@@ -1107,7 +1107,7 @@ export function QaReportPanel({
                                   Hedef:{' '}
                                 </span>
                               )}
-                              {peer.target}
+                              <bdi>{peer.target}</bdi>
                             </p>
 
                             {isSourceToTarget && (

@@ -14,6 +14,7 @@ fn resolve_key_name(provider: &str) -> Result<&'static str, String> {
     match provider.trim().to_ascii_lowercase().as_str() {
         "gemini" => Ok("gemini_api_key"),
         "local" => Ok("local_llm_token"),
+        "deepl" => Ok("deepl_api_key"),
         _ => Err("Geçersiz AI sağlayıcı anahtar kimliği.".to_string()),
     }
 }

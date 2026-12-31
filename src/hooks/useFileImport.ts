@@ -8,6 +8,7 @@ import {
   detectFileFormat,
   importTranslationFile,
   parseTxtContent,
+  type ImportedProjectPayload,
 } from '../utils/fileFormats';
 import {
   inspectXlsxFile,
@@ -15,18 +16,40 @@ import {
   type XlsxWorkbookPreview,
 } from '../utils/formats/xlsxFormat';
 import type { NotifyFn } from './useAppSettings';
-import { createProject } from '../utils/projectModel';
+import { addFilesToProject, createFileIds, isFileProject } from '../utils/projectFiles';
+import { createProject, NO_SEGMENT_STATE } from '../utils/projectModel';
+import { useEventCallback } from './useEventCallback';
 
+/** `remaining`: files of the same type still waiting for the same question. */
 export interface PendingTxtImport {
   file: File;
   paragraphCount: number;
   sentenceCount: number;
+  remaining: number;
 }
 
 export interface PendingXlsxImport {
   file: File;
   preview: XlsxWorkbookPreview;
+  remaining: number;
 }
+
+/** `together`: one project. `separate`: one each. `add`: into the open project. */
+export type ImportMode = 'together' | 'separate' | 'add';
+
+export interface FileProblem {
+  fileName: string;
+  message: string;
+}
+
+/** Answers that also hold for the other files of the same type. */
+interface SharedAnswers {
+  txt?: TxtSegmentationMode;
+  xlsx?: XlsxImportOptions;
+}
+
+const byName = new Intl.Collator('tr', { numeric: true, sensitivity: 'base' });
+const baseName = (fileName: string) => fileName.replace(/\.[^.]+$/, '');
 
 export interface UseFileImportOptions {
   activeProject: Project;
@@ -37,14 +60,15 @@ export interface UseFileImportOptions {
   onResetActiveQa: () => void;
   onHighlightSegment: (segmentId: string | null) => void;
   onSwitchToEditor: () => void;
+  onAddFiles: (projectId: string, payloads: ImportedProjectPayload[]) => void;
   /** Images are screenshots for the segment they were dropped on. */
   onImagesDropped: (files: File[], dropTarget: Element) => void;
   showToast: NotifyFn;
 }
 
 /**
- * Handles file picker, window drag-and-drop, `.txt` paragraph/sentence import
- * modal state, and `.docx / .txt / .srt / .json / .xliff` file imports.
+ * Handles the file pickers and window drag-and-drop: one or several files, the
+ * questions `.txt` and `.xlsx` files need, and where the files end up.
  */
 export function useFileImport({
   activeProject,
@@ -55,6 +79,7 @@ export function useFileImport({
   onResetActiveQa,
   onHighlightSegment,
   onSwitchToEditor,
+  onAddFiles,
   onImagesDropped,
   showToast,
 }: UseFileImportOptions) {
@@ -68,187 +93,195 @@ export function useFileImport({
   const dragDepthRef = useRef(0);
   const fileImportInputRef = useRef<HTMLInputElement | null>(null);
 
-  const performTranslationFileImport = useCallback(
-    async (
-      file: File,
-      chosenTxtMode?: TxtSegmentationMode,
-      xlsxOptions?: XlsxImportOptions
-    ) => {
-      try {
-        const payload = await importTranslationFile(file, {
-          txtMode: chosenTxtMode ?? txtImportMode,
-          sourceLang,
-          xlsxOptions,
-        });
-        const currentIsEmpty =
-          !activeProject.importedFile &&
-          activeProject.sourceText.trim().length === 0 &&
-          activeProject.targetText.trim().length === 0;
-        const importedConfirmed = payload.confirmedSegmentIds ?? {};
+  const [pendingChoice, setPendingChoice] = useState<File[] | null>(null);
+  const [problems, setProblems] = useState<FileProblem[]>([]);
+  /** Whether the file picker was opened to add to the project. */
+  const isAddingRef = useRef(false);
+  const isReadingRef = useRef(false);
+  const answerTxtRef = useRef<(a: { mode: TxtSegmentationMode; forAll: boolean } | null) => void>(
+    () => {}
+  );
+  const answerXlsxRef = useRef<(a: { options: XlsxImportOptions; forAll: boolean } | null) => void>(
+    () => {}
+  );
 
-        if (currentIsEmpty) {
-          updateActiveProject((p) => ({
-            ...p,
-            name: payload.projectName,
-            sourceText: payload.sourceText,
-            targetText: payload.targetText,
-            importedFile: payload.importedFile,
-            structuredSegments: payload.segments,
-            confirmedSegmentIds: importedConfirmed,
-            aiTranslatedSegmentIds: {},
-            propagatedSegmentIds: {},
-            workMode: undefined,
-            revisionBaselines: {},
-            reviewedSegmentIds: {},
-            images: {},
-            segmentImageIds: {},
-            lockedSegmentIds: {},
-            segmentComments: {},
-          }));
-          onResetActiveQa();
-        } else {
-          const newProj: Project = {
-            ...createProject(
-              payload.projectName,
-              // Another client's terms must not follow into this project
-              '',
-              [],
-              sourceLang,
-              targetLang
-            ),
-            sourceText: payload.sourceText,
-            targetText: payload.targetText,
-            importedFile: payload.importedFile,
-            structuredSegments: payload.segments,
-            confirmedSegmentIds: importedConfirmed,
-          };
-          appendAndSelectProject(newProj);
-        }
-
-        onHighlightSegment(payload.segments[0]?.id ?? null);
-        onSwitchToEditor();
-        showToast(
-          `"${payload.projectName}" içe aktarıldı (${payload.segments.length} segment).`
-        );
-      } catch (err) {
-        showToast(
-          err instanceof Error ? err.message : 'Dosya içe aktarılamadı.',
-          'error'
-        );
+  const askTxt = async (file: File, remaining: number) => {
+    const raw = await file.text();
+    const count = (mode: TxtSegmentationMode) =>
+      parseTxtContent(raw, mode, sourceLang).segments.length;
+    setPendingTxtImport({
+      file,
+      paragraphCount: count('paragraph'),
+      sentenceCount: count('sentence'),
+      remaining,
+    });
+    return new Promise<{ mode: TxtSegmentationMode; forAll: boolean } | null>(
+      (resolve) => {
+        answerTxtRef.current = resolve;
       }
-    },
-    [
-      txtImportMode,
-      activeProject.importedFile,
-      activeProject.sourceText,
-      activeProject.targetText,
+    ).finally(() => setPendingTxtImport(null));
+  };
+
+  const askXlsx = async (file: File, remaining: number) => {
+    setPendingXlsxImport({ file, preview: await inspectXlsxFile(file), remaining });
+    return new Promise<{ options: XlsxImportOptions; forAll: boolean } | null>(
+      (resolve) => {
+        answerXlsxRef.current = resolve;
+      }
+    ).finally(() => setPendingXlsxImport(null));
+  };
+
+  /** Reads one file, asking how when its type needs it. Null: the user cancelled. */
+  const readFile = async (
+    file: File,
+    waiting: readonly File[],
+    shared: SharedAnswers
+  ): Promise<ImportedProjectPayload | null> => {
+    const format = detectFileFormat(file.name);
+    const remaining = waiting.filter((f) => detectFileFormat(f.name) === format).length;
+    let txtMode = shared.txt;
+    let xlsxOptions = shared.xlsx;
+    // An empty file is refused below, with a clearer message
+    if (format === 'txt' && !txtMode && file.size > 0) {
+      const answer = await askTxt(file, remaining);
+      if (!answer) return null;
+      txtMode = answer.mode;
+      setTxtImportMode(answer.mode);
+      if (answer.forAll) shared.txt = answer.mode;
+    }
+    if (format === 'xlsx' && !xlsxOptions && file.size > 0) {
+      const answer = await askXlsx(file, remaining);
+      if (!answer) return null;
+      xlsxOptions = answer.options;
+      // Sheets are chosen by their place in one workbook; the others give all of theirs
+      if (answer.forAll) {
+        shared.xlsx = { ...answer.options, selectedSheetPaths: undefined };
+      }
+    }
+    return importTranslationFile(file, {
+      txtMode: txtMode ?? txtImportMode,
       sourceLang,
-      targetLang,
-      updateActiveProject,
-      appendAndSelectProject,
-      onResetActiveQa,
-      onHighlightSegment,
-      onSwitchToEditor,
-      showToast,
-    ]
-  );
+      xlsxOptions,
+    });
+  };
 
-  const handleImportTranslationFile = useCallback(
-    async (file: File) => {
-      const detected = detectFileFormat(file.name);
-      if (detected === 'txt') {
-        try {
-          if (file.size === 0) {
-            showToast(
-              `Yüklenen "${file.name}" dosyası boş (0 bayt). Lütfen geçerli içerik barındıran bir dosya seçin.`,
-              'error'
-            );
-            return;
+  /** Puts read files into the open project if it is empty, else into a new one. */
+  const openAsProject = useEventCallback((payloads: ImportedProjectPayload[]) => {
+    const [first] = payloads;
+    const ids = createFileIds(payloads.length);
+    const fill = (p: Project): Project =>
+      payloads.length > 1
+        ? {
+            ...addFilesToProject(p, payloads, ids),
+            name: `${baseName(first.projectName)} (+${payloads.length - 1})`,
           }
-          const raw = await file.text();
-          const paragraphRes = parseTxtContent(raw, 'paragraph', sourceLang);
-          const sentenceRes = parseTxtContent(raw, 'sentence', sourceLang);
-          setPendingTxtImport({
-            file,
-            paragraphCount: paragraphRes.segments.length,
-            sentenceCount: sentenceRes.segments.length,
+        : {
+            ...p,
+            name: first.projectName,
+            sourceText: first.sourceText,
+            targetText: first.targetText,
+            importedFile: first.importedFile,
+            structuredSegments: first.segments,
+            confirmedSegmentIds: first.confirmedSegmentIds ?? {},
+          };
+    const isEmpty =
+      !isFileProject(activeProject) &&
+      activeProject.sourceText.trim().length === 0 &&
+      activeProject.targetText.trim().length === 0;
+    if (isEmpty) {
+      updateActiveProject((p) => fill({ ...p, ...NO_SEGMENT_STATE }));
+      onResetActiveQa();
+    } else {
+      // Another client's terms must not follow into this project
+      appendAndSelectProject(fill(createProject('', '', [], sourceLang, targetLang)));
+    }
+    onHighlightSegment(first.segments[0]?.id ?? null);
+  });
+
+  const importFiles = useEventCallback(async (picked: File[], mode: ImportMode) => {
+    if (picked.length === 0) return;
+    if (isReadingRef.current) {
+      showToast('Önceki dosyalar hâlâ okunuyor.', 'info');
+      return;
+    }
+    isReadingRef.current = true;
+    const files = [...picked].sort((a, b) => byName.compare(a.name, b.name));
+    const targetId = activeProject.id;
+    const payloads: ImportedProjectPayload[] = [];
+    const failed: FileProblem[] = [];
+    const shared: SharedAnswers = {};
+    try {
+      if (files.length > 3) showToast(`${files.length} dosya okunuyor…`, 'info');
+      for (const [i, file] of files.entries()) {
+        try {
+          const payload = await readFile(file, files.slice(i + 1), shared);
+          if (!payload) return;
+          payloads.push(payload);
+        } catch (err) {
+          failed.push({
+            fileName: file.name,
+            message: err instanceof Error ? err.message : 'Dosya içe aktarılamadı.',
           });
-        } catch (err) {
-          showToast(
-            err instanceof Error
-              ? err.message
-              : 'Düz metin (.txt) dosyası okunamadı.',
-            'error'
-          );
         }
-        return;
       }
-      if (detected === 'xlsx') {
-        try {
-          if (file.size === 0) {
-            showToast(
-              `Yüklenen "${file.name}" dosyası boş (0 bayt).`,
-              'error'
-            );
-            return;
-          }
-          const preview = await inspectXlsxFile(file);
-          setPendingXlsxImport({ file, preview });
-        } catch (err) {
-          showToast(
-            err instanceof Error
-              ? err.message
-              : 'Excel (.xlsx) dosyası incelenemedi.',
-            'error'
-          );
-        }
-        return;
-      }
-      await performTranslationFileImport(file);
-    },
-    [performTranslationFileImport, sourceLang, showToast]
-  );
+    } finally {
+      isReadingRef.current = false;
+    }
+
+    if (payloads.length > 0) {
+      const count = payloads.reduce((sum, p) => sum + p.segments.length, 0);
+      if (mode === 'add') onAddFiles(targetId, payloads);
+      else if (mode === 'together') openAsProject(payloads);
+      else for (const payload of payloads) await openSeparately(payload);
+      onSwitchToEditor();
+      showToast(
+        payloads.length === 1
+          ? `"${payloads[0].projectName}" içe aktarıldı (${count} segment).`
+          : `${payloads.length} dosya içe aktarıldı (${count} segment).`
+      );
+    }
+    if (failed.length === 1 && files.length === 1) showToast(failed[0].message, 'error');
+    else setProblems(failed);
+  });
+
+  /** Lets the page take in one project before the next looks for an empty one. */
+  const openSeparately = async (payload: ImportedProjectPayload) => {
+    openAsProject([payload]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+
+  const handlePickedFiles = useEventCallback((files: File[]) => {
+    if (files.length > 1) setPendingChoice(files);
+    else void importFiles(files, 'together');
+  });
+
+  const chooseImportMode = useEventCallback((mode: ImportMode | null) => {
+    const files = pendingChoice;
+    setPendingChoice(null);
+    if (files && mode) void importFiles(files, mode);
+  });
 
   const handleConfirmTxtImport = useCallback(
-    (mode: TxtSegmentationMode) => {
-      const pending = pendingTxtImport;
-      setPendingTxtImport(null);
-      setTxtImportMode(mode);
-      if (pending) {
-        void performTranslationFileImport(pending.file, mode);
-      }
-    },
-    [pendingTxtImport, performTranslationFileImport]
+    (mode: TxtSegmentationMode, forAll = false) => answerTxtRef.current({ mode, forAll }),
+    []
   );
-
-  const cancelTxtImport = useCallback(() => {
-    setPendingTxtImport(null);
-  }, []);
-
+  const cancelTxtImport = useCallback(() => answerTxtRef.current(null), []);
   const handleConfirmXlsxImport = useCallback(
-    (options: XlsxImportOptions) => {
-      const pending = pendingXlsxImport;
-      setPendingXlsxImport(null);
-      if (pending) {
-        void performTranslationFileImport(pending.file, undefined, options);
-      }
-    },
-    [pendingXlsxImport, performTranslationFileImport]
+    (options: XlsxImportOptions, forAll = false) =>
+      answerXlsxRef.current({ options, forAll }),
+    []
   );
+  const cancelXlsxImport = useCallback(() => answerXlsxRef.current(null), []);
+  const closeProblems = useCallback(() => setProblems([]), []);
 
-  const cancelXlsxImport = useCallback(() => {
-    setPendingXlsxImport(null);
-  }, []);
-
-  const handleFileInputChange = useCallback(
+  const handleFileInputChange = useEventCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
-      const file = e.target.files?.[0];
-      if (file) {
-        void handleImportTranslationFile(file);
-      }
+      const files = [...(e.target.files ?? [])];
+      if (isAddingRef.current) void importFiles(files, 'add');
+      else handlePickedFiles(files);
+      isAddingRef.current = false;
       e.target.value = '';
-    },
-    [handleImportTranslationFile]
+    }
   );
 
   const handleDragEnter = useCallback((e: React.DragEvent<HTMLDivElement>) => {
@@ -290,13 +323,19 @@ export function useFileImport({
       if (files.every((f) => f.type.startsWith('image/'))) {
         onImagesDropped(files, e.target as Element);
       } else {
-        void handleImportTranslationFile(files[0]);
+        handlePickedFiles(files);
       }
     },
-    [handleImportTranslationFile, onImagesDropped]
+    [handlePickedFiles, onImagesDropped]
   );
 
+  const triggerAddFiles = useCallback(() => {
+    isAddingRef.current = true;
+    fileImportInputRef.current?.click();
+  }, []);
+
   const triggerFileImport = useCallback(() => {
+    isAddingRef.current = false;
     fileImportInputRef.current?.click();
   }, []);
 
@@ -308,6 +347,11 @@ export function useFileImport({
     pendingXlsxImport,
     handleConfirmXlsxImport,
     cancelXlsxImport,
+    pendingChoice,
+    chooseImportMode,
+    problems,
+    closeProblems,
+    triggerAddFiles,
     dragging,
     fileImportInputRef,
     triggerFileImport,

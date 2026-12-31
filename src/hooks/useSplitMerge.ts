@@ -13,6 +13,7 @@ import {
   undoSplitOrMergeOnProject,
   type SplitMergeUndoRecord,
 } from '../utils/segmentSplitMerge';
+import { fileOfSegment } from '../utils/projectFiles';
 import { moveSegmentImages } from '../utils/segmentImages';
 import { trackProjectUpdate } from '../utils/revision';
 import type { NotifyFn } from './useAppSettings';
@@ -189,7 +190,7 @@ export function useSplitMerge({
         const nextSegments = mergeSegments(
           segments,
           idx,
-          activeProject.importedFile
+          fileOfSegment(activeProject, segA)?.info
         );
         const merged = nextSegments[idx];
         const projId = activeProject.id;

@@ -12,6 +12,7 @@ import type {
   SegmentStatus,
   WorkMode,
 } from '../types/qa';
+import { isFileProject } from '../utils/projectFiles';
 import { applySegmentsToProject } from '../utils/projectModel';
 import {
   findRepeats,
@@ -34,6 +35,8 @@ import { useEventCallback } from './useEventCallback';
 interface UseSegmentActionsOptions {
   activeProject: Project;
   segments: Segment[];
+  /** The selected file, or everything: what repeats and clearing reach. */
+  viewSegments: Segment[];
   qaEditorSettings: QaEditorSettings;
   updateActiveProject: (updater: (proj: Project) => Project) => void;
   setProjects: Dispatch<SetStateAction<Project[]>>;
@@ -45,6 +48,7 @@ interface UseSegmentActionsOptions {
 export function useSegmentActions({
   activeProject,
   segments,
+  viewSegments,
   qaEditorSettings,
   updateActiveProject,
   setProjects,
@@ -297,7 +301,7 @@ export function useSegmentActions({
       const seg = segments.find((s) => s.id === segmentId);
       if (!seg) return;
       const repeats = qaEditorSettings.autoPropagation
-        ? findRepeats(segments, seg)
+        ? findRepeats(viewSegments, seg)
         : [];
       const request = requestPropagation(
         seg,
@@ -327,7 +331,7 @@ export function useSegmentActions({
     if (!seg || choice === 'cancel') return;
     applyConfirmation(
       seg,
-      choice === 'all' ? findRepeats(segments, seg) : [],
+      choice === 'all' ? findRepeats(viewSegments, seg) : [],
       true,
       pendingPropagation.onAfterConfirm
     );
@@ -442,7 +446,7 @@ export function useSegmentActions({
       if (Array.isArray(p.structuredSegments)) {
         return {
           ...p,
-          ...(!p.importedFile ? { lockedSegmentIds: nextLocks } : {}),
+          ...(!isFileProject(p) ? { lockedSegmentIds: nextLocks } : {}),
           structuredSegments: p.structuredSegments.map((s) => {
             if (s.id !== segmentId) return s;
             const next: Segment = { ...s };
@@ -478,7 +482,7 @@ export function useSegmentActions({
         if (Array.isArray(p.structuredSegments)) {
           return {
             ...p,
-            ...(!p.importedFile ? { segmentComments: nextComments } : {}),
+            ...(!isFileProject(p) ? { segmentComments: nextComments } : {}),
             structuredSegments: p.structuredSegments.map((s) => {
               if (s.id !== segmentId) return s;
               const next: Segment = { ...s };
@@ -518,7 +522,7 @@ export function useSegmentActions({
         if (Array.isArray(p.structuredSegments)) {
           return {
             ...p,
-            ...(!p.importedFile ? { maxCharsBySegmentId: nextMap } : {}),
+            ...(!isFileProject(p) ? { maxCharsBySegmentId: nextMap } : {}),
             structuredSegments: p.structuredSegments.map((s) => {
               if (s.id !== segmentId) return s;
               const next: Segment = { ...s };
@@ -544,7 +548,7 @@ export function useSegmentActions({
     const clearIds = new Set<string>();
     let lockedCount = 0;
     const aiMap = activeProject.aiTranslatedSegmentIds ?? {};
-    for (const s of segments) {
+    for (const s of viewSegments) {
       if (s.locked) {
         lockedCount++;
         continue;

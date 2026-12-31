@@ -5,6 +5,7 @@ import {
   type Project,
   type Segment,
 } from '../types/qa';
+import { isFileProject } from './projectFiles';
 import { reconstructTargetText } from './segmenter';
 
 /**
@@ -20,7 +21,7 @@ export function applySegmentsToProject(
   p: Project,
   updated: Segment[]
 ): Project {
-  if (p.importedFile) {
+  if (isFileProject(p)) {
     return {
       ...p,
       structuredSegments: updated,
@@ -53,6 +54,20 @@ export function applySegmentsToProject(
     targetText: reconstructTargetText(structuredSegments),
   };
 }
+
+/** Everything recorded about segments, emptied for a project whose text is replaced. */
+export const NO_SEGMENT_STATE = {
+  confirmedSegmentIds: {},
+  aiTranslatedSegmentIds: {},
+  propagatedSegmentIds: {},
+  workMode: undefined,
+  revisionBaselines: {},
+  reviewedSegmentIds: {},
+  images: {},
+  segmentImageIds: {},
+  lockedSegmentIds: {},
+  segmentComments: {},
+} satisfies Partial<Project>;
 
 export function getLangIso(code: LanguageCode): string {
   return LANGUAGE_OPTIONS.find((l) => l.code === code)?.iso ?? 'en-US';

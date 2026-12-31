@@ -1,4 +1,5 @@
 import type { GlossaryTerm } from '../types/qa';
+import { hasHangul, hasUnspacedChars, TOKEN_END, TOKEN_START } from './scripts';
 import { extractTags } from './tagUtils';
 import {
   compareLocalized,
@@ -123,7 +124,11 @@ export function compileAutoSuggestGlossary(
     }
 
     const targetPresenceRegexes = stems.map(
-      (stem) => new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegex(stem)}`, 'u')
+      (stem) =>
+        new RegExp(
+          `${hasUnspacedChars(stem[0] ?? '') ? '' : TOKEN_START}${escapeRegex(stem)}`,
+          'u'
+        )
     );
 
     const compiled: CompiledApprovedTerm = {
@@ -156,12 +161,15 @@ export function compileAutoSuggestGlossary(
   const sourceRegex =
     uniqueSources.length > 0
       ? new RegExp(
-          `(?<![\\p{L}\\p{N}])(${uniqueSources
+          `(${uniqueSources
             .map((k) => {
               const sample = bySourceLower.get(k)?.[0]?.sourceTrim ?? k;
-              return escapeRegex(sample);
+              const head = hasUnspacedChars(sample[0] ?? '') ? '' : TOKEN_START;
+              const last = sample.at(-1) ?? '';
+              const tail = hasUnspacedChars(last) || hasHangul(last) ? '' : TOKEN_END;
+              return `${head}${escapeRegex(sample)}${tail}`;
             })
-            .join('|')})(?![\\p{L}\\p{N}])`,
+            .join('|')})`,
           'giu'
         )
       : null;

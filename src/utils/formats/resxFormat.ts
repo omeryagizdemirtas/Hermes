@@ -1,5 +1,6 @@
 import type { Project, Segment } from '../../types/qa';
 import { saveExportedFile, type SaveFileResult } from '../downloadUtils';
+import { sentenceGap } from '../scripts';
 import type {
   EmptySegmentPolicy,
   ExportFormatOptions,
@@ -38,7 +39,7 @@ function combineGroupTexts(
       acc =
         sep === '\n'
           ? `${acc.trimEnd()}\n${next.trimStart()}`
-          : `${acc.trimEnd()} ${next.trimStart()}`;
+          : `${acc.trimEnd()}${sentenceGap(acc, next)}${next.trimStart()}`;
     }
   }
   return acc;
@@ -232,7 +233,7 @@ export async function exportResxProject(
     outXml = `${xmlDeclMatch[1]}\n${outXml}`;
   }
 
-  return saveExportedFile(
+  return (options?.save ?? saveExportedFile)(
     buildTranslatedFileName(info.fileName),
     outXml,
     'application/xml;charset=utf-8'

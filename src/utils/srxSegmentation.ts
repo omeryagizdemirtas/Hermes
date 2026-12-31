@@ -98,6 +98,31 @@ const EN_ABBREVIATIONS = [
   'Dec',
 ];
 
+/**
+ * Abbreviations that stand before a capital or a number. Those before a
+ * lower-case word need no list: see the 'Other languages' rules.
+ */
+const ABBREVIATIONS_BY_LANG: Record<string, string[]> = {
+  AZ: ['Dr', 'Prof', 'Dos', 'Akad', 'şək', 'səh', 'cəd'],
+  BG: ['г', 'гр', 'ул', 'бул', 'проф', 'доц', 'инж', 'фиг', 'табл', 'стр', 'чл', 'ал'],
+  CS: ['Ing', 'Mgr', 'Bc', 'MUDr', 'JUDr', 'PhDr', 'RNDr', 'Dr', 'Prof', 'prof', 'doc', 'sv', 'č', 'str', 'obr', 'tab', 'čl', 'odst', 'tzv', 'např'],
+  DA: ['Dr', 'dr', 'Prof', 'prof', 'nr', 'Nr', 'kl', 'ca', 'stk', 'fig', 'Fig'],
+  DE: ['Dr', 'Prof', 'Dipl', 'Ing', 'Hr', 'Fr', 'Nr', 'Abs', 'Abb', 'Tab', 'Kap', 'Bd', 'Str', 'St', 'ca', 'bzw', 'vgl', 'Vgl', 'inkl', 'zzgl', 'z\\.\\s?B', 'd\\.\\s?h', 'u\\.\\s?a'],
+  EL: ['κ', 'κα', 'Δρ', 'δρ', 'καθ', 'αρ', 'σελ', 'εικ', 'παρ', 'άρθ', 'Αγ', 'π\\.χ'],
+  ES: ['Sr', 'Sra', 'Srta', 'Dr', 'Dra', 'Prof', 'Ud', 'Uds', 'núm', 'Núm', 'pág', 'págs', 'fig', 'Fig', 'art', 'Art', 'Av', 'p\\.\\s?ej'],
+  FI: ['esim', 'nro', 'ks', 'kpl', 'klo', 'prof', 'tri', 'n'],
+  FR: ['M', 'MM', 'Dr', 'Pr', 'Me', 'St', 'Ste', 'art', 'Art', 'fig', 'Fig', 'chap', 'vol', 'env', 'cf', 'Cf', 'p\\.\\s?ex'],
+  HU: ['Dr', 'dr', 'Prof', 'prof', 'Ifj', 'id', 'Szt', 'sz', 'kb', 'pl', 'ún', 'ill'],
+  IT: ['Sig', 'Sigg', 'Dott', 'Prof', 'Ing', 'Avv', 'Arch', 'sig', 'dott', 'prof', 'ing', 'avv', 'art', 'Art', 'fig', 'Fig', 'pag', 'n', 'ca'],
+  NL: ['Dhr', 'dhr', 'Mevr', 'mevr', 'Mw', 'mw', 'Dr', 'dr', 'Prof', 'prof', 'Ir', 'ir', 'St', 'nr', 'Nr', 'art', 'Art', 'bijv', 'ca', 'blz', 'afb'],
+  PL: ['prof', 'Prof', 'inż', 'mgr', 'hab', 'św', 'ul', 'al', 'pl', 'nr', 'Nr', 'art', 'Art', 'ust', 'rys', 'Rys', 'tab', 'np', 'ok', 'tzw', 'gen', 'płk'],
+  PT: ['Sr', 'Sra', 'Dr', 'Dra', 'Prof', 'Profa', 'Eng', 'Av', 'art', 'Art', 'fig', 'Fig', 'pág', 'págs', 'núm', 'p\\.\\s?ex'],
+  RO: ['Dl', 'dl', 'Dna', 'dna', 'Dr', 'dr', 'Prof', 'prof', 'ing', 'Sf', 'str', 'Str', 'nr', 'Nr', 'art', 'Art', 'alin', 'fig', 'Fig', 'pag'],
+  RU: ['г', 'гг', 'ул', 'пр', 'просп', 'д', 'им', 'проф', 'акад', 'доц', 'рис', 'Рис', 'табл', 'Табл', 'стр', 'ст', 'гл', 'св', 'т\\.\\s?е', 'т\\.\\s?н'],
+  SV: ['Dr', 'dr', 'Prof', 'prof', 'nr', 'Nr', 'kl', 'ca', 'St', 'fig', 'Fig', 'bl\\.\\s?a', 't\\.\\s?ex'],
+  UK: ['м', 'вул', 'просп', 'буд', 'ім', 'проф', 'акад', 'доц', 'рис', 'Рис', 'табл', 'Табл', 'стор', 'ст', 'гл', 'св', 'т\\.\\s?зв'],
+};
+
 function buildAbbrevPattern(abbrevs: string[]): string {
   // Match start-of-string or non-letter boundary before abbreviation + trailing period + whitespace
   return `(?:^|[^\\p{L}\\p{N}])(?:${abbrevs.join('|')})\\.\\s+`;
@@ -109,7 +134,7 @@ function buildAbbrevPattern(abbrevs: string[]): string {
  */
 export const BUILT_IN_SRX_RULESET: SrxRuleset = {
   id: 'builtin-tr-en-srx2',
-  name: 'Hermes Varsayılan SRX 2.0 (TR + EN)',
+  name: 'Hermes Varsayılan SRX 2.0',
   cascade: true,
   isBuiltIn: true,
   languageRules: [
@@ -141,6 +166,34 @@ export const BUILT_IN_SRX_RULESET: SrxRuleset = {
         },
       ],
     },
+    ...Object.entries(ABBREVIATIONS_BY_LANG).map(([code, abbreviations]) => ({
+      name: code,
+      rules: [
+        { beforeBreak: buildAbbrevPattern(abbreviations), afterBreak: '', break: false },
+      ],
+    })),
+    {
+      name: 'Greek question mark',
+      rules: [{ beforeBreak: '[;\u037e]+["”’»)]*\\s+', afterBreak: '\\S', break: true }],
+    },
+    {
+      name: 'Other languages',
+      rules: [
+        // Abbreviations, day and ordinal numbers inside a sentence: "т.е. так", "14. května"
+        { beforeBreak: '\\.\\s+', afterBreak: '\\p{Ll}', break: false },
+      ],
+    },
+    {
+      name: 'German dates',
+      rules: [
+        {
+          beforeBreak: '(?:^|\\s)\\d{1,2}\\.\\s+',
+          afterBreak:
+            '(?:Jan|Feb|Mär|Apr|Mai|Jun|Jul|Aug|Sep|Okt|Nov|Dez)\\p{L}*',
+          break: false,
+        },
+      ],
+    },
     {
       name: 'Default',
       rules: [
@@ -159,18 +212,18 @@ export const BUILT_IN_SRX_RULESET: SrxRuleset = {
         // Ellipsis followed by lowercase continuation
         {
           beforeBreak: '\\.{3}\\s+',
-          afterBreak: '[a-zçğıöşü]',
+          afterBreak: '\\p{Ll}',
           break: false,
         },
-        // Standard Latin sentence break: . ! ? … (+ optional closing quotes/brackets) + whitespace
+        // Sentence break: . ! ? … and Arabic ؟ ۔ (+ optional closing quotes/brackets) + whitespace
         {
-          beforeBreak: '[.!?…]+["\'”’)\\]]*\\s+',
+          beforeBreak: '[.!?…؟۔]+(?:[ \u00a0\u202f]?»|["\'”’“)\\]])*\\s+',
           afterBreak: '\\S',
           break: true,
         },
         // CJK sentence break (Japanese / Chinese full-width punctuation)
         {
-          beforeBreak: '[。！？]+[」』）】"\']*',
+          beforeBreak: '[。！？]+[」』）】”’》〉"\']*\\s*',
           afterBreak: '\\S',
           break: true,
         },
@@ -181,6 +234,16 @@ export const BUILT_IN_SRX_RULESET: SrxRuleset = {
     // Always evaluate both TR and EN exception sets when language is TR, EN, or unspecified
     { languagePattern: '^(?:tr|TR|default|auto|)$', languageRuleName: 'Turkish' },
     { languagePattern: '^(?:en|EN|tr|TR|default|auto|)$', languageRuleName: 'English' },
+    ...Object.keys(ABBREVIATIONS_BY_LANG).map((code) => ({
+      languagePattern: `${code}(?:[-_].*)?`,
+      languageRuleName: code,
+    })),
+    { languagePattern: 'el(?:[-_].*)?', languageRuleName: 'Greek question mark' },
+    { languagePattern: 'de(?:[-_].*)?', languageRuleName: 'German dates' },
+    {
+      languagePattern: `(?:${Object.keys(ABBREVIATIONS_BY_LANG).join('|')})(?:[-_].*)?`,
+      languageRuleName: 'Other languages',
+    },
     { languagePattern: '.*', languageRuleName: 'Default' },
   ],
 };

@@ -1,4 +1,22 @@
 import type { ImportedFileInfo, Segment } from '../../types/qa';
+import type { saveExportedFile } from '../downloadUtils';
+import { sentenceGap } from '../scripts';
+
+/** Encodings of old text files that are not Unicode. */
+const LEGACY_ENCODINGS: Record<string, string> = {
+  JA: 'shift_jis',
+  ZH: 'gb18030',
+  KO: 'euc-kr',
+  RU: 'windows-1251',
+  UK: 'windows-1251',
+  BG: 'windows-1251',
+  EL: 'windows-1253',
+  PL: 'windows-1250',
+  CS: 'windows-1250',
+  HU: 'windows-1250',
+  RO: 'windows-1250',
+  AR: 'windows-1256',
+};
 
 export interface ImportedProjectPayload {
   projectName: string;
@@ -13,6 +31,8 @@ export type EmptySegmentPolicy = 'keep-empty' | 'fallback-source';
 
 export interface ExportFormatOptions {
   emptySegmentPolicy?: EmptySegmentPolicy;
+  /** Where the finished file goes; a save dialog when missing. */
+  save?: typeof saveExportedFile;
 }
 
 export const XML_NS = 'http://www.w3.org/XML/1998/namespace';
@@ -71,8 +91,9 @@ export async function readTextWithEncodingFallback(
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   } catch {
-    // windows-1254 (Turkish) also covers EN / DE / FR / ES text saved as windows-1252
-    const legacy = /^ja/i.test(sourceLang) ? 'shift_jis' : 'windows-1254';
+    // windows-1254 (Turkish) also covers Western text saved as windows-1252
+    const legacy =
+      LEGACY_ENCODINGS[sourceLang.slice(0, 2).toUpperCase()] ?? 'windows-1254';
     return new TextDecoder(legacy).decode(bytes);
   }
 }
@@ -95,7 +116,7 @@ function smartAppendExportPart(
   if (sep === '\n' || /\r?\n[ \t]*$/.test(acc) || /^[ \t]*\r?\n/.test(nextPart)) {
     return `${acc.trimEnd()}\n${nextPart.trimStart()}`;
   }
-  return `${acc.trimEnd()} ${nextPart.trimStart()}`;
+  return `${acc.trimEnd()}${sentenceGap(acc, nextPart)}${nextPart.trimStart()}`;
 }
 
 export function combineGroupSegmentTexts(

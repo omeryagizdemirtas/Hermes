@@ -367,10 +367,10 @@ export function TmManagerView({
                       <td className="text-meta tabular-nums text-fg-subtle">
                         {idx + 1}
                       </td>
-                      <td className="text-body text-fg-secondary">
+                      <td dir="auto" className="text-body text-fg-secondary">
                         <HighlightMatch text={entry.source_text} query={query} />
                       </td>
-                      <td className="text-body text-fg">
+                      <td dir="auto" className="text-body text-fg">
                         <HighlightMatch
                           text={entry.target_text}
                           query={query}
@@ -454,7 +454,7 @@ export function TmManagerView({
       <ConfirmDialog
         isOpen={dialog === 'delete' && selected !== undefined}
         title={`“${selected?.name}” silinsin mi?`}
-        description={`İçindeki ${selected?.entry_count} kayıt da silinir. Bu işlem geri alınamaz; önce TMX olarak dışa aktarabilirsiniz.`}
+        description={`İçindeki ${selected?.entry_count} kayıt da silinir. Bu belleğe bağlı LiveDocs belgeleri silinmez, ama LiveDocs sayfasında yeni bir bellek seçilene kadar hiçbir projede görünmez. Bu işlem geri alınamaz; önce TMX olarak dışa aktarabilirsiniz.`}
         confirmLabel="Belleği sil"
         onConfirm={() => {
           closeDialog();

@@ -94,10 +94,10 @@ export function PropagationChoiceModal({
 
         <div className="hm-dialog-body space-y-1.5">
           <div className="mb-3 rounded-control bg-muted px-3 py-2">
-            <p className="line-clamp-2 text-meta text-fg-muted">
+            <p dir="auto" className="line-clamp-2 text-meta text-fg-muted">
               {request.source}
             </p>
-            <p className="mt-0.5 line-clamp-3 text-ui font-medium text-fg">
+            <p dir="auto" className="mt-0.5 line-clamp-3 text-ui font-medium text-fg">
               {request.translation}
             </p>
           </div>

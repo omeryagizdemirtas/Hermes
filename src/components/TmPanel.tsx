@@ -20,6 +20,7 @@ import { computeTmDiffParts } from '../utils/wordDiff';
 import { LiveDocsMatches } from './LiveDocsMatches';
 import { HighlightQueryText, MatchDiff } from './MatchText';
 import { TmMemoryLinks, type TmMemoryLinksProps } from './TmMemoryLinks';
+import { textDir } from '../utils/scripts';
 import { GENERAL_MEMORY_ID } from '../utils/tmMemories';
 
 interface TmPanelProps {
@@ -234,14 +235,14 @@ export function TmPanel({
                       </div>
                     </div>
 
-                    <p className="mt-0.5 text-ui leading-relaxed text-fg-muted">
+                    <p dir={textDir(sourceLang)} className="mt-0.5 text-ui leading-relaxed text-fg-muted">
                       <HighlightQueryText
                         text={entry.source_text}
                         query={concordanceQuery}
                         lang={sourceLang}
                       />
                     </p>
-                    <p className="mt-1 text-body text-fg">
+                    <p dir={textDir(targetLang)} className="mt-1 text-body text-fg">
                       <HighlightQueryText
                         text={entry.target_text}
                         query={concordanceQuery}
@@ -379,13 +380,13 @@ export function TmPanel({
                           </div>
 
                           {/* Source Word-Level Diff */}
-                          <div className="mt-1 text-ui leading-relaxed text-fg-muted">
+                          <div dir={textDir(sourceLang)} className="mt-1 text-ui leading-relaxed text-fg-muted">
                             <MatchDiff parts={diffParts} origin="TM kaydında" />
                           </div>
 
                           {/* TM Target & Apply */}
                           <div className="mt-1.5 flex items-start justify-between gap-3">
-                            <p className="min-w-0 text-body text-fg">
+                            <p dir={textDir(targetLang)} className="min-w-0 flex-1 text-body text-fg">
                               {match.target_text}
                             </p>
                             <button

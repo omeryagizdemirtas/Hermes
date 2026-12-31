@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { isTauriRuntime } from '../services/tmService';
-import type { Project } from '../types/qa';
+import type { ImportedFileInfo, Project, Segment } from '../types/qa';
+import { assetKeyOf, isBinaryFormat, MAIN_FILE_ID, segmentsOfFile } from './projectFiles';
 import { arrayBufferToBase64, base64ToArrayBuffer } from './downloadUtils';
 
 export const PROJECT_STORAGE_KEYS = {
@@ -17,6 +18,12 @@ const PPTX_MIME_TYPE =
 
 interface LoadedProjectsPayload {
   projects_json: string[];
+  files?: Array<{
+    project_id: string;
+    file_id: string;
+    info_json: string;
+    segments_json: string;
+  }>;
   active_project_id: string | null;
 }
 
@@ -53,20 +60,78 @@ export function deleteDocxBinaryBuffer(assetKey: string): void {
   persistedBlobAssetKeys.delete(assetKey);
 }
 
-function stripBinaryOfficePayloadForJson(project: Project): Project {
-  if (
-    (project.importedFile?.format === 'docx' ||
-      project.importedFile?.format === 'xlsx' ||
-      project.importedFile?.format === 'pptx') &&
-    project.importedFile.originalPayload !== undefined
-  ) {
-    const { originalPayload: _omitted, ...restFile } = project.importedFile;
-    return {
-      ...project,
-      importedFile: restFile,
-    };
+/** The originals of Office files are stored as bytes, not inside the JSON. */
+function withoutBinaryPayload(info: ImportedFileInfo): ImportedFileInfo {
+  if (!isBinaryFormat(info) || info.originalPayload === undefined) return info;
+  const { originalPayload: _omitted, ...rest } = info;
+  return rest;
+}
+
+/** Forgets the original of a file that is no longer in any project. */
+export function forgetFileAsset(info: ImportedFileInfo): void {
+  const key = assetKeyOf(info);
+  if (key) deleteDocxBinaryBuffer(key);
+}
+
+interface BlobWrite {
+  base64: string;
+  mimeType: string;
+  assetKey?: string;
+}
+
+/** The original of an Office file, unless the database already has it. */
+function unsavedBlob(info: ImportedFileInfo): BlobWrite | null {
+  if (!isBinaryFormat(info)) return null;
+  const assetKey = assetKeyOf(info);
+  if (assetKey && persistedBlobAssetKeys.has(assetKey)) return null;
+  const mimeType =
+    info.format === 'xlsx'
+      ? XLSX_MIME_TYPE
+      : info.format === 'pptx'
+        ? PPTX_MIME_TYPE
+        : DOCX_MIME_TYPE;
+  const buffer = assetKey ? docxBinaryMemoryStore.get(assetKey) : undefined;
+  if (buffer) {
+    return { base64: arrayBufferToBase64(buffer), mimeType, assetKey };
   }
-  return project;
+  return info.originalPayload
+    ? { base64: info.originalPayload, mimeType, assetKey }
+    : null;
+}
+
+/** What the database holds of each file, so a save only sends what changed. */
+interface StoredFile {
+  info: ImportedFileInfo;
+  segments: readonly Segment[];
+}
+const storedFiles = new Map<string, Map<string, StoredFile>>();
+
+const sameSegments = (a: readonly Segment[], b: readonly Segment[]) =>
+  a.length === b.length && a.every((s, i) => s === b[i]);
+
+/** The stored project and its file rows, put together again. */
+function joinStoredFiles(
+  project: Project,
+  rows: NonNullable<LoadedProjectsPayload['files']>
+): Project {
+  if (!project.files) return project;
+  const stored = new Map<string, StoredFile>();
+  const files = project.files.map(({ id }) => {
+    const row = rows.find((r) => r.project_id === project.id && r.file_id === id);
+    if (!row) throw new Error(`Eksik dosya: ${id}`);
+    const info = JSON.parse(row.info_json) as ImportedFileInfo;
+    stored.set(id, { info, segments: JSON.parse(row.segments_json) as Segment[] });
+    return { id, info };
+  });
+  storedFiles.set(project.id, stored);
+  const segments = files.flatMap((f) => stored.get(f.id)!.segments);
+  return {
+    ...project,
+    files,
+    structuredSegments: segments,
+    sourceText: segments.map((s) => s.source).join('\n'),
+    targetText: segments.map((s) => s.target).join('\n'),
+  };
 }
 
 function readLocalProjects(): {
@@ -116,62 +181,62 @@ export async function saveProjectToStorage(
 ): Promise<void> {
   if (!isTauriRuntime()) return;
 
-  let blobBase64: string | null = null;
-  let blobFileName: string | null = null;
-  let blobMimeType: string | null = null;
-  let assetKeyToMark: string | null = null;
+  const { files } = project;
+  const mainInfo = files
+    ? files.find((f) => f.id === MAIN_FILE_ID)?.info
+    : project.importedFile;
+  const mainBlob = mainInfo ? unsavedBlob(mainInfo) : null;
+  const assetKeys = [mainBlob?.assetKey];
 
-  const isBinaryOffice =
-    project.importedFile?.format === 'docx' ||
-    project.importedFile?.format === 'xlsx' ||
-    project.importedFile?.format === 'pptx';
-  if (isBinaryOffice && project.importedFile) {
-    const assetKey =
-      project.importedFile.pptxAssetKey ??
-      project.importedFile.xlsxAssetKey ??
-      project.importedFile.docxAssetKey;
-    const officeMime =
-      project.importedFile.format === 'xlsx'
-        ? XLSX_MIME_TYPE
-        : project.importedFile.format === 'pptx'
-          ? PPTX_MIME_TYPE
-          : DOCX_MIME_TYPE;
-    if (
-      assetKey &&
-      !persistedBlobAssetKeys.has(assetKey) &&
-      docxBinaryMemoryStore.has(assetKey)
-    ) {
-      const buf = docxBinaryMemoryStore.get(assetKey)!;
-      blobBase64 = arrayBufferToBase64(buf);
-      blobFileName = project.importedFile.fileName;
-      blobMimeType = officeMime;
-      assetKeyToMark = assetKey;
-    } else if (project.importedFile.originalPayload) {
-      blobBase64 = project.importedFile.originalPayload;
-      blobFileName = project.importedFile.fileName;
-      blobMimeType = officeMime;
-      if (assetKey) assetKeyToMark = assetKey;
-    }
-  }
-
-  const serializable = stripBinaryOfficePayloadForJson(project);
-  const clearBlob = !isBinaryOffice;
-
-  await invoke('save_project', {
-    id: serializable.id,
-    name: serializable.name,
-    dataJson: JSON.stringify(serializable),
-    updatedAt: serializable.updatedAt || Date.now(),
-    sortOrder: sortOrder ?? null,
-    blobBase64,
-    blobFileName,
-    blobMimeType,
-    clearBlob,
+  const before = storedFiles.get(project.id);
+  const after = new Map<string, StoredFile>();
+  const fileWrites = (files ?? []).flatMap(({ id, info }) => {
+    const segments = segmentsOfFile(project.structuredSegments ?? [], id);
+    after.set(id, { info, segments });
+    const old = before?.get(id);
+    const infoChanged = old?.info !== info;
+    const segmentsChanged = !old || !sameSegments(old.segments, segments);
+    if (!infoChanged && !segmentsChanged) return [];
+    const blob = infoChanged && id !== MAIN_FILE_ID ? unsavedBlob(info) : null;
+    assetKeys.push(blob?.assetKey);
+    return {
+      fileId: id,
+      infoJson: infoChanged ? JSON.stringify(withoutBinaryPayload(info)) : null,
+      segmentsJson: segmentsChanged ? JSON.stringify(segments) : null,
+      blobBase64: blob?.base64 ?? null,
+    };
   });
 
-  if (assetKeyToMark) {
-    persistedBlobAssetKeys.add(assetKeyToMark);
-  }
+  const serializable = files
+    ? {
+        ...project,
+        // Everything else about the files is in their own rows
+        files: files.map(({ id }) => ({ id })),
+        structuredSegments: undefined,
+        sourceText: '',
+        targetText: '',
+      }
+    : project.importedFile
+      ? { ...project, importedFile: withoutBinaryPayload(project.importedFile) }
+      : project;
+
+  await invoke('save_project', {
+    id: project.id,
+    name: project.name,
+    dataJson: JSON.stringify(serializable),
+    updatedAt: project.updatedAt || Date.now(),
+    sortOrder: sortOrder ?? null,
+    blobBase64: mainBlob?.base64 ?? null,
+    blobFileName: mainBlob ? mainInfo!.fileName : null,
+    blobMimeType: mainBlob?.mimeType ?? null,
+    clearBlob: !mainInfo || !isBinaryFormat(mainInfo),
+    fileIds: files?.map((f) => f.id) ?? [],
+    fileWrites,
+  });
+
+  if (files) storedFiles.set(project.id, after);
+  else storedFiles.delete(project.id);
+  for (const key of assetKeys) if (key) persistedBlobAssetKeys.add(key);
 }
 
 export async function saveProjectsOrderToStorage(
@@ -190,14 +255,17 @@ export async function deleteProjectFromStorage(
 ): Promise<void> {
   if (!isTauriRuntime()) return;
   await invoke('delete_project', { projectId });
+  storedFiles.delete(projectId);
 }
 
 export async function loadProjectBlob(
-  projectId: string
+  projectId: string,
+  fileId: string = MAIN_FILE_ID
 ): Promise<ArrayBuffer | null> {
   if (!isTauriRuntime()) return null;
   const payload = await invoke<ProjectBlobPayload | null>('load_project_blob', {
     projectId,
+    fileId,
   });
   if (!payload?.data_base64) return null;
   return base64ToArrayBuffer(payload.data_base64);
@@ -217,7 +285,7 @@ export async function loadAllProjectsFromStorage(
     try {
       const proj = JSON.parse(rawJson) as Project;
       if (proj && typeof proj.id === 'string') {
-        parsedProjects.push(proj);
+        parsedProjects.push(joinStoredFiles(proj, payload.files ?? []));
       }
     } catch {
       // skip malformed rows rather than crashing startup

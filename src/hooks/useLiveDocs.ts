@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   addLiveDoc,
   deleteLiveDoc,
+  isDocVisible,
   listLiveDocs,
   searchLiveDocs,
   searchLiveDocsConcordance,
+  setLiveDocMemory,
   type LiveDoc,
   type LiveDocMatch,
 } from '../services/liveDocsService';
@@ -22,6 +24,8 @@ export interface AlignmentDraft {
   name: string;
   sourceLang: LanguageCode;
   targetLang: LanguageCode;
+  /** `null` = every project. */
+  memoryId: number | null;
   rows: AlignRow[];
   /** Earlier states, for undo. */
   history: AlignRow[][];
@@ -32,6 +36,8 @@ const MAX_UNDO = 100;
 interface UseLiveDocsOptions {
   activeSegment: Segment | null;
   concordanceQuery: string;
+  /** Memories the active project is linked to. */
+  memoryIds: readonly number[];
   sourceLang: LanguageCode;
   targetLang: LanguageCode;
   showToast: NotifyFn;
@@ -68,6 +74,7 @@ function useDebouncedMatches(
 export function useLiveDocs({
   activeSegment,
   concordanceQuery,
+  memoryIds,
   sourceLang,
   targetLang,
   showToast,
@@ -88,20 +95,26 @@ export function useLiveDocs({
     void refresh();
   }, [refresh]);
 
+  /** Whether the active project has any reference document at all. */
+  const hasVisible = useMemo(
+    () => documents.some((d) => isDocVisible(d, memoryIds)),
+    [documents, memoryIds]
+  );
+
   // `documents` changes with the corpus, so results follow it
-  const source = documents.length > 0 ? (activeSegment?.source.trim() ?? '') : '';
+  const source = hasVisible ? (activeSegment?.source.trim() ?? '') : '';
   const searchSegment = useCallback(
-    () => searchLiveDocs(source, 50, 5, sourceLang, targetLang),
+    () => searchLiveDocs(memoryIds, source, 50, 5, sourceLang, targetLang),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [source, sourceLang, targetLang, documents]
+    [memoryIds, source, sourceLang, targetLang, documents]
   );
   const matches = useDebouncedMatches(source ? searchSegment : null, 75);
 
-  const query = documents.length > 0 ? concordanceQuery.trim() : '';
+  const query = hasVisible ? concordanceQuery.trim() : '';
   const searchQuery = useCallback(
-    () => searchLiveDocsConcordance(query, 50, sourceLang, targetLang),
+    () => searchLiveDocsConcordance(memoryIds, query, 50, sourceLang, targetLang),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [query, sourceLang, targetLang, documents]
+    [memoryIds, query, sourceLang, targetLang, documents]
   );
   const concordance = useDebouncedMatches(query ? searchQuery : null, 100);
 
@@ -130,6 +143,7 @@ export function useLiveDocs({
         name: draft.name,
         sourceLang: draft.sourceLang,
         targetLang: draft.targetLang,
+        memoryId: draft.memoryId,
         pairs: draft.rows
           .filter(isCompletePair)
           .map((r) => ({ source_text: r.source, target_text: r.target })),
@@ -143,6 +157,18 @@ export function useLiveDocs({
       return false;
     }
   }, [draft, refresh, showToast]);
+
+  const setDocumentMemory = useCallback(
+    async (doc: LiveDoc, memoryId: number | null) => {
+      try {
+        await setLiveDocMemory(doc.id, memoryId);
+      } catch (err) {
+        showToast(messageOf(err, 'Belgenin belleği değiştirilemedi.'), 'error');
+      }
+      await refresh();
+    },
+    [refresh, showToast]
+  );
 
   const removeDocument = useCallback(
     async (doc: LiveDoc) => {
@@ -159,6 +185,7 @@ export function useLiveDocs({
 
   return {
     documents,
+    hasVisible,
     matches,
     concordance,
     draft,
@@ -166,6 +193,7 @@ export function useLiveDocs({
     editDraft,
     undoDraftEdit,
     saveDraft,
+    setDocumentMemory,
     removeDocument,
   };
 }

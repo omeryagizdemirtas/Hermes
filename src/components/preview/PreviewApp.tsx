@@ -4,7 +4,8 @@ import {
   connectPreviewChannel,
   type PreviewChannel,
 } from '../../services/previewChannel';
-import { groupIntoParagraphs, readingParts } from '../../utils/documentFlow';
+import { groupIntoParagraphs, joinBetween, readingParts } from '../../utils/documentFlow';
+import { textDir } from '../../utils/scripts';
 import {
   applyPreviewUpdate,
   type PreviewSegment,
@@ -50,7 +51,7 @@ const Paragraph = memo(
       <p className="hm-preview-paragraph py-2">
         {segments.map((segment, i) => (
           <span key={segment.id}>
-            {i > 0 && (segment.meta?.joinWithPrev ?? ' ')}
+            {i > 0 && joinBetween(segments[i - 1], segment)}
             <Sentence segment={segment} isActive={segment.id === activeId} />
           </span>
         ))}
@@ -167,13 +168,16 @@ export function PreviewApp() {
           {isLost
             ? 'Editöre bağlanılamadı'
             : activeIndex
-              ? `Segment ${activeIndex} / ${doc?.segments.length}`
+              ? // Numbers run on through the files of a project
+                doc?.segments[0].index === 1
+                ? `Segment ${activeIndex} / ${doc.segments.length}`
+                : `Segment ${activeIndex}`
               : 'Salt okunur'}
         </span>
       </header>
 
       {doc && doc.segments.length > 0 ? (
-        <main lang={doc.lang} className="hm-doc mx-auto w-full max-w-[72ch] px-6 pb-[50vh] pt-6">
+        <main lang={doc.lang} dir={textDir(doc.lang)} className="hm-doc mx-auto w-full max-w-[72ch] px-6 pb-[50vh] pt-6">
           {paragraphs.map((segments) => (
             <Paragraph
               key={segments[0].id}

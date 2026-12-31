@@ -27,6 +27,7 @@ import { isTauriRuntime } from '../services/tmService';
 import type { BackupApi } from '../hooks/useBackup';
 import { BackupPanel } from './BackupPanel';
 import { HermesLogo } from './HermesLogo';
+import { PreTranslateEngineSection } from './PreTranslateEngineSection';
 import { QaChecklistEditor } from './QaChecklistEditor';
 import { ShortcutSettingsPanel } from './ShortcutSettingsPanel';
 import { SpellDictionaryEditor } from './SpellDictionaryEditor';
@@ -42,6 +43,8 @@ import {
   type AiSuggestionMode,
   type AiToneProfile,
   type ApiKeyStatus,
+  type KeyOwner,
+  type PreTranslateEngine,
   type QaChecklistRule,
   type QaEditorSettings,
   type SettingsTab,
@@ -65,6 +68,7 @@ interface SettingsViewProps {
   aiSettings: AiSettings;
   geminiKeyStatus: ApiKeyStatus;
   localTokenStatus: ApiKeyStatus;
+  deeplKeyStatus: ApiKeyStatus;
   activeProjectLocalOnly: boolean;
   activeProjectName: string;
   qaEditorSettings: QaEditorSettings;
@@ -77,8 +81,8 @@ interface SettingsViewProps {
   shortcutConflicts: ShortcutConflict[];
   hasCustomShortcuts: boolean;
   onSaveAiSettings: (next: AiSettings) => void;
-  onSaveApiKey: (provider: AiProvider, key: string) => Promise<boolean>;
-  onDeleteApiKey: (provider: AiProvider) => Promise<void>;
+  onSaveApiKey: (provider: KeyOwner, key: string) => Promise<boolean>;
+  onDeleteApiKey: (provider: KeyOwner) => Promise<void>;
   onSaveQaEditor: (next: QaEditorSettings) => void;
   onSaveGlobalChecklistRules: (rules: QaChecklistRule[]) => void;
   onSaveProjectChecklistRules: (rules: QaChecklistRule[]) => void;
@@ -100,6 +104,7 @@ export function SettingsView({
   aiSettings,
   geminiKeyStatus,
   localTokenStatus,
+  deeplKeyStatus,
   activeProjectLocalOnly,
   activeProjectName,
   qaEditorSettings,
@@ -129,6 +134,10 @@ export function SettingsView({
   const isDesktop = isTauriRuntime();
 
   const [provider, setProvider] = useState<AiProvider>(aiSettings.provider);
+  const [preTranslateEngine, setPreTranslateEngine] = useState<PreTranslateEngine>(
+    aiSettings.preTranslateEngine
+  );
+  const [deeplKeyDraft, setDeeplKeyDraft] = useState('');
   const [aiEnabled, setAiEnabled] = useState(aiSettings.enabled);
   const [geminiModel, setGeminiModel] = useState(aiSettings.geminiModel);
   const [localBaseUrl, setLocalBaseUrl] = useState(aiSettings.localBaseUrl);
@@ -164,6 +173,7 @@ export function SettingsView({
 
   useEffect(() => {
     setProvider(aiSettings.provider);
+    setPreTranslateEngine(aiSettings.preTranslateEngine);
     setAiEnabled(aiSettings.enabled);
     setGeminiModel(aiSettings.geminiModel);
     setLocalBaseUrl(aiSettings.localBaseUrl);
@@ -182,6 +192,12 @@ export function SettingsView({
       ? localModel.trim().length > 0
       : geminiKeyStatus.hasKey || geminiKeyDraft.trim().length > 0;
 
+  const handleSaveDeeplKey = async () => {
+    const ok = await onSaveApiKey('deepl', deeplKeyDraft.trim());
+    if (ok) setDeeplKeyDraft('');
+    return ok;
+  };
+
   const handleSaveGeminiKeyNow = async () => {
     const trimmed = geminiKeyDraft.trim();
     if (!trimmed) {
@@ -199,6 +215,7 @@ export function SettingsView({
           setAiEnabled(true);
           onSaveAiSettings({
             provider,
+            preTranslateEngine,
             enabled: true,
             geminiModel,
             localBaseUrl: localBaseUrl.trim() || DEFAULT_LOCAL_LLM_BASE_URL,
@@ -224,6 +241,7 @@ export function SettingsView({
         setAiEnabled(false);
         onSaveAiSettings({
           provider,
+          preTranslateEngine,
           enabled: false,
           geminiModel,
           localBaseUrl: localBaseUrl.trim() || DEFAULT_LOCAL_LLM_BASE_URL,
@@ -314,6 +332,7 @@ export function SettingsView({
         hasGeminiKeyAfterSave = true;
       }
     }
+    if (deeplKeyDraft.trim()) await handleSaveDeeplKey();
     if (localTokenDraft.trim()) {
       const saved = await onSaveApiKey('local', localTokenDraft.trim());
       if (saved) {
@@ -330,6 +349,7 @@ export function SettingsView({
 
     onSaveAiSettings({
       provider,
+      preTranslateEngine,
       enabled: canEnable ? aiEnabled : false,
       geminiModel,
       localBaseUrl: cleanBaseUrl,
@@ -1459,6 +1479,16 @@ export function SettingsView({
                 </section>
               )}
 
+              <PreTranslateEngineSection
+                engine={preTranslateEngine}
+                onEngineChange={setPreTranslateEngine}
+                keyStatus={deeplKeyStatus}
+                keyDraft={deeplKeyDraft}
+                onKeyDraftChange={setDeeplKeyDraft}
+                onSaveKey={handleSaveDeeplKey}
+                onDeleteKey={() => onDeleteApiKey('deepl')}
+              />
+
               {/* AGT Tone Profile & Ghost-Text Suggestion Mode */}
               <section className="space-y-4 py-5">
                 <div>
@@ -1466,7 +1496,7 @@ export function SettingsView({
                     AGT ön çeviri üslubu ve öneri sunumu
                   </h3>
                   <p className="mt-0.5 text-meta text-fg-muted">
-                    Her AI ön çeviri isteği otomatik olarak en yakın 5 TM
+                    AI ile ön çeviride istek otomatik olarak en yakın 5 TM
                     eşleşmesini, aktif sözlükçe terimlerini, komşu segmentleri
                     ve seçili ton profilini enjekte eder.
                   </p>

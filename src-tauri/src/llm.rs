@@ -176,7 +176,7 @@ pub fn validate_request_policy(
     }
 }
 
-fn redact_secret(text: &str, secret: &str) -> String {
+pub(crate) fn redact_secret(text: &str, secret: &str) -> String {
     let trimmed = secret.trim();
     if text.is_empty() || trimmed.len() < 6 {
         return text.to_string();

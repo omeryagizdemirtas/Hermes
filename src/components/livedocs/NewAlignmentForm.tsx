@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { FileUp, X } from 'lucide-react';
 import type { AlignmentDraft } from '../../hooks/useLiveDocs';
-import { LANGUAGE_OPTIONS, type LanguageCode } from '../../types/qa';
+import { LANGUAGE_OPTIONS, type LanguageCode, type TmMemory } from '../../types/qa';
 import { alignSentences, type AlignSide } from '../../utils/liveAlign';
 import {
   alignmentProblem,
@@ -11,10 +11,13 @@ import {
   unitsFromFile,
   unitsFromText,
 } from '../../utils/referenceDocs';
+import { DocMemorySelect } from './DocMemorySelect';
 
 interface NewAlignmentFormProps {
   defaultSourceLang: LanguageCode;
   defaultTargetLang: LanguageCode;
+  memories: TmMemory[];
+  defaultMemoryId: number;
   onReady: (draft: AlignmentDraft) => void;
   onCancel: () => void;
 }
@@ -81,11 +84,14 @@ const withoutExtension = (name: string) => name.replace(/\.[^.]+$/, '');
 export function NewAlignmentForm({
   defaultSourceLang,
   defaultTargetLang,
+  memories,
+  defaultMemoryId,
   onReady,
   onCancel,
 }: NewAlignmentFormProps) {
   const [isBilingual, setIsBilingual] = useState(false);
   const [name, setName] = useState('');
+  const [memoryId, setMemoryId] = useState<number | null>(defaultMemoryId);
   const [langs, setLangs] = useState({
     source: defaultSourceLang,
     target: defaultTargetLang,
@@ -137,6 +143,7 @@ export function NewAlignmentForm({
         name: name.trim() || suggestedName || 'Yapıştırılan metin',
         sourceLang: langs.source,
         targetLang: langs.target,
+        memoryId,
         rows,
         history: [],
       });
@@ -251,6 +258,23 @@ export function NewAlignmentForm({
           className="hm-field mt-1 w-full"
         />
       </label>
+
+      <div className="max-w-md">
+        <label htmlFor="livedoc-memory" className="hm-label">
+          Bellek
+        </label>
+        <DocMemorySelect
+          id="livedoc-memory"
+          value={memoryId}
+          memories={memories}
+          onChange={setMemoryId}
+          className="mt-1 block w-full"
+        />
+        <p className="hm-help mt-1.5">
+          Belgeyi yalnızca bu belleğe bağlı projeler görür. Her projede kullanmak için
+          “Tüm projeler”i seçin.
+        </p>
+      </div>
 
       {error && (
         <p role="alert" className="hm-note hm-note-danger">

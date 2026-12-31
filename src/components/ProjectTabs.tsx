@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Lock, Plus, X } from 'lucide-react';
 import type { Project } from '../types/qa';
+import { hasSeveralFiles, onlyFileInfo, projectFiles } from '../utils/projectFiles';
 
 export interface ProjectTabsProps {
   projects: Project[];
@@ -64,7 +65,10 @@ export function ProjectTabs({
         {projects.map((project) => {
           const isActive = project.id === activeProjectId;
           const isEditing = editingId === project.id;
-          const formatTag = project.importedFile?.format;
+          const format = onlyFileInfo(project)?.format;
+          const fileTag = hasSeveralFiles(project)
+            ? `${projectFiles(project).length} dosya`
+            : format && `.${format}`;
 
           return (
             <div
@@ -109,9 +113,9 @@ export function ProjectTabs({
                 >
                   <span className="min-w-0 truncate">{project.name}</span>
 
-                  {formatTag && (
+                  {fileTag && (
                     <span className="shrink-0 text-meta font-normal text-fg-subtle">
-                      .{formatTag}
+                      {fileTag}
                     </span>
                   )}
 

@@ -518,7 +518,7 @@ export async function exportXlsxProject(
     buffer = base64ToArrayBuffer(info.originalPayload);
   }
   if (!buffer && isTauriRuntime()) {
-    const persisted = await loadProjectBlob(project.id);
+    const persisted = await loadProjectBlob(project.id, info.storedFileId);
     if (persisted) {
       buffer = persisted;
       if (assetKey) setDocxBinaryBuffer(assetKey, persisted);
@@ -636,7 +636,7 @@ export async function exportXlsxProject(
   const dotIdx = info.fileName.lastIndexOf('.');
   const base = dotIdx > 0 ? info.fileName.slice(0, dotIdx) : info.fileName;
 
-  return saveExportedFile(
+  return (options?.save ?? saveExportedFile)(
     `${base}-ceviri.xlsx`,
     outBytes,
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'

@@ -47,6 +47,7 @@ function Harness() {
     activeLocalOnly: true,
     aiSettings: DEFAULT_AI_SETTINGS,
     geminiKeyStatus: { hasKey: false, maskedHint: null },
+    deeplKeyStatus: { hasKey: false, maskedHint: null },
     qaEditorSettings: settings,
     globalChecklistRules: [],
     personalDictionary,

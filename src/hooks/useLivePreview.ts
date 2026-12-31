@@ -7,6 +7,7 @@ import {
 } from '../services/previewChannel';
 import { isTauriRuntime } from '../services/tmService';
 import type { Project, Segment } from '../types/qa';
+import { fileOfSegment, hasSeveralFiles, segmentsOfFile } from '../utils/projectFiles';
 import {
   diffPreview,
   toPreviewSegments,
@@ -40,14 +41,20 @@ export function useLivePreview(options: UseLivePreviewOptions) {
   const sendNow = useCallback(() => {
     timerRef.current = null;
     const now = latestRef.current;
+    // One document at a time: the file being worked on
+    const active = now.segments.find((s) => s.id === now.activeSegmentId);
+    const file = fileOfSegment(now.project, active ?? now.segments[0]);
+    const isPart = hasSeveralFiles(now.project) && file !== undefined;
     const doc: PreviewDoc = {
-      projectId: now.project.id,
-      title: now.project.name,
+      projectId: isPart ? `${now.project.id}/${file.id}` : now.project.id,
+      title: isPart ? file.info.fileName : now.project.name,
       lang: now.lang,
       theme: now.theme,
-      mdTemplate: now.project.importedFile?.mdTemplate,
+      mdTemplate: file?.info.mdTemplate,
       activeId: now.activeSegmentId,
-      segments: toPreviewSegments(now.segments),
+      segments: toPreviewSegments(
+        isPart ? segmentsOfFile(now.segments, file.id) : now.segments
+      ),
     };
     const update = diffPreview(sentRef.current, doc);
     if (!update) return;

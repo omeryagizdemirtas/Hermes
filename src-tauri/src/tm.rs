@@ -6,7 +6,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::State;
 
 use crate::db::DbPool;
-use crate::text_norm::{contains_turkish_specific_chars, normalize_for_search};
+use crate::text_norm::{
+    contains_turkish_specific_chars, is_unspaced, normalize_for_search, split_words,
+};
 
 const TM_FTS5_SCHEMA_VERSION: &str = "1";
 /// Holds everything saved before 2.1 and every project that has not chosen another.
@@ -224,7 +226,7 @@ pub(crate) fn resolve_effective_langs<'a>(
     (eff_src, eff_tgt)
 }
 
-fn table_has_column(conn: &Connection, table: &str, column: &str) -> Result<bool, String> {
+pub(crate) fn table_has_column(conn: &Connection, table: &str, column: &str) -> Result<bool, String> {
     let mut stmt = conn
         .prepare(&format!("PRAGMA table_info({table})"))
         .map_err(|e| format!("{table} sütun bilgisi okunamadı: {e}"))?;
@@ -243,7 +245,7 @@ fn table_has_column(conn: &Connection, table: &str, column: &str) -> Result<bool
     Ok(false)
 }
 
-fn sqlite_object_exists(conn: &Connection, obj_type: &str, name: &str) -> Result<bool, String> {
+pub(crate) fn sqlite_object_exists(conn: &Connection, obj_type: &str, name: &str) -> Result<bool, String> {
     let exists: Option<i64> = conn
         .query_row(
             "SELECT 1 FROM sqlite_master WHERE type = ?1 AND name = ?2 LIMIT 1",
@@ -538,6 +540,15 @@ pub(crate) fn build_fuzzy_fts5_query(query_norm: &str) -> Option<String> {
         let add_sub_trigrams = word_tokens.len() <= 2;
         for tok in &word_tokens {
             push_term(tok);
+            // A clause without spaces is one long token: any edit would lose it
+            if tok.chars().any(is_unspaced) {
+                let chars: Vec<char> = tok.chars().collect();
+                let windows = chars.len() - 2;
+                for i in (0..windows).step_by(windows.div_ceil(12)) {
+                    push_term(&chars[i..i + 3].iter().collect::<String>());
+                }
+                continue;
+            }
             // For 1–2 word queries, add start/mid/end 3-char chunks so single-word
             // typos (e.g. "kulanıcı" vs "kullanıcı") still recall via FTS5 trigram.
             if add_sub_trigrams {
@@ -719,10 +730,7 @@ impl PreparedFuzzyQuery {
         let mut q_word_counts: HashMap<String, usize> = HashMap::new();
         let mut q_word_total = 0usize;
 
-        for token in query_norm
-            .split(|c: char| !c.is_alphanumeric())
-            .filter(|s| !s.is_empty())
-        {
+        for token in split_words(&query_norm) {
             *q_word_counts.entry(token.to_string()).or_insert(0) += 1;
             q_word_total += 1;
         }
@@ -744,10 +752,7 @@ impl PreparedFuzzyQuery {
         let mut intersection = 0usize;
         self.used_word_counts.clear();
 
-        for token in candidate_norm
-            .split(|c: char| !c.is_alphanumeric())
-            .filter(|s| !s.is_empty())
-        {
+        for token in split_words(candidate_norm) {
             c_word_total += 1;
             if let Some(&avail) = self.q_word_counts.get(token) {
                 let used = self
@@ -1322,12 +1327,6 @@ fn shared_words(a: &[&str], b: &[&str]) -> (usize, usize) {
     let known: HashSet<&str> = b.iter().copied().collect();
     let shared: HashSet<&str> = a.iter().copied().filter(|w| known.contains(w)).collect();
     (run, shared.len())
-}
-
-fn split_words(norm: &str) -> Vec<&str> {
-    norm.split(|c: char| !c.is_alphanumeric())
-        .filter(|w| !w.is_empty())
-        .collect()
 }
 
 /// TM entries that share a phrase with the source, however different the rest is.
@@ -1952,7 +1951,7 @@ fn memory_err(e: rusqlite::Error) -> String {
 
 /// The memories a query may read, as the JSON array its `json_each` filter expects.
 /// Every read needs one: there is no "all memories", so nothing leaks by omission.
-fn memory_scope(memories: &[i64]) -> String {
+pub(crate) fn memory_scope(memories: &[i64]) -> String {
     let ids: Vec<String> = memories.iter().map(i64::to_string).collect();
     format!("[{}]", ids.join(","))
 }
@@ -1991,18 +1990,27 @@ pub fn backup_before_memories(db_path: &Path) -> Result<Option<PathBuf>, String>
     {
         return Ok(None);
     }
-    let backup = db_path.with_extension("before-2.1.db");
+    copy_aside_once(&conn, db_path, "before-2.1").map(Some)
+}
+
+/// Copies the open database next to itself as `<name>.<label>.db`, unless that exists.
+pub(crate) fn copy_aside_once(
+    conn: &Connection,
+    db_path: &Path,
+    label: &str,
+) -> Result<PathBuf, String> {
+    let backup = db_path.with_extension(format!("{label}.db"));
     if backup.exists() {
-        return Ok(Some(backup));
+        return Ok(backup);
     }
     // A half-written copy must never pass for a backup
-    let partial = db_path.with_extension("before-2.1.tmp");
+    let partial = db_path.with_extension(format!("{label}.tmp"));
     let _ = std::fs::remove_file(&partial);
     conn.execute("VACUUM INTO ?1", params![partial.to_string_lossy()])
         .map_err(|e| format!("Veritabanı yedeği alınamadı: {e}"))?;
     std::fs::rename(&partial, &backup)
         .map_err(|e| format!("Veritabanı yedeği alınamadı: {e}"))?;
-    Ok(Some(backup))
+    Ok(backup)
 }
 
 pub(crate) fn list_memories_inner(conn: &Connection) -> Result<Vec<TmMemory>, String> {
@@ -2308,6 +2316,28 @@ mod tests {
 
         let none = subsegment_search_inner(&conn, GENERAL, "  ", 30, None, None).expect("empty");
         assert!(none.is_empty());
+    }
+
+    #[test]
+    fn finds_an_edited_sentence_in_a_language_without_spaces() {
+        let mut conn = Connection::open_in_memory().expect("in-memory sqlite");
+        init_tm_schema_and_migrate(&mut conn).expect("schema");
+        upsert_entry_inner(
+            &conn,
+            GENERAL_MEMORY_ID,
+            "关闭窗口之前请先保存所有打开的文件。",
+            "Dosyayı kaydedin",
+            "P",
+            Some("ZH"),
+            Some("TR"),
+        )
+        .expect("upsert");
+
+        let query = "关闭程序之前请先保存所有打开的文件。";
+        let hits = fuzzy_search_inner(&conn, GENERAL, query, 60, 5, Some("ZH"), Some("TR"))
+            .expect("fuzzy");
+        assert_eq!(hits.len(), 1);
+        assert!((75..100).contains(&hits[0].score), "{}", hits[0].score);
     }
 
     #[test]

@@ -17,6 +17,8 @@ import {
   loadProjectBlob,
   setDocxBinaryBuffer,
 } from '../projectStorage';
+import { sentenceGap } from '../scripts';
+import { newDirection, setPptxDirection } from './textDirection';
 import { splitLineIntoSentences } from '../segmenter';
 
 const DRAWINGML_NS = 'http://schemas.openxmlformats.org/drawingml/2006/main';
@@ -55,7 +57,7 @@ function combineGroupTexts(
       acc =
         sep === '\n'
           ? `${acc.trimEnd()}\n${next.trimStart()}`
-          : `${acc.trimEnd()} ${next.trimStart()}`;
+          : `${acc.trimEnd()}${sentenceGap(acc, next)}${next.trimStart()}`;
     }
   }
   return acc;
@@ -487,7 +489,7 @@ export async function exportPptxProject(
     }
   }
   if (!buffer && isTauriRuntime()) {
-    const persisted = await loadProjectBlob(project.id);
+    const persisted = await loadProjectBlob(project.id, info.storedFileId);
     if (persisted) {
       buffer = persisted;
       if (info.pptxAssetKey) {
@@ -547,6 +549,8 @@ export async function exportPptxProject(
       if (!pEl) continue;
       const finalText = combineGroupTexts(group, emptySegmentPolicy);
       updateDrawingParagraph(doc, pEl, finalText);
+      const direction = newDirection(finalText, project.sourceLang, project.targetLang);
+      if (direction) setPptxDirection(pEl, direction);
     }
 
     zip.file(partPath, serializer.serializeToString(doc));
@@ -557,7 +561,7 @@ export async function exportPptxProject(
     mimeType: PPTX_MIME_TYPE,
   });
 
-  return saveExportedFile(
+  return (options?.save ?? saveExportedFile)(
     buildTranslatedFileName(info.fileName),
     outBytes,
     PPTX_MIME_TYPE

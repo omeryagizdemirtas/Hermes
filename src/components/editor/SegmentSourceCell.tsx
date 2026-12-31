@@ -1,4 +1,5 @@
 import { HighlightedSourceText } from '../HighlightedSourceText';
+import { textDir } from '../../utils/scripts';
 import type { SegmentRowProps } from './types';
 
 type SegmentSourceCellProps = Pick<
@@ -9,11 +10,12 @@ type SegmentSourceCellProps = Pick<
   | 'compactTags'
   | 'onInsertTerm'
   | 'onInsertTag'
->;
+> & { langIso: string };
 
 /** Source text with its file context (key path, unit ID, developer notes). */
 export function SegmentSourceCell({
   segment,
+  langIso,
   compiledGlossary,
   showInvisibles,
   compactTags,
@@ -62,7 +64,7 @@ export function SegmentSourceCell({
           {segment.meta.resxComment}
         </div>
       )}
-      <div>
+      <div lang={langIso} dir={textDir(langIso)}>
         {segment.source ? (
           <HighlightedSourceText
             text={segment.source}

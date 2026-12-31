@@ -96,12 +96,15 @@ export function useToast() {
 export interface UseQaAndAiOptions {
   activeProject: Project;
   segments: Segment[];
+  /** The selected file, or everything: what the AI works on and the list shows. */
+  viewSegments?: Segment[];
   glossaryTerms: GlossaryTerm[];
   sourceLang: LanguageCode;
   targetLang: LanguageCode;
   activeLocalOnly: boolean;
   aiSettings: AiSettings;
   geminiKeyStatus: ApiKeyStatus;
+  deeplKeyStatus: ApiKeyStatus;
   qaEditorSettings: QaEditorSettings;
   globalChecklistRules: QaChecklistRule[];
   personalDictionary?: string[];
@@ -126,12 +129,14 @@ export interface UseQaAndAiOptions {
 export function useQaAndAi({
   activeProject,
   segments,
+  viewSegments = segments,
   glossaryTerms,
   sourceLang,
   targetLang,
   activeLocalOnly,
   aiSettings,
   geminiKeyStatus,
+  deeplKeyStatus,
   qaEditorSettings,
   globalChecklistRules,
   personalDictionary = EMPTY_WORDS,
@@ -236,9 +241,16 @@ export function useQaAndAi({
     qaEditorSettings.checkSpelling,
   ]);
 
+  /** Findings of the selected file; the rules still compare it with the other files. */
+  const viewIssues = useMemo(() => {
+    if (viewSegments === segments) return activeQa.issues;
+    const shown = new Set(viewSegments.map((s) => s.id));
+    return activeQa.issues.filter((i) => shown.has(i.segmentId));
+  }, [activeQa.issues, segments, viewSegments]);
+
   const openQaCount = useMemo(
-    () => activeQa.issues.filter((i) => !i.applied && !i.ignored).length,
-    [activeQa.issues]
+    () => viewIssues.filter((i) => !i.applied && !i.ignored).length,
+    [viewIssues]
   );
 
   const effectiveToneProfile =
@@ -250,6 +262,10 @@ export function useQaAndAi({
       : geminiKeyStatus.hasKey;
   const isCloudBlockedByNda =
     activeLocalOnly && aiSettings.provider === 'gemini';
+  const usesDeepl = aiSettings.preTranslateEngine === 'deepl';
+  const isPreTranslateReady = usesDeepl ? deeplKeyStatus.hasKey : isActiveProviderReady;
+  const isPreTranslateBlockedByNda = usesDeepl ? activeLocalOnly : isCloudBlockedByNda;
+  const engineLabel = usesDeepl ? 'DeepL' : 'AGT';
 
   const updateActiveQa = useCallback(
     (updater: (state: ProjectQaState) => ProjectQaState) => {
@@ -465,7 +481,7 @@ export function useQaAndAi({
       setIsAiLoading(true);
       try {
         const aiIssues = await runGeminiQa(
-          segments,
+          viewSegments,
           glossaryTerms,
           aiSettings,
           sourceLang,
@@ -507,6 +523,7 @@ export function useQaAndAi({
     combinedChecklistRules,
     activeLocalOnly,
     segments,
+    viewSegments,
     glossaryTerms,
     qaEditorSettings,
     aiSettings,
@@ -523,16 +540,18 @@ export function useQaAndAi({
 
   const handlePreTranslateSegment = useCallback(
     async (segmentId: string) => {
-      if (isCloudBlockedByNda) {
+      if (isPreTranslateBlockedByNda) {
         showToast(
           'Bu proje NDA / Yalnızca Yerel Modda kilitli; bulut AI kullanılamaz. Ayarlar → AI & API sekmesinden Yerel LLM seçebilirsiniz.',
           'error'
         );
         return;
       }
-      if (!isActiveProviderReady) {
+      if (!isPreTranslateReady) {
         showToast(
-          aiSettings.provider === 'local'
+          usesDeepl
+            ? 'DeepL ön çevirisi için Ayarlar → AI & API sekmesinden API anahtarınızı kaydedin.'
+            : aiSettings.provider === 'local'
             ? 'Yerel LLM için Ayarlar → AI & API sekmesinden bir model adı belirtin.'
             : 'AI Ön Çeviri için Ayarlar → AI & API sekmesinden Gemini API anahtarını OS kasasına kaydedin.',
           'error'
@@ -583,7 +602,7 @@ export function useQaAndAi({
             }));
             if (activeProjectIdRef.current === projectIdAtStart) {
               showToast(
-                `Segment #${segmentNumber} için AGT önerisi hazır (Tab ile kabul edebilir veya yan panelden uygulayabilirsiniz).`,
+                `Segment #${segmentNumber} için ${engineLabel} önerisi hazır (Tab ile kabul edebilir veya yan panelden uygulayabilirsiniz).`,
                 'info'
               );
             }
@@ -601,7 +620,7 @@ export function useQaAndAi({
               return { ...prev, [projectIdAtStart]: nextProjMap };
             });
             showToast(
-              `Segment #${segmentNumber} AGT ile ön çevrildi (Makine Taslağı — onay bekliyor).`
+              `Segment #${segmentNumber} ${engineLabel} ile ön çevrildi (Makine Taslağı — onay bekliyor).`
             );
           }
         }
@@ -620,8 +639,10 @@ export function useQaAndAi({
       activeProject.id,
       activeProject.tmMemoryId,
       activeProject.tmReferenceIds,
-      isCloudBlockedByNda,
-      isActiveProviderReady,
+      isPreTranslateBlockedByNda,
+      isPreTranslateReady,
+    usesDeepl,
+    engineLabel,
       aiSettings,
       effectiveToneProfile,
       activeLocalOnly,
@@ -657,7 +678,7 @@ export function useQaAndAi({
         return { ...prev, [activeProject.id]: nextProjMap };
       });
       showToast(
-        `AGT önerisi Segment #${seg.index} içine Makine Taslağı olarak eklendi.`
+        `Öneri Segment #${seg.index} içine Makine Taslağı olarak eklendi.`
       );
     }
   );
@@ -686,16 +707,18 @@ export function useQaAndAi({
   }, []);
 
   const handlePreTranslateEmptySegments = useCallback(async () => {
-    if (isCloudBlockedByNda) {
+    if (isPreTranslateBlockedByNda) {
       showToast(
         'Bu proje NDA / Yalnızca Yerel Modda kilitli; bulut AI kullanılamaz. Ayarlar → AI & API sekmesinden Yerel LLM seçebilirsiniz.',
         'error'
       );
       return;
     }
-    if (!isActiveProviderReady) {
+    if (!isPreTranslateReady) {
       showToast(
-        aiSettings.provider === 'local'
+        usesDeepl
+          ? 'DeepL ön çevirisi için Ayarlar → AI & API sekmesinden API anahtarınızı kaydedin.'
+          : aiSettings.provider === 'local'
           ? 'Toplu Yerel LLM ön çeviri için Ayarlar → AI & API sekmesinden bir model adı belirtin.'
           : 'Toplu AI Ön Çeviri için Ayarlar → AI & API sekmesinden Gemini API anahtarını OS kasasına kaydedin.',
         'error'
@@ -703,7 +726,7 @@ export function useQaAndAi({
       return;
     }
 
-    const emptySegmentIds = segments
+    const emptySegmentIds = viewSegments
       .filter(
         (s) =>
           !s.locked &&
@@ -802,12 +825,12 @@ export function useQaAndAi({
         );
       } else if (skipped > 0) {
         showToast(
-          `${completed} segment AI ile ön çevrildi, ${skipped} segment yanıt hatası nedeniyle atlandı.`,
+          `${completed} segment ${usesDeepl ? 'DeepL' : 'AI'} ile ön çevrildi, ${skipped} segment yanıt hatası nedeniyle atlandı.`,
           completed > 0 ? 'info' : 'error'
         );
       } else {
         showToast(
-          `${completed} boş segment bağlamlı AI ile ön çevrildi (Taslak/AI).`
+          `${completed} boş segment ${usesDeepl ? 'DeepL' : 'bağlamlı AI'} ile ön çevrildi (Taslak/AI).`
         );
       }
     } catch (err) {
@@ -834,12 +857,14 @@ export function useQaAndAi({
     activeProject.id,
     activeProject.tmMemoryId,
     activeProject.tmReferenceIds,
-    isCloudBlockedByNda,
-    isActiveProviderReady,
+    isPreTranslateBlockedByNda,
+    isPreTranslateReady,
+    usesDeepl,
+    engineLabel,
     aiSettings,
     effectiveToneProfile,
     activeLocalOnly,
-    segments,
+    viewSegments,
     glossaryTerms,
     sourceLang,
     targetLang,
@@ -962,6 +987,7 @@ export function useQaAndAi({
 
   return {
     activeQa,
+    viewIssues,
     openQaCount,
     isAiLoading,
     translatingSegmentId,
@@ -969,6 +995,9 @@ export function useQaAndAi({
     batchProgress,
     isActiveProviderReady,
     isCloudBlockedByNda,
+    isPreTranslateReady,
+    isPreTranslateBlockedByNda,
+    usesDeepl,
     effectiveToneProfile,
     updateActiveQa,
     setProjectQa,

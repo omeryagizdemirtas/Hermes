@@ -444,7 +444,7 @@ export async function exportMarkdownProject(
   const dotIdx = info.fileName.lastIndexOf('.');
   const base = dotIdx > 0 ? info.fileName.slice(0, dotIdx) : info.fileName;
 
-  return saveExportedFile(
+  return (options?.save ?? saveExportedFile)(
     `${base}-ceviri.md`,
     content,
     'text/markdown;charset=utf-8'

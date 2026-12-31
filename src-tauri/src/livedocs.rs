@@ -9,7 +9,8 @@ use crate::db::DbPool;
 use crate::text_norm::{contains_turkish_specific_chars, normalize_for_search};
 use crate::tm::{
     PreparedFuzzyQuery, TmDiffPart, build_fuzzy_fts5_query, canonical_lang, compute_word_diff,
-    escape_fts5_phrase, escape_like_pattern, now_millis, resolve_effective_langs,
+    escape_fts5_phrase, escape_like_pattern, memory_scope, now_millis, resolve_effective_langs,
+    table_has_column,
 };
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
@@ -28,6 +29,8 @@ pub struct LiveDoc {
     pub target_lang: String,
     pub pair_count: i64,
     pub created_at: i64,
+    /// Only projects linked to this TM memory see the document; `None` = every project.
+    pub memory_id: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -61,7 +64,8 @@ pub fn init_livedocs_schema(conn: &mut Connection) -> Result<(), String> {
             source_lang TEXT NOT NULL,
             target_lang TEXT NOT NULL,
             pair_count INTEGER NOT NULL,
-            created_at INTEGER NOT NULL
+            created_at INTEGER NOT NULL,
+            memory_id INTEGER
         );
 
         CREATE TABLE IF NOT EXISTS livedocs_pairs (
@@ -95,7 +99,13 @@ pub fn init_livedocs_schema(conn: &mut Connection) -> Result<(), String> {
         END;
         ",
     )
-    .map_err(|e| format!("LiveDocs şeması oluşturulamadı: {e}"))
+    .map_err(|e| format!("LiveDocs şeması oluşturulamadı: {e}"))?;
+    // Documents from before 2.2 stay visible in every project
+    if !table_has_column(conn, "livedocs_documents", "memory_id")? {
+        conn.execute_batch("ALTER TABLE livedocs_documents ADD COLUMN memory_id INTEGER")
+            .map_err(|e| format!("LiveDocs şeması güncellenemedi: {e}"))?;
+    }
+    Ok(())
 }
 
 pub(crate) fn add_document_inner(
@@ -103,6 +113,7 @@ pub(crate) fn add_document_inner(
     name: &str,
     source_lang: &str,
     target_lang: &str,
+    memory_id: Option<i64>,
     pairs: &[LiveDocPair],
 ) -> Result<LiveDoc, String> {
     let name = name.trim();
@@ -120,9 +131,9 @@ pub(crate) fn add_document_inner(
         .map_err(|e| format!("LiveDocs kaydı başlatılamadı: {e}"))?;
     let created_at = now_millis();
     tx.execute(
-        "INSERT INTO livedocs_documents (name, source_lang, target_lang, pair_count, created_at)
-         VALUES (?1, ?2, ?3, 0, ?4)",
-        params![name, src_lang, tgt_lang, created_at],
+        "INSERT INTO livedocs_documents (name, source_lang, target_lang, pair_count, created_at, memory_id)
+         VALUES (?1, ?2, ?3, 0, ?4, ?5)",
+        params![name, src_lang, tgt_lang, created_at, memory_id],
     )
     .map_err(|e| format!("Referans belge kaydedilemedi: {e}"))?;
     let id = tx.last_insert_rowid();
@@ -173,13 +184,14 @@ pub(crate) fn add_document_inner(
         target_lang: tgt_lang,
         pair_count,
         created_at,
+        memory_id,
     })
 }
 
 pub(crate) fn list_documents_inner(conn: &Connection) -> Result<Vec<LiveDoc>, String> {
     let read = || -> rusqlite::Result<Vec<LiveDoc>> {
         conn.prepare_cached(
-            "SELECT id, name, source_lang, target_lang, pair_count, created_at
+            "SELECT id, name, source_lang, target_lang, pair_count, created_at, memory_id
              FROM livedocs_documents ORDER BY created_at DESC, id DESC",
         )?
         .query_map([], |row| {
@@ -190,11 +202,25 @@ pub(crate) fn list_documents_inner(conn: &Connection) -> Result<Vec<LiveDoc>, St
                 target_lang: row.get(3)?,
                 pair_count: row.get(4)?,
                 created_at: row.get(5)?,
+                memory_id: row.get(6)?,
             })
         })?
         .collect()
     };
     read().map_err(|e| format!("Referans belgeler okunamadı: {e}"))
+}
+
+pub(crate) fn set_document_memory_inner(
+    conn: &Connection,
+    document_id: i64,
+    memory_id: Option<i64>,
+) -> Result<bool, String> {
+    conn.execute(
+        "UPDATE livedocs_documents SET memory_id = ?1 WHERE id = ?2",
+        params![memory_id, document_id],
+    )
+    .map(|changed| changed > 0)
+    .map_err(|e| format!("Referans belgenin belleği değiştirilemedi: {e}"))
 }
 
 pub(crate) fn document_pairs_inner(
@@ -304,6 +330,7 @@ fn into_match(
 
 pub(crate) fn search_inner(
     conn: &Connection,
+    memories: &[i64],
     query: &str,
     min_score: u8,
     max_results: usize,
@@ -320,6 +347,7 @@ pub(crate) fn search_inner(
     }
     let src = canonical_lang(source_lang);
     let tgt = canonical_lang(target_lang);
+    let scope = memory_scope(memories);
 
     let run = || -> rusqlite::Result<Vec<LiveDocMatch>> {
         // Same sentence first: BM25 ranks long sentences below short ones
@@ -329,10 +357,11 @@ pub(crate) fn search_inner(
                  FROM livedocs_pairs p JOIN livedocs_documents d ON d.id = p.document_id
                  WHERE p.source_normalized = ?1
                  AND (?2 = '' OR d.source_lang = ?2) AND (?3 = '' OR d.target_lang = ?3)
+                 AND (d.memory_id IS NULL OR d.memory_id IN (SELECT value FROM json_each(?5)))
                  ORDER BY p.id DESC LIMIT ?4"
             ))?
             .query_map(
-                params![query_norm, src, tgt, max_results as i64],
+                params![query_norm, src, tgt, max_results as i64, scope],
                 read_candidate,
             )?
             .collect::<rusqlite::Result<_>>()?;
@@ -346,10 +375,11 @@ pub(crate) fn search_inner(
                      JOIN livedocs_documents d ON d.id = p.document_id
                      WHERE livedocs_fts MATCH ?1
                      AND (?2 = '' OR d.source_lang = ?2) AND (?3 = '' OR d.target_lang = ?3)
+                     AND (d.memory_id IS NULL OR d.memory_id IN (SELECT value FROM json_each(?5)))
                      ORDER BY f.rank LIMIT ?4"
                 ))?
                 .query_map(
-                    params![expr, src, tgt, FUZZY_CANDIDATE_LIMIT],
+                    params![expr, src, tgt, FUZZY_CANDIDATE_LIMIT, scope],
                     read_candidate,
                 )?
                 .collect::<rusqlite::Result<_>>()?;
@@ -382,6 +412,7 @@ pub(crate) fn search_inner(
 
 pub(crate) fn concordance_inner(
     conn: &Connection,
+    memories: &[i64],
     query: &str,
     max_results: usize,
     source_lang: Option<&str>,
@@ -396,7 +427,9 @@ pub(crate) fn concordance_inner(
     }
     let src = canonical_lang(source_lang);
     let tgt = canonical_lang(target_lang);
-    let langs = "(?3 = '' OR d.source_lang = ?3) AND (?4 = '' OR d.target_lang = ?4)";
+    let scope = memory_scope(memories);
+    let visible = "(?3 = '' OR d.source_lang = ?3) AND (?4 = '' OR d.target_lang = ?4)
+                     AND (d.memory_id IS NULL OR d.memory_id IN (SELECT value FROM json_each(?6)))";
 
     let run = || -> rusqlite::Result<Vec<LiveDocMatch>> {
         let long_enough = as_source.chars().count().min(as_target.chars().count()) >= 3;
@@ -409,7 +442,7 @@ pub(crate) fn concordance_inner(
                      JOIN livedocs_documents d ON d.id = p.document_id
                      WHERE livedocs_fts MATCH
                         '{{source_normalized}} : ' || ?1 || ' OR {{target_normalized}} : ' || ?2
-                     AND {langs}
+                     AND {visible}
                      ORDER BY d.id DESC, p.position LIMIT ?5"
                 ),
                 escape_fts5_phrase(&as_source),
@@ -423,7 +456,7 @@ pub(crate) fn concordance_inner(
                      FROM livedocs_pairs p JOIN livedocs_documents d ON d.id = p.document_id
                      WHERE (p.source_normalized LIKE ?1 ESCAPE '\\'
                          OR p.target_normalized LIKE ?2 ESCAPE '\\')
-                     AND {langs}
+                     AND {visible}
                      ORDER BY d.id DESC, p.position LIMIT ?5"
                 ),
                 format!("%{}%", escape_like_pattern(&as_source)),
@@ -432,7 +465,10 @@ pub(crate) fn concordance_inner(
         };
         let hits: Vec<Candidate> = conn
             .prepare_cached(&sql)?
-            .query_map(params![a, b, src, tgt, max_results as i64], read_candidate)?
+            .query_map(
+                params![a, b, src, tgt, max_results as i64, scope],
+                read_candidate,
+            )?
             .collect::<rusqlite::Result<_>>()?;
         hits.into_iter()
             .map(|c| into_match(conn, c, 0, Vec::new()))
@@ -458,10 +494,13 @@ pub async fn livedocs_add_document(
     name: String,
     source_lang: String,
     target_lang: String,
+    memory_id: Option<i64>,
     pairs: Vec<LiveDocPair>,
 ) -> Result<LiveDoc, String> {
     blocking(state, move |pool| {
-        pool.with_writer(|conn| add_document_inner(conn, &name, &source_lang, &target_lang, &pairs))
+        pool.with_writer(|conn| {
+            add_document_inner(conn, &name, &source_lang, &target_lang, memory_id, &pairs)
+        })
     })
     .await
 }
@@ -471,6 +510,18 @@ pub async fn livedocs_list_documents(
     state: State<'_, LiveDocsPool>,
 ) -> Result<Vec<LiveDoc>, String> {
     blocking(state, |pool| pool.with_reader(list_documents_inner)).await
+}
+
+#[tauri::command]
+pub async fn livedocs_set_document_memory(
+    state: State<'_, LiveDocsPool>,
+    document_id: i64,
+    memory_id: Option<i64>,
+) -> Result<bool, String> {
+    blocking(state, move |pool| {
+        pool.with_writer(|conn| set_document_memory_inner(conn, document_id, memory_id))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -498,6 +549,7 @@ pub async fn livedocs_delete_document(
 #[tauri::command]
 pub async fn livedocs_search(
     state: State<'_, LiveDocsPool>,
+    memory_ids: Vec<i64>,
     query: String,
     min_score: u8,
     limit: usize,
@@ -508,6 +560,7 @@ pub async fn livedocs_search(
         pool.with_reader(|conn| {
             search_inner(
                 conn,
+                &memory_ids,
                 &query,
                 min_score,
                 limit,
@@ -522,6 +575,7 @@ pub async fn livedocs_search(
 #[tauri::command]
 pub async fn livedocs_concordance(
     state: State<'_, LiveDocsPool>,
+    memory_ids: Vec<i64>,
     query: String,
     limit: usize,
     source_lang: Option<String>,
@@ -531,6 +585,7 @@ pub async fn livedocs_concordance(
         pool.with_reader(|conn| {
             concordance_inner(
                 conn,
+                &memory_ids,
                 &query,
                 limit,
                 source_lang.as_deref(),
@@ -571,6 +626,7 @@ mod tests {
             " Sözleşme.docx ",
             "en-US",
             "tr-TR",
+            None,
             &pairs(&[
                 ("The agreement starts today.", "Sözleşme bugün başlar."),
                 ("Deliveries go to Istanbul.", "Teslimatlar İSTANBUL'a yapılır."),
@@ -600,8 +656,8 @@ mod tests {
     #[test]
     fn an_empty_document_leaves_nothing_behind() {
         let mut conn = corpus();
-        assert!(add_document_inner(&mut conn, "Boş", "EN", "TR", &pairs(&[("a", "")])).is_err());
-        assert!(add_document_inner(&mut conn, " ", "EN", "TR", &pairs(&[("a", "b")])).is_err());
+        assert!(add_document_inner(&mut conn, "Boş", "EN", "TR", None, &pairs(&[("a", "")])).is_err());
+        assert!(add_document_inner(&mut conn, " ", "EN", "TR", None, &pairs(&[("a", "b")])).is_err());
         assert!(list_documents_inner(&conn).unwrap().is_empty());
     }
 
@@ -611,6 +667,7 @@ mod tests {
         contract(&mut conn);
         let hits = search_inner(
             &conn,
+            &[1],
             "Deliveries go to Ankara.",
             50,
             5,
@@ -633,7 +690,7 @@ mod tests {
         );
         assert!(!hit.diff.is_empty());
 
-        let first = search_inner(&conn, "the AGREEMENT starts today.", 50, 5, Some("EN"), None);
+        let first = search_inner(&conn, &[1], "the AGREEMENT starts today.", 50, 5, Some("EN"), None);
         let first = first.unwrap();
         assert_eq!(first[0].score, 100);
         assert!(first[0].previous.is_none());
@@ -644,7 +701,7 @@ mod tests {
         let mut conn = corpus();
         contract(&mut conn);
         let find = |q: &str| {
-            let hits = concordance_inner(&conn, q, 10, Some("EN"), Some("TR")).unwrap();
+            let hits = concordance_inner(&conn, &[1], q, 10, Some("EN"), Some("TR")).unwrap();
             hits.into_iter().map(|m| m.target_text).collect::<Vec<_>>()
         };
         // İ -> i and I -> ı in the Turkish text
@@ -668,11 +725,12 @@ mod tests {
             "Rapor",
             "TR",
             "EN",
+            None,
             &pairs(&[("ISPARTA İLİ IŞIK RAPORU", "Isparta light report")]),
         )
         .unwrap();
         let hits =
-            search_inner(&conn, "Isparta ili ışık raporu", 50, 5, Some("TR"), Some("EN")).unwrap();
+            search_inner(&conn, &[1], "Isparta ili ışık raporu", 50, 5, Some("TR"), Some("EN")).unwrap();
         assert_eq!(hits[0].score, 100);
     }
 
@@ -681,8 +739,54 @@ mod tests {
         let mut conn = corpus();
         contract(&mut conn);
         let q = "Fees are paid monthly.";
-        assert!(search_inner(&conn, q, 50, 5, Some("EN"), Some("DE")).unwrap().is_empty());
-        assert!(concordance_inner(&conn, q, 5, Some("DE"), Some("TR")).unwrap().is_empty());
+        assert!(search_inner(&conn, &[1], q, 50, 5, Some("EN"), Some("DE")).unwrap().is_empty());
+        assert!(concordance_inner(&conn, &[1], q, 5, Some("DE"), Some("TR")).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_bound_document_is_seen_only_through_its_memory() {
+        let mut conn = corpus();
+        let shared = contract(&mut conn);
+        let text = pairs(&[("Fees are paid monthly.", "Aidat her ay ödenir.")]);
+        let acme = add_document_inner(&mut conn, "Acme", "EN", "TR", Some(2), &text).unwrap();
+        assert_eq!((shared.memory_id, acme.memory_id), (None, Some(2)));
+
+        let q = "Fees are paid monthly.";
+        let seen = |conn: &Connection, memories: &[i64]| {
+            let ids = |hits: Vec<LiveDocMatch>| {
+                let mut ids: Vec<i64> = hits.iter().map(|m| m.document_id).collect();
+                ids.sort();
+                ids
+            };
+            let similar = ids(search_inner(conn, memories, q, 50, 9, None, None).unwrap());
+            let found = |t: &str| {
+                ids(concordance_inner(conn, memories, t, 9, Some("EN"), Some("TR")).unwrap())
+            };
+            assert_eq!(similar, found("monthly"));
+            // Shorter than a trigram takes another query
+            assert_eq!(similar, found("Fe"));
+            similar
+        };
+        assert_eq!(seen(&conn, &[1]), [shared.id]);
+        assert_eq!(seen(&conn, &[]), [shared.id]);
+        assert_eq!(seen(&conn, &[3, 2]), [shared.id, acme.id]);
+
+        assert!(set_document_memory_inner(&conn, shared.id, Some(1)).unwrap());
+        assert!(set_document_memory_inner(&conn, acme.id, None).unwrap());
+        assert!(!set_document_memory_inner(&conn, 99, None).unwrap());
+        assert_eq!(seen(&conn, &[2]), [acme.id]);
+        assert_eq!(seen(&conn, &[1, 2]), [shared.id, acme.id]);
+    }
+
+    #[test]
+    fn documents_from_before_2_2_stay_visible_everywhere() {
+        let mut conn = corpus();
+        contract(&mut conn);
+        conn.execute_batch("ALTER TABLE livedocs_documents DROP COLUMN memory_id").unwrap();
+        init_livedocs_schema(&mut conn).expect("upgrade");
+        assert_eq!(list_documents_inner(&conn).unwrap()[0].memory_id, None);
+        let hits = search_inner(&conn, &[7], "Fees are paid monthly.", 90, 3, None, None).unwrap();
+        assert_eq!(hits.len(), 1);
     }
 
     #[test]
@@ -694,13 +798,14 @@ mod tests {
             "Diğer",
             "EN",
             "TR",
+            None,
             &pairs(&[("Fees are paid yearly.", "Ücretler yıllık ödenir.")]),
         )
         .unwrap();
         assert!(delete_document_inner(&mut conn, doc.id).unwrap());
         assert!(!delete_document_inner(&mut conn, doc.id).unwrap());
 
-        let hits = concordance_inner(&conn, "Fees", 10, Some("EN"), Some("TR")).unwrap();
+        let hits = concordance_inner(&conn, &[1], "Fees", 10, Some("EN"), Some("TR")).unwrap();
         assert_eq!(sources(&hits), ["Fees are paid yearly."]);
         assert_eq!(hits[0].document_id, other.id);
         conn.execute(
@@ -731,7 +836,7 @@ mod tests {
             .unwrap();
         assert_eq!(tm_rows, 0);
         let found = corpus
-            .with_reader(|conn| search_inner(conn, "Fees are paid monthly.", 90, 3, None, None))
+            .with_reader(|conn| search_inner(conn, &[1], "Fees are paid monthly.", 90, 3, None, None))
             .unwrap();
         assert_eq!(found.len(), 1);
         drop((tm, corpus));
