@@ -109,7 +109,19 @@ describe('return package', () => {
       fileCount: 3,
       warnings: [],
     });
-    const zip = await unzip(result.content);
+    // Trados warns about names that are not marked as UTF-8 and about folder entries
+    const { content } = result;
+    const view = new DataView(content.buffer, content.byteOffset, content.byteLength);
+    const end = content.length - 22;
+    expect(view.getUint32(end, true)).toBe(0x06054b50);
+    expect(view.getUint16(end + 10, true)).toBe(4);
+    let at = view.getUint32(end + 16, true);
+    for (let i = 0; i < 4; i++) {
+      expect(view.getUint16(at + 8, true) & 0x0800).toBeTruthy();
+      expect(view.getUint16(view.getUint32(at + 42, true) + 6, true) & 0x0800).toBeTruthy();
+      at += 46 + [28, 30, 32].reduce((sum, o) => sum + view.getUint16(at + o, true), 0);
+    }
+    const zip = await unzip(content);
     expect(Object.values(zip.files).filter((f) => !f.dir).map((f) => f.name).sort()).toEqual([
       'Demo.sdlproj',
       'tr-TR/Guide.docx.sdlxliff',

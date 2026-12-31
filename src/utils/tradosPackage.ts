@@ -215,6 +215,30 @@ function toReturnProject(doc: Document, returned: ReadonlySet<string>): void {
   if (translator) root.setAttribute('PackageCreatedBy', translator);
 }
 
+/**
+ * Marks every name in the ZIP as UTF-8, as Trados does. The names are written that
+ * way already, but JSZip only says so when one has letters outside ASCII.
+ */
+function markNamesAsUtf8(zip: Uint8Array): Uint8Array {
+  const UTF8_NAMES = 0x0800;
+  const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+  const mark = (at: number) =>
+    view.setUint16(at, view.getUint16(at, true) | UTF8_NAMES, true);
+  // Without a comment, the end record is exactly the last 22 bytes
+  const end = zip.length - 22;
+  let at = view.getUint32(end + 16, true);
+  for (let left = view.getUint16(end + 10, true); left > 0; left--) {
+    mark(at + 8);
+    mark(view.getUint32(at + 42, true) + 6);
+    at +=
+      46 +
+      view.getUint16(at + 28, true) +
+      view.getUint16(at + 30, true) +
+      view.getUint16(at + 32, true);
+  }
+  return zip;
+}
+
 export interface ReturnPackage {
   fileName: string;
   content: Uint8Array;
@@ -255,7 +279,7 @@ export async function buildReturnPackage(
     );
     for (const w of res.warnings ?? []) warnings.push(`${file.info.fileName}: ${w}`);
     // Trados writes its files with a byte order mark
-    out.file(zipPath(file.info.packagePath!), `\uFEFF${xml}`);
+    out.file(zipPath(file.info.packagePath!), `\uFEFF${xml}`, { createFolders: false });
     if (file.info.packageFileGuid) returned.add(file.info.packageFileGuid);
   }
   toReturnProject(doc, returned);
@@ -266,7 +290,9 @@ export async function buildReturnPackage(
 
   return {
     fileName: `${tradosPackage.fileName.replace(/\.[^.]+$/, '')}.sdlrpx`,
-    content: await out.generateAsync({ type: 'uint8array', compression: 'DEFLATE' }),
+    content: markNamesAsUtf8(
+      await out.generateAsync({ type: 'uint8array', compression: 'DEFLATE' })
+    ),
     fileCount: files.length,
     warnings,
   };
