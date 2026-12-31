@@ -150,27 +150,34 @@ describe('return package', () => {
     expect(root.getAttribute('Guid')).toBe('project-1');
     expect(root.getAttribute('PackageGuid')).not.toBe('package-1');
     expect(root.getAttribute('PackageCreatedBy')).toBe('cevirmen');
-    const [task, other] = root.getElementsByTagName('ManualTask');
+    // Trados looks for every listed file, so the list must match what is inside
+    const listed = [...root.getElementsByTagName('LanguageFile')].map((f) =>
+      [...f.getElementsByTagName('FileVersion')].at(-1)!.getAttribute('PhysicalPath')
+    );
+    expect(listed).toEqual([
+      'tr-TR\\Guide.docx.sdlxliff',
+      'tr-TR\\Help.docx.sdlxliff',
+      'tr-TR\\Logo.docx.sdlxliff',
+    ]);
+    const [task, ...otherTasks] = root.getElementsByTagName('ManualTask');
+    expect(otherTasks).toHaveLength(0);
     expect(task.getAttribute('Status')).toBe('Completed');
     expect(
       [...task.getElementsByTagName('TaskFile')].every(
         (f) => f.getAttribute('Completed') === 'true'
       )
     ).toBe(true);
-    expect(other.getAttribute('Status')).toBe('Assigned');
   });
 
-  it('leaves a removed file unfinished', async () => {
+  it('takes a removed file off the list', async () => {
     const project = removeFileFromProject(await openProject(), 'f1');
     const { content, fileCount } = await buildReturnPackage(project, project.structuredSegments!);
     expect(fileCount).toBe(2);
     const zip = await unzip(content);
     expect(zip.file('tr-TR/Help.docx.sdlxliff')).toBeNull();
     const doc = parse(await zip.file('Demo.sdlproj')!.async('string'));
-    const help = [...doc.getElementsByTagName('TaskFile')].find((f) =>
-      f.getAttribute('LanguageFileGuid')?.includes('Help')
-    );
-    expect(help?.getAttribute('Completed')).toBe('false');
+    expect(doc.getElementsByTagName('TaskFile')).toHaveLength(2);
+    expect(doc.getElementsByTagName('ProjectFile')).toHaveLength(2);
   });
 
   it('counts what is unfinished, and files added later', async () => {

@@ -189,7 +189,10 @@ export function returnPackageState(project: Project, segments: readonly Segment[
   return { empty, unconfirmed, otherFiles: files.length - own.length };
 }
 
-/** Marks the project file as a return package with the given files finished. */
+/**
+ * Marks the project file as a return package with the given files finished. Trados
+ * looks for everything listed in it, so what is not sent back is taken off the list.
+ */
 function toReturnProject(doc: Document, returned: ReadonlySet<string>): void {
   const now = new Date().toISOString();
   const root = doc.documentElement;
@@ -198,7 +201,10 @@ function toReturnProject(doc: Document, returned: ReadonlySet<string>): void {
   );
   let translator = '';
   for (const task of getElementsByLocalName(doc, 'ManualTask')) {
-    if (packageTasks.size > 0 && !packageTasks.has(attr(task, 'Guid'))) continue;
+    if (packageTasks.size > 0 && !packageTasks.has(attr(task, 'Guid'))) {
+      task.remove();
+      continue;
+    }
     const taskFiles = getElementsByLocalName(task, 'TaskFile').filter((f) =>
       returned.has(attr(f, 'LanguageFileGuid'))
     );
@@ -208,6 +214,19 @@ function toReturnProject(doc: Document, returned: ReadonlySet<string>): void {
     task.setAttribute('PercentComplete', '100');
     task.setAttribute('CompletedAt', now);
     translator ||= attr(task, 'AssignedTo');
+  }
+  for (const languageFile of getElementsByLocalName(doc, 'LanguageFile')) {
+    if (!returned.has(attr(languageFile, 'Guid'))) languageFile.remove();
+  }
+  for (const projectFile of getElementsByLocalName(doc, 'ProjectFile')) {
+    if (getElementsByLocalName(projectFile, 'LanguageFile').length === 0) projectFile.remove();
+  }
+  for (const taskFile of getElementsByLocalName(doc, 'TaskFile')) {
+    if (!returned.has(attr(taskFile, 'LanguageFileGuid'))) taskFile.remove();
+  }
+  // Reports, memories and termbases stay with the agency
+  for (const name of ['AutomaticTask', 'CascadeEntryItem', 'Termbases']) {
+    for (const el of getElementsByLocalName(doc, name)) el.remove();
   }
   root.setAttribute('PackageType', 'ReturnPackage');
   root.setAttribute('PackageGuid', crypto.randomUUID());
