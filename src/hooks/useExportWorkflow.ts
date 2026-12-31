@@ -14,8 +14,13 @@ import {
   type EmptySegmentPolicy,
 } from '../utils/fileFormats';
 import { isTauriRuntime } from '../services/tmService';
-import { chooseExportFolder, saveToExportFolder } from '../utils/downloadUtils';
+import {
+  chooseExportFolder,
+  saveExportedFile,
+  saveToExportFolder,
+} from '../utils/downloadUtils';
 import { fileLabels, fileView, projectFiles, segmentsOfFile } from '../utils/projectFiles';
+import { buildReturnPackage, returnPackageState } from '../utils/tradosPackage';
 import { downloadMqmHtmlReport } from '../utils/mqmUtils';
 import { reconstructTargetText } from '../utils/segmenter';
 import type { NotifyFn } from './useAppSettings';
@@ -68,6 +73,40 @@ export function useExportWorkflow({
   const closeExportProblems = useCallback(() => setExportProblems([]), []);
   const [pendingEmptyExport, setPendingEmptyExport] =
     useState<PendingEmptyExport | null>(null);
+
+  /** What is unfinished in the return package the user asked for. */
+  const [pendingReturn, setPendingReturn] = useState<ReturnType<
+    typeof returnPackageState
+  > | null>(null);
+  const cancelReturnPackage = useCallback(() => setPendingReturn(null), []);
+
+  const createReturnPackage = useCallback(async () => {
+    setPendingReturn(null);
+    try {
+      const result = await buildReturnPackage(project, segments);
+      const res = await saveExportedFile(
+        result.fileName,
+        result.content,
+        'application/octet-stream'
+      );
+      if (!res.saved) return;
+      showToast(`Dönüş paketi kaydedildi (${result.fileCount} dosya).`);
+      setExportProblems(
+        result.warnings.map((message) => ({ fileName: result.fileName, message }))
+      );
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Dönüş paketi oluşturulamadı.',
+        'error'
+      );
+    }
+  }, [project, segments, showToast]);
+
+  const handleReturnPackage = useCallback(async () => {
+    const state = returnPackageState(project, segments);
+    if (state.empty + state.unconfirmed + state.otherFiles > 0) setPendingReturn(state);
+    else await createReturnPackage();
+  }, [project, segments, createReturnPackage]);
 
   const handleCopyTarget = useCallback(async () => {
     try {
@@ -374,6 +413,10 @@ export function useExportWorkflow({
     pendingEmptyExport,
     exportProblems,
     closeExportProblems,
+    pendingReturn,
+    cancelReturnPackage,
+    createReturnPackage,
+    handleReturnPackage,
     handleExportAllFiles,
     handleCopyTarget,
     handleDownloadOriginalFormat,

@@ -118,7 +118,8 @@ export function ImportExportView({
                 Desteklenen formatlar:{' '}
                 <span className="font-medium text-fg">
                   .docx, .xlsx, .pptx, .resx, .txt, .md, .srt, .json,
-                  .yaml / .yml, .po / .pot, .xliff / .sdlxliff / .mqxliff
+                  .yaml / .yml, .po / .pot, .xliff / .sdlxliff / .mqxliff,
+                  .sdlppx (Trados paketi)
                 </span>
                 . Birden çok dosyayı birlikte seçip tek projede toplayabilirsiniz.
               </p>

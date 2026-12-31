@@ -67,6 +67,7 @@ export const NO_SEGMENT_STATE = {
   segmentImageIds: {},
   lockedSegmentIds: {},
   segmentComments: {},
+  tradosPackage: undefined,
 } satisfies Partial<Project>;
 
 export function getLangIso(code: LanguageCode): string {

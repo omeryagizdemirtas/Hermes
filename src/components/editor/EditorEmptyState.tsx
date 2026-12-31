@@ -48,7 +48,7 @@ export function EditorEmptyState({
         </p>
         <p className="mx-auto mt-2 max-w-lg text-meta leading-relaxed text-fg-subtle">
           .docx, .xlsx, .pptx, .resx, .txt, .md, .srt, .json, .yaml / .yml, .po
-          / .pot, .xliff / .sdlxliff / .mqxliff
+          / .pot, .xliff / .sdlxliff / .mqxliff, .sdlppx
         </p>
       </div>
       <div className="mt-1 flex flex-wrap items-center justify-center gap-2">

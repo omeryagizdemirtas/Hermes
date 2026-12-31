@@ -255,7 +255,8 @@ function getSegMrkElements(container: Element | undefined): Element[] {
 }
 
 export async function importSdlXliffFile(
-  file: File
+  file: File,
+  options?: { allowEmpty?: boolean }
 ): Promise<ImportedProjectPayload> {
   const raw = (await file.text()).replace(/^\uFEFF/, '');
   if (!raw.trim()) {
@@ -365,7 +366,7 @@ export async function importSdlXliffFile(
     }
   });
 
-  if (segments.length === 0) {
+  if (segments.length === 0 && !options?.allowEmpty) {
     throw new Error(
       '.sdlxliff dosyasında çevrilebilir <seg-source> / <mrk mtype="seg"> segmenti bulunamadı.'
     );
@@ -383,6 +384,40 @@ export async function importSdlXliffFile(
     sourceText: segments.map((s) => s.source).join('\n'),
     targetText: segments.map((s) => s.target).join('\n'),
   };
+}
+
+const SDL_MATCH_ATTRS = [
+  'origin',
+  'origin-system',
+  'percent',
+  'struct-match',
+  'text-match',
+];
+
+/**
+ * Says where a changed translation comes from. The match it replaces moves into
+ * `<sdl:prev-origin>`, as Trados does, so it is not counted as that match any more.
+ */
+function setSdlOrigin(sdlSeg: Element, origin: 'interactive' | 'mt'): void {
+  const old = sdlSeg.getAttribute('origin');
+  if (old && old !== origin) {
+    const prev = sdlSeg.ownerDocument.createElementNS(
+      sdlSeg.namespaceURI,
+      sdlSeg.prefix ? `${sdlSeg.prefix}:prev-origin` : 'prev-origin'
+    );
+    for (const name of SDL_MATCH_ATTRS) {
+      const value = sdlSeg.getAttribute(name);
+      if (value !== null) prev.setAttribute(name, value);
+    }
+    for (const child of Array.from(sdlSeg.children)) {
+      // The identity belongs to the segment, whatever its translation is
+      if (child.getAttribute('key') !== 'SegmentIdentityHash') prev.appendChild(child);
+    }
+    sdlSeg.insertBefore(prev, sdlSeg.firstChild);
+  }
+  for (const name of SDL_MATCH_ATTRS) sdlSeg.removeAttribute(name);
+  sdlSeg.setAttribute('origin', origin);
+  if (origin === 'mt') sdlSeg.setAttribute('origin-system', 'Hermes');
 }
 
 export async function exportSdlXliffProject(
@@ -502,11 +537,17 @@ export async function exportSdlXliffProject(
               sdlSeg.setAttribute('conf', 'Unspecified');
             }
           } else if (isConfirmed) {
-            if (!wasConfirmed) {
+            // A sign-off was given to the old text
+            if (!wasConfirmed || !contentUnchanged) {
               sdlSeg.setAttribute('conf', 'Translated');
             }
           } else if (!contentUnchanged || wasConfirmed) {
             sdlSeg.setAttribute('conf', 'Draft');
+          }
+
+          if (!contentUnchanged && !isUntranslated) {
+            const isMachineDraft = group.some((s) => s.status === 'machine_draft');
+            setSdlOrigin(sdlSeg, isMachineDraft ? 'mt' : 'interactive');
           }
 
           if (isLocked) {
@@ -532,7 +573,10 @@ export async function exportSdlXliffProject(
     }
   }
 
-  const outXml = new XMLSerializer().serializeToString(doc);
+  const body = new XMLSerializer().serializeToString(doc);
+  const outXml = body.startsWith('<?xml')
+    ? body
+    : `<?xml version="1.0" encoding="utf-8"?>${body}`;
   const res = await (options?.save ?? saveExportedFile)(
     buildTranslatedName(info.fileName, 'sdlxliff'),
     outXml,

@@ -326,6 +326,21 @@ export interface ImportedFileInfo {
   txtTrailingNewline?: string;
   /** Set by `fileView` only: where the stored original of this file is. */
   storedFileId?: string;
+  /** v2.3.0 — place and ID of the file in the Trados package it came from. */
+  packagePath?: string;
+  packageFileGuid?: string;
+}
+
+/** v2.3.0 — what a return package needs of the `.sdlppx`, see `utils/tradosPackage.ts`. */
+export interface TradosPackage {
+  fileName: string;
+  /** The `.sdlproj` as a base64 ZIP: it is saved with every edit, so it has to be small. */
+  projectFileZip: string;
+  comment?: string;
+  /** Parts of the package Hermes does not open. */
+  memoryCount: number;
+  termbaseCount: number;
+  referenceCount: number;
 }
 
 /** v2.2.0 — one file of a multi-file project, see `utils/projectFiles.ts`. */
@@ -567,6 +582,8 @@ export interface Project {
   importedFile?: ImportedFileInfo;
   /** v2.2.0 — replaces `importedFile` when the project has several files. */
   files?: ProjectFile[];
+  /** v2.3.0 — set when the project was opened from a Trados package. */
+  tradosPackage?: TradosPackage;
   structuredSegments?: Segment[];
   // v1.3.0 — Project-level NDA / Local-Only lock (enforced in Rust network layer)
   localOnlyPolicy?: boolean;
