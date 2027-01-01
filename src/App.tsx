@@ -219,6 +219,7 @@ export default function App() {
     onAddFiles: (projectId, payloads) =>
       proj.addFiles(projectId, payloads, qa.syncQaAfterStructuralChange),
     onImagesDropped: handleImagesDropped,
+    onMemoriesChanged: tm.bumpTmVersion,
     showToast,
   });
 

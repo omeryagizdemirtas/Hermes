@@ -638,6 +638,48 @@ export async function renameTmMemory(id: number, name: string): Promise<void> {
   );
 }
 
+/**
+ * Puts the Trados memories of a package into one new memory, which the later files
+ * have the last word in. Null when they hold nothing in these languages.
+ */
+export async function importPackagedMemories(
+  wantedName: string,
+  files: readonly { fileName: string; read: () => Promise<Uint8Array> }[],
+  sourceLang: string,
+  targetLang: string
+): Promise<{ memory: TmMemory | null; failed: { fileName: string; message: string }[] }> {
+  const taken = new Set(
+    (await listTmMemories()).map((m) => normalizeForSearch(m.name, 'tr'))
+  );
+  const base = Array.from(wantedName.trim()).slice(0, 70).join('').trim();
+  let name = base;
+  // Two packages may share a name without being for the same client
+  for (let n = 2; taken.has(normalizeForSearch(name, 'tr')); n++) name = `${base} (${n})`;
+
+  const memory = await createTmMemory(name);
+  const failed: { fileName: string; message: string }[] = [];
+  for (const file of files) {
+    try {
+      await invoke<number>('tm_import_sdltm', await file.read(), {
+        headers: {
+          'memory-id': String(memory.id),
+          'source-lang': sourceLang,
+          'target-lang': targetLang,
+        },
+      });
+    } catch (err) {
+      failed.push({
+        fileName: file.fileName,
+        message: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+  const filled = (await listTmMemories()).find((m) => m.id === memory.id);
+  if (filled && filled.entry_count > 0) return { memory: filled, failed };
+  await deleteTmMemory(memory.id);
+  return { memory: null, failed };
+}
+
 /** Deletes the memory with all its entries. */
 export async function deleteTmMemory(id: number): Promise<void> {
   if (isTauriRuntime()) return invoke('tm_delete_memory', { id });

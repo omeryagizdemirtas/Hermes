@@ -337,7 +337,7 @@ export interface TradosPackage {
   /** The `.sdlproj` as a base64 ZIP: it is saved with every edit, so it has to be small. */
   projectFileZip: string;
   comment?: string;
-  /** Parts of the package Hermes does not open. */
+  /** Parts of the package that were not opened. */
   memoryCount: number;
   termbaseCount: number;
   referenceCount: number;

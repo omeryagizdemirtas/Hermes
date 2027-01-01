@@ -29,6 +29,13 @@ export interface TradosPackageProject {
   targetLang: LanguageCode;
   payloads: ImportedProjectPayload[];
   tradosPackage: TradosPackage;
+  /** Every memory of the package, for any language; the project's own ones last. */
+  memories: PackagedMemory[];
+}
+
+export interface PackagedMemory {
+  fileName: string;
+  read: () => Promise<Uint8Array>;
 }
 
 export interface OpenedTradosPackage {
@@ -101,8 +108,16 @@ export async function openTradosPackage(file: File): Promise<OpenedTradosPackage
     throw new Error(`"${file.name}" bir dönüş paketi; çeviri için gönderilen paketi açın.`);
   }
 
-  const countOf = (ext: string) =>
-    entries.filter((e) => e.name.toLowerCase().endsWith(ext)).length;
+  const withExtension = (ext: string) =>
+    entries.filter((e) => e.name.toLowerCase().endsWith(ext));
+  const depth = (e: JSZip.JSZipObject) => zipPath(e.name).split('/').length;
+  // A project memory (`Tm/de-DE/x.sdltm`) holds the translations chosen for this job
+  const memories = withExtension('.sdltm')
+    .sort((a, b) => depth(a) - depth(b))
+    .map((e) => ({
+      fileName: zipPath(e.name).split('/').pop()!,
+      read: () => e.async('uint8array'),
+    }));
   const files = listFiles(doc);
   const problems: OpenedTradosPackage['problems'] = [];
   const projects: TradosPackageProject[] = [];
@@ -154,12 +169,13 @@ export async function openTradosPackage(file: File): Promise<OpenedTradosPackage
       sourceLang,
       targetLang,
       payloads,
+      memories,
       tradosPackage: {
         fileName: file.name,
         projectFileZip,
         comment: attr(doc.documentElement, 'Comment').trim() || undefined,
-        memoryCount: countOf('.sdltm'),
-        termbaseCount: countOf('.sdltb'),
+        memoryCount: memories.length,
+        termbaseCount: withExtension('.sdltb').length,
         referenceCount: files.filter((f) => f.isReference).length,
       },
     });

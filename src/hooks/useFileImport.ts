@@ -28,6 +28,7 @@ import {
   pairForFiles,
   type LanguagePair,
 } from '../utils/fileLanguages';
+import { importPackagedMemories, isTauriRuntime } from '../services/tmService';
 import type { NotifyFn } from './useAppSettings';
 import { addFilesToProject, createFileIds, isFileProject } from '../utils/projectFiles';
 import { createProject, NO_SEGMENT_STATE } from '../utils/projectModel';
@@ -83,6 +84,8 @@ export interface UseFileImportOptions {
   onAddFiles: (projectId: string, payloads: ImportedProjectPayload[]) => void;
   /** Images are screenshots for the segment they were dropped on. */
   onImagesDropped: (files: File[], dropTarget: Element) => void;
+  /** A package brought a translation memory. */
+  onMemoriesChanged: () => void;
   showToast: NotifyFn;
 }
 
@@ -101,6 +104,7 @@ export function useFileImport({
   onSwitchToEditor,
   onAddFiles,
   onImagesDropped,
+  onMemoriesChanged,
   showToast,
 }: UseFileImportOptions) {
   const [txtImportMode, setTxtImportMode] =
@@ -214,7 +218,8 @@ export function useFileImport({
   const openAsProject = useEventCallback((
     payloads: ImportedProjectPayload[],
     pair: LanguagePair,
-    fromPackage?: TradosPackageProject
+    fromPackage?: TradosPackageProject,
+    packageMemoryId?: number
   ) => {
     const [first] = payloads;
     const ids = createFileIds(payloads.length);
@@ -237,7 +242,15 @@ export function useFileImport({
       const filled = { ...fillFiles(p), ...pair };
       if (!fromPackage) return filled;
       const { name, tradosPackage } = fromPackage;
-      return { ...filled, name, tradosPackage };
+      return {
+        ...filled,
+        name,
+        tradosPackage,
+        // Only read: what the translator confirms goes to their own memory
+        tmReferenceIds: packageMemoryId
+          ? [...(filled.tmReferenceIds ?? []), packageMemoryId]
+          : filled.tmReferenceIds,
+      };
     };
     const isEmpty =
       !isFileProject(activeProject) &&
@@ -252,6 +265,33 @@ export function useFileImport({
     }
     onHighlightSegment(first.segments[0]?.id ?? null);
   });
+
+  /**
+   * Takes the memories of a package in, and answers the new memory's ID. What could not
+   * be read stays counted in the project, as it does in the browser, which cannot read any.
+   */
+  const takeMemories = async (project: TradosPackageProject, failed: FileProblem[]) => {
+    if (project.memories.length === 0 || !isTauriRuntime()) return undefined;
+    showToast('Paketteki çeviri belleği okunuyor…', 'info');
+    try {
+      const result = await importPackagedMemories(
+        `${project.name} (ajans)`,
+        project.memories,
+        project.sourceLang,
+        project.targetLang
+      );
+      failed.push(...result.failed);
+      project.tradosPackage.memoryCount = result.failed.length;
+      if (result.memory) onMemoriesChanged();
+      return result.memory ?? undefined;
+    } catch (err) {
+      failed.push({
+        fileName: project.memories.map((m) => m.fileName).join(', '),
+        message: err instanceof Error ? err.message : String(err),
+      });
+      return undefined;
+    }
+  };
 
   /** Every target language of a package becomes a project of its own. */
   const openPackages = useEventCallback(async (packages: File[]) => {
@@ -269,10 +309,13 @@ export function useFileImport({
           failed.push(...skipped);
           for (const project of projects) {
             const { sourceLang, targetLang } = project;
-            openSeparately(project.payloads, { sourceLang, targetLang }, project);
+            const memory = await takeMemories(project, failed);
+            openSeparately(project.payloads, { sourceLang, targetLang }, project, memory?.id);
             const count = project.payloads.reduce((n, p) => n + p.segments.length, 0);
             showToast(
-              `"${project.name}" paketi açıldı: ${project.payloads.length} dosya, ${count} segment.`
+              `"${project.name}" paketi açıldı: ${project.payloads.length} dosya, ${count} segment${
+                memory ? `, ajans belleğinden ${memory.entry_count} kayıt` : ''
+              }.`
             );
             opened++;
           }
@@ -356,11 +399,12 @@ export function useFileImport({
   const openSeparately = (
     payloads: ImportedProjectPayload[],
     pair: LanguagePair,
-    fromPackage?: TradosPackageProject
+    fromPackage?: TradosPackageProject,
+    packageMemoryId?: number
   ) => {
     // Without a finished render the next file would still see the empty project and
     // take its place
-    flushSync(() => openAsProject(payloads, pair, fromPackage));
+    flushSync(() => openAsProject(payloads, pair, fromPackage, packageMemoryId));
   };
 
   const handlePickedFiles = useEventCallback((files: File[]) => {

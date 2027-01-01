@@ -25,6 +25,7 @@ function Harness() {
     onSwitchToEditor: () => {},
     onAddFiles: (id, payloads) => proj.addFiles(id, payloads, syncQa),
     onImagesDropped: () => {},
+    onMemoriesChanged: () => {},
     showToast,
   });
   return <input ref={files.fileImportInputRef} />;

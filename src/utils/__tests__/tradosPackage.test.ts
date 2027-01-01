@@ -59,6 +59,18 @@ describe('opening a Trados package', () => {
     });
   });
 
+  it('gives the memories, with the one made for the project last', async () => {
+    const zip = await JSZip.loadAsync(await tradosPackage());
+    zip.remove('Tm/Main.sdltm');
+    zip.file('Tm/tr-TR/Job.sdltm', 'job');
+    zip.file('Tm/Main.sdltm', 'main');
+    const bytes = await zip.generateAsync({ type: 'uint8array' });
+    const { projects } = await openTradosPackage(new File([bytes as BlobPart], 'a.sdlppx'));
+    const { memories } = projects[0];
+    expect(memories.map((m) => m.fileName)).toEqual(['Main.sdltm', 'Job.sdltm']);
+    expect(new TextDecoder().decode(await memories[1].read())).toBe('job');
+  });
+
   it('makes one project per target language', async () => {
     const { projects } = await open({ targets: ['tr-TR', 'de-DE'] });
     expect(projects.map((p) => [p.name, p.targetLang])).toEqual([
