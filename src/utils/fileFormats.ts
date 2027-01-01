@@ -1,3 +1,4 @@
+import { readXliffLanguages } from './fileLanguages';
 import type {
   ImportedFileFormat,
   Project,
@@ -81,6 +82,11 @@ export interface ImportTranslationOptions {
   xlsxOptions?: XlsxImportOptions;
 }
 
+const withLanguages = (payload: ImportedProjectPayload): ImportedProjectPayload => ({
+  ...payload,
+  languages: readXliffLanguages(payload.importedFile.originalPayload ?? ''),
+});
+
 export async function importTranslationFile(
   file: File,
   options?: ImportTranslationOptions
@@ -114,11 +120,11 @@ export async function importTranslationFile(
     case 'json':
       return importJsonFile(file);
     case 'xliff':
-      return importXliffFile(file);
+      return withLanguages(await importXliffFile(file));
     case 'sdlxliff':
-      return importSdlXliffFile(file);
+      return withLanguages(await importSdlXliffFile(file));
     case 'mqxliff':
-      return importMqXliffFile(file);
+      return withLanguages(await importMqXliffFile(file));
     case 'po':
       return importPoFile(file);
     case 'yaml':

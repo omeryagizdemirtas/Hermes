@@ -460,6 +460,7 @@ export default function App() {
       Boolean(fileImport.pendingTxtImport) ||
       Boolean(fileImport.pendingXlsxImport) ||
       Boolean(fileImport.pendingChoice) ||
+      Boolean(fileImport.pendingLanguages) ||
       fileImport.problems.length > 0 ||
       exportFlow.exportProblems.length > 0 ||
       Boolean(exportFlow.pendingReturn) ||
@@ -1018,6 +1019,37 @@ export default function App() {
           onChoose={fileImport.chooseImportMode}
         />
       )}
+
+      <ConfirmDialog
+        isOpen={fileImport.pendingLanguages !== null}
+        variant="warning"
+        title={
+          fileImport.pendingLanguages?.pair
+            ? 'Dosyanın dili projeden farklı'
+            : 'Dosyanın dili desteklenmiyor'
+        }
+        description={
+          <>
+            {fileImport.pendingLanguages?.pair && (
+              <p>Proje {fileImport.pendingLanguages.pair} dilinde.</p>
+            )}
+            <ul className="mt-1 list-disc space-y-1 pl-4">
+              {fileImport.pendingLanguages?.files.map((f, i) => (
+                <li key={i}>
+                  {f.fileName}: {f.languages}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-1">
+              Devam ederseniz çeviriler belleğe projenin dilleriyle kaydedilir; denetim ve AI
+              da bu dillere göre çalışır.
+            </p>
+          </>
+        }
+        confirmLabel="Yine de devam et"
+        onConfirm={() => fileImport.answerLanguages(true)}
+        onCancel={() => fileImport.answerLanguages(false)}
+      />
 
       {fileImport.problems.length > 0 && (
         <FileProblemsDialog

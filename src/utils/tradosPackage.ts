@@ -1,12 +1,12 @@
 import JSZip from 'jszip';
 import {
-  LANGUAGE_OPTIONS,
   type LanguageCode,
   type Project,
   type Segment,
   type TradosPackage,
 } from '../types/qa';
 import { arrayBufferToBase64, base64ToArrayBuffer } from './downloadUtils';
+import { findLanguageCode } from './fileLanguages';
 import { exportSdlXliffProject, importSdlXliffFile } from './formats/agencyXliff';
 import { getElementsByLocalName, type ImportedProjectPayload } from './formats/shared';
 import { fileView, projectFiles, segmentsOfFile } from './projectFiles';
@@ -49,12 +49,9 @@ const attr = (el: Element, name: string) => el.getAttribute(name) ?? '';
 const zipPath = (path: string) => path.replace(/\\/g, '/').replace(/^\/+/, '');
 
 function toLanguageCode(iso: string): LanguageCode {
-  const code = iso.split('-')[0].toUpperCase();
-  // ZH stands for simplified Chinese only
-  const isTraditional = /^zh-(hant|tw|hk|mo)/i.test(iso);
-  const known = isTraditional ? undefined : LANGUAGE_OPTIONS.find((l) => l.code === code);
+  const known = findLanguageCode(iso);
   if (!known) throw new Error(`Paketin dili (${iso}) Hermes'te desteklenmiyor.`);
-  return known.code;
+  return known;
 }
 
 interface PackageFile {
