@@ -392,7 +392,48 @@ function scanRange(
   }
 }
 
+/**
+ * Trados PerfectMatch copies a translation from an older file and gives its tags new
+ * random IDs: `<g id="5">` becomes `<g id="pm7d570a0a-…">`.
+ */
+const PERFECT_MATCH_TAG = /^<([a-z][a-z0-9-]*)\s[^<>]*?\bid=["']pm[0-9a-f]{8}-[0-9a-f-]{27}["'][^<>]*?(\/?)>$/i;
+
+/**
+ * Pairs the tags of a translation with those of its source, whatever their order.
+ * `renamed` maps PerfectMatch tags to the source tags they stand for; those are only
+ * taken from what no other tag of the translation matches.
+ */
+export function matchTags(
+  source: readonly string[],
+  target: readonly string[]
+): { missing: number[]; extra: number[]; renamed: Map<number, number> } {
+  const free = new Map<string, number[]>();
+  target.forEach((raw, i) => free.set(raw, [...(free.get(raw) ?? []), i]));
+  const missing: number[] = [];
+  source.forEach((raw, i) => {
+    if (free.get(raw)?.shift() === undefined) missing.push(i);
+  });
+
+  const renamed = new Map<number, number>();
+  const extra = [...free.values()].flat().sort((a, b) => a - b);
+  const unknown = extra.filter((i) => {
+    const copied = PERFECT_MATCH_TAG.exec(target[i]);
+    if (!copied) return true;
+    const at = missing.findIndex((s) => {
+      const own = /^<([a-z][a-z0-9-]*)\b[^<>]*?(\/?)>$/i.exec(source[s]);
+      return own !== null && own[1] === copied[1] && own[2] === copied[2];
+    });
+    if (at === -1) return true;
+    renamed.set(i, missing[at]);
+    missing.splice(at, 1);
+    return false;
+  });
+  return { missing, extra: unknown, renamed };
+}
+
 interface SourceTagNumbering {
+  /** Opening and self-closing tags in order, with their numbers. */
+  opening: { raw: string; num: number }[];
   /** Queue of assigned numbers per raw opening/self-closing tag string. */
   byRaw: Map<string, number[]>;
   /** Fallback number per raw tag string (when target has extra copies). */
@@ -441,12 +482,26 @@ function assignCompactLabels(
     }
   }
 
+  // A renamed tag shows the number of the source tag it stands for
+  const renamedNums = new Map<RawSpan, number>();
+  if (sourceNumbering) {
+    const { opening } = sourceNumbering;
+    const own = clean.filter((sp) => sp.kind === 'markup_open' || sp.kind === 'markup_self');
+    const { renamed } = matchTags(
+      opening.map((t) => t.raw),
+      own.map((sp) => sp.raw)
+    );
+    for (const [i, s] of renamed) renamedNums.set(own[i], opening[s].num);
+  }
+
   let nextAutoNum = sourceNumbering ? sourceNumbering.maxNumber + 1 : 1;
   const allocateNum = (sp: RawSpan): number => {
     if (sp.explicitNum !== undefined) {
       usedNumbers.add(sp.explicitNum);
       return sp.explicitNum;
     }
+    const renamedNum = renamedNums.get(sp);
+    if (renamedNum !== undefined) return renamedNum;
     if (sourceNumbering) {
       const q = sourceQueues.get(sp.raw);
       if (q && q.length > 0) {
@@ -462,11 +517,13 @@ function assignCompactLabels(
   };
 
   const openStack: Array<{ tagName: string; num: number }> = [];
+  const opening: SourceTagNumbering['opening'] = [];
   const recordedByRaw = new Map<string, number[]>();
   const fallbackByRaw = new Map<string, number>();
   let maxNumber = sourceNumbering?.maxNumber ?? 0;
 
   const recordNum = (raw: string, num: number) => {
+    opening.push({ raw, num });
     const arr = recordedByRaw.get(raw);
     if (arr) arr.push(num);
     else recordedByRaw.set(raw, [num]);
@@ -566,6 +623,7 @@ function assignCompactLabels(
   return {
     tokens,
     numbering: {
+      opening,
       byRaw: recordedByRaw,
       fallbackByRaw,
       maxNumber,
@@ -616,26 +674,13 @@ export function getMissingSourceTagIndices(
   source: string,
   target: string
 ): Set<number> {
-  const missing = new Set<number>();
   const sourceTokens = parseAtomicTags(source);
-  if (sourceTokens.length === 0) return missing;
-
-  const targetCounts = new Map<string, number>();
-  for (const t of parseAtomicTags(target)) {
-    targetCounts.set(t.raw, (targetCounts.get(t.raw) ?? 0) + 1);
-  }
-
-  for (let i = 0; i < sourceTokens.length; i++) {
-    const raw = sourceTokens[i].raw;
-    const rem = targetCounts.get(raw) ?? 0;
-    if (rem > 0) {
-      targetCounts.set(raw, rem - 1);
-    } else {
-      missing.add(i);
-    }
-  }
-
-  return missing;
+  if (sourceTokens.length === 0) return new Set();
+  const { missing } = matchTags(
+    sourceTokens.map((t) => t.raw),
+    parseAtomicTags(target).map((t) => t.raw)
+  );
+  return new Set(missing);
 }
 
 /**
