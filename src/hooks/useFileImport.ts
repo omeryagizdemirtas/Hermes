@@ -17,12 +17,18 @@ import {
   type XlsxWorkbookPreview,
 } from '../utils/formats/xlsxFormat';
 import {
+  isTradosPackage,
+  openTradosPackage,
+  type TradosPackageProject,
+} from '../utils/tradosPackage';
+import {
   describeFileLanguages,
   describePair,
   isOtherPair,
   pairForFiles,
   type LanguagePair,
 } from '../utils/fileLanguages';
+import { importPackagedMemories, isTauriRuntime } from '../services/tmService';
 import type { NotifyFn } from './useAppSettings';
 import { addFilesToProject, createFileIds, isFileProject } from '../utils/projectFiles';
 import { createProject, NO_SEGMENT_STATE } from '../utils/projectModel';
@@ -78,6 +84,8 @@ export interface UseFileImportOptions {
   onAddFiles: (projectId: string, payloads: ImportedProjectPayload[]) => void;
   /** Images are screenshots for the segment they were dropped on. */
   onImagesDropped: (files: File[], dropTarget: Element) => void;
+  /** A package brought a translation memory. */
+  onMemoriesChanged: () => void;
   showToast: NotifyFn;
 }
 
@@ -96,6 +104,7 @@ export function useFileImport({
   onSwitchToEditor,
   onAddFiles,
   onImagesDropped,
+  onMemoriesChanged,
   showToast,
 }: UseFileImportOptions) {
   const [txtImportMode, setTxtImportMode] =
@@ -208,7 +217,9 @@ export function useFileImport({
   /** Puts read files into the open project if it is empty, else into a new one. */
   const openAsProject = useEventCallback((
     payloads: ImportedProjectPayload[],
-    pair: LanguagePair
+    pair: LanguagePair,
+    fromPackage?: TradosPackageProject,
+    packageMemoryId?: number
   ) => {
     const [first] = payloads;
     const ids = createFileIds(payloads.length);
@@ -227,7 +238,20 @@ export function useFileImport({
             structuredSegments: first.segments,
             confirmedSegmentIds: first.confirmedSegmentIds ?? {},
           };
-    const fill = (p: Project): Project => ({ ...fillFiles(p), ...pair });
+    const fill = (p: Project): Project => {
+      const filled = { ...fillFiles(p), ...pair };
+      if (!fromPackage) return filled;
+      const { name, tradosPackage } = fromPackage;
+      return {
+        ...filled,
+        name,
+        tradosPackage,
+        // Only read: what the translator confirms goes to their own memory
+        tmReferenceIds: packageMemoryId
+          ? [...(filled.tmReferenceIds ?? []), packageMemoryId]
+          : filled.tmReferenceIds,
+      };
+    };
     const isEmpty =
       !isFileProject(activeProject) &&
       activeProject.sourceText.trim().length === 0 &&
@@ -242,7 +266,78 @@ export function useFileImport({
     onHighlightSegment(first.segments[0]?.id ?? null);
   });
 
-  const importFiles = useEventCallback(async (picked: File[], mode: ImportMode) => {
+  /**
+   * Takes the memories of a package in, and answers the new memory's ID. What could not
+   * be read stays counted in the project, as it does in the browser, which cannot read any.
+   */
+  const takeMemories = async (project: TradosPackageProject, failed: FileProblem[]) => {
+    if (project.memories.length === 0 || !isTauriRuntime()) return undefined;
+    showToast('Paketteki çeviri belleği okunuyor…', 'info');
+    try {
+      const result = await importPackagedMemories(
+        `${project.name} (ajans)`,
+        project.memories,
+        project.sourceLang,
+        project.targetLang
+      );
+      failed.push(...result.failed);
+      project.tradosPackage.memoryCount = result.failed.length;
+      if (result.memory) onMemoriesChanged();
+      return result.memory ?? undefined;
+    } catch (err) {
+      failed.push({
+        fileName: project.memories.map((m) => m.fileName).join(', '),
+        message: err instanceof Error ? err.message : String(err),
+      });
+      return undefined;
+    }
+  };
+
+  /** Every target language of a package becomes a project of its own. */
+  const openPackages = useEventCallback(async (packages: File[]) => {
+    if (isReadingRef.current) {
+      showToast('Önceki dosyalar hâlâ okunuyor.', 'info');
+      return;
+    }
+    isReadingRef.current = true;
+    const failed: FileProblem[] = [];
+    let opened = 0;
+    try {
+      for (const file of packages) {
+        try {
+          const { projects, problems: skipped } = await openTradosPackage(file);
+          failed.push(...skipped);
+          for (const project of projects) {
+            const { sourceLang, targetLang } = project;
+            const memory = await takeMemories(project, failed);
+            openSeparately(project.payloads, { sourceLang, targetLang }, project, memory?.id);
+            const count = project.payloads.reduce((n, p) => n + p.segments.length, 0);
+            showToast(
+              `"${project.name}" paketi açıldı: ${project.payloads.length} dosya, ${count} segment${
+                memory ? `, ajans belleğinden ${memory.entry_count} kayıt` : ''
+              }.`
+            );
+            opened++;
+          }
+        } catch (err) {
+          failed.push({
+            fileName: file.name,
+            message: err instanceof Error ? err.message : 'Paket açılamadı.',
+          });
+        }
+      }
+    } finally {
+      isReadingRef.current = false;
+    }
+    if (opened > 0) onSwitchToEditor();
+    setProblems(failed);
+  });
+
+  const importFiles = useEventCallback(async (all: File[], mode: ImportMode) => {
+    const packages = all.filter((f) => isTradosPackage(f.name));
+    // A package has its own languages and goes back on its own
+    if (packages.length > 0) await openPackages(packages);
+    const picked = all.filter((f) => !isTradosPackage(f.name));
     if (picked.length === 0) return;
     if (isReadingRef.current) {
       showToast('Önceki dosyalar hâlâ okunuyor.', 'info');
@@ -280,7 +375,7 @@ export function useFileImport({
       else if (mode === 'together') openAsProject(payloads, pairForFiles(payloads, current));
       else {
         for (const payload of payloads) {
-          openSeparately(payload, pairForFiles([payload], current));
+          openSeparately([payload], pairForFiles([payload], current));
         }
       }
       onSwitchToEditor();
@@ -301,14 +396,24 @@ export function useFileImport({
   });
 
   /** Lets the page take in one project before the next looks for an empty one. */
-  const openSeparately = (payload: ImportedProjectPayload, pair: LanguagePair) => {
+  const openSeparately = (
+    payloads: ImportedProjectPayload[],
+    pair: LanguagePair,
+    fromPackage?: TradosPackageProject,
+    packageMemoryId?: number
+  ) => {
     // Without a finished render the next file would still see the empty project and
     // take its place
-    flushSync(() => openAsProject([payload], pair));
+    flushSync(() => openAsProject(payloads, pair, fromPackage, packageMemoryId));
   };
 
   const handlePickedFiles = useEventCallback((files: File[]) => {
-    if (files.length > 1) setPendingChoice(files);
+    const loose = files.filter((f) => !isTradosPackage(f.name));
+    if (loose.length > 1) {
+      const packages = files.filter((f) => isTradosPackage(f.name));
+      if (packages.length > 0) void openPackages(packages);
+      setPendingChoice(loose);
+    }
     else void importFiles(files, 'together');
   });
 

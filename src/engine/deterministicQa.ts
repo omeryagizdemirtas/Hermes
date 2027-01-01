@@ -30,6 +30,7 @@ import {
   extractTags,
   maskTagsForNumberCheck,
 } from '../utils/tagUtils';
+import { matchTags } from '../utils/atomicTags';
 import {
   containsTurkishSpecificChars,
   findNormalizedWordMatches,
@@ -1242,19 +1243,12 @@ export function runDeterministicQa(
     const srcTags = extractTags(src);
     const tgtTags = extractTags(tgt);
     if (srcTags.length > 0 || tgtTags.length > 0) {
-      const tgtPool = tgtTags.map((t) => t.tag);
-      const missingTags: string[] = [];
-
-      for (const st of srcTags) {
-        const foundIdx = tgtPool.indexOf(st.tag);
-        if (foundIdx !== -1) {
-          tgtPool.splice(foundIdx, 1);
-        } else {
-          missingTags.push(st.tag);
-        }
-      }
-
-      const extraTags = tgtPool;
+      const { missing, extra } = matchTags(
+        srcTags.map((t) => t.tag),
+        tgtTags.map((t) => t.tag)
+      );
+      const missingTags = missing.map((i) => srcTags[i].tag);
+      const extraTags = extra.map((i) => tgtTags[i].tag);
       if (missingTags.length > 0 || extraTags.length > 0) {
         const parts: string[] = [];
         if (missingTags.length > 0) {

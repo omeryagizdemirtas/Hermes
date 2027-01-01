@@ -1,5 +1,14 @@
 import { useState } from 'react';
-import { ArrowDown, ArrowUp, Download, FolderDown, Plus, Trash2 } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Download,
+  FolderDown,
+  PackageCheck,
+  Plus,
+  Trash2,
+} from 'lucide-react';
+import type { TradosPackage } from '../types/qa';
 import type { FileSummary } from '../utils/projectFiles';
 import { ConfirmDialog } from './ConfirmDialog';
 
@@ -11,6 +20,20 @@ export interface ProjectFilesSectionProps {
   onRemoveFile: (fileId: string) => void;
   onExportFile: (fileId: string) => void;
   onExportAll: () => void;
+  /** Set when the project came from a Trados package. */
+  tradosPackage?: TradosPackage;
+  onReturnPackage: () => void;
+}
+
+/** "çeviri belleği, terimce": what is in the package but not in the project. */
+function unopenedParts(p: TradosPackage): string {
+  return [
+    p.memoryCount > 0 && `${p.memoryCount} çeviri belleği`,
+    p.termbaseCount > 0 && `${p.termbaseCount} terimce`,
+    p.referenceCount > 0 && `${p.referenceCount} başvuru dosyası`,
+  ]
+    .filter(Boolean)
+    .join(', ');
 }
 
 /** The files of the project: order, progress, export and removal. */
@@ -22,9 +45,12 @@ export function ProjectFilesSection({
   onRemoveFile,
   onExportFile,
   onExportAll,
+  tradosPackage,
+  onReturnPackage,
 }: ProjectFilesSectionProps) {
   const [removing, setRemoving] = useState<FileSummary | null>(null);
   const isMulti = files.length > 1;
+  const unopened = tradosPackage ? unopenedParts(tradosPackage) : '';
 
   return (
     <section aria-labelledby="project-files-title">
@@ -48,8 +74,29 @@ export function ProjectFilesSection({
               Tümünü dışa aktar
             </button>
           )}
+          {tradosPackage && (
+            <button type="button" onClick={onReturnPackage} className="hm-btn hm-btn-primary">
+              <PackageCheck aria-hidden="true" />
+              Dönüş paketi oluştur
+            </button>
+          )}
         </div>
       </div>
+
+      {tradosPackage && (
+        <div className="mb-2 max-w-prose space-y-1 text-meta leading-relaxed text-fg-secondary">
+          <p className="break-words">
+            <strong className="font-medium text-fg">{tradosPackage.fileName}</strong>{' '}
+            paketinden açıldı. Ajansa dönüş paketini (.sdlrpx) gönderin.
+            {unopened && ` Pakette Hermes'in açmadığı içerik var: ${unopened}.`}
+          </p>
+          {tradosPackage.comment && (
+            <p className="whitespace-pre-line break-words">
+              Ajansın notu: {tradosPackage.comment}
+            </p>
+          )}
+        </div>
+      )}
 
       <ul className="divide-y divide-line-subtle">
         {files.map((file, i) => (

@@ -57,7 +57,7 @@ import { getWorkMode } from './utils/revision';
 import { buildSegments } from './utils/segmenter';
 
 const IMPORT_ACCEPT =
-  '.docx,.xlsx,.pptx,.resx,.txt,.md,.markdown,.srt,.json,.yaml,.yml,.po,.pot,.xliff,.xlf,.sdlxliff,.mqxliff';
+  '.docx,.xlsx,.pptx,.resx,.txt,.md,.markdown,.srt,.json,.yaml,.yml,.po,.pot,.xliff,.xlf,.sdlxliff,.mqxliff,.sdlppx';
 
 export default function App() {
   // Navigation & layout shell state
@@ -219,6 +219,7 @@ export default function App() {
     onAddFiles: (projectId, payloads) =>
       proj.addFiles(projectId, payloads, qa.syncQaAfterStructuralChange),
     onImagesDropped: handleImagesDropped,
+    onMemoriesChanged: tm.bumpTmVersion,
     showToast,
   });
 
@@ -463,6 +464,7 @@ export default function App() {
       Boolean(fileImport.pendingLanguages) ||
       fileImport.problems.length > 0 ||
       exportFlow.exportProblems.length > 0 ||
+      Boolean(exportFlow.pendingReturn) ||
       Boolean(exportFlow.pendingEmptyExport),
     segmentCount: proj.segments.length,
     activeSegment: proj.activeSegment,
@@ -560,6 +562,11 @@ export default function App() {
         }
         fileCount={isMultiFile ? files.length : undefined}
         onExportAllFiles={() => void exportFlow.handleExportAllFiles()}
+        onReturnPackage={
+          proj.activeProject.tradosPackage
+            ? () => void exportFlow.handleReturnPackage()
+            : undefined
+        }
         runQaShortcut={settings.shortcutBindings.run_qa}
         onRunQa={() => void qa.handleRunQa()}
         onGeminiButtonClick={qa.handleGeminiButtonClick}
@@ -850,6 +857,8 @@ export default function App() {
                         onExportFile: (fileId) =>
                           void exportFlow.handleDownloadOriginalFormat(fileId),
                         onExportAll: () => void exportFlow.handleExportAllFiles(),
+                        tradosPackage: proj.activeProject.tradosPackage,
+                        onReturnPackage: () => void exportFlow.handleReturnPackage(),
                       }
                     : undefined
                 }
@@ -1058,6 +1067,34 @@ export default function App() {
           onClose={exportFlow.closeExportProblems}
         />
       )}
+
+      <ConfirmDialog
+        isOpen={exportFlow.pendingReturn !== null}
+        variant="warning"
+        title="Dönüş paketi yine de oluşturulsun mu?"
+        description={
+          <ul className="list-disc space-y-1 pl-4">
+            {Boolean(exportFlow.pendingReturn?.empty) && (
+              <li>{exportFlow.pendingReturn?.empty} segment çevrilmedi; boş gider.</li>
+            )}
+            {Boolean(exportFlow.pendingReturn?.unconfirmed) && (
+              <li>
+                {exportFlow.pendingReturn?.unconfirmed} segment onaylanmadı; Trados’ta
+                taslak görünür.
+              </li>
+            )}
+            {Boolean(exportFlow.pendingReturn?.otherFiles) && (
+              <li>
+                Projeye sonradan eklenen {exportFlow.pendingReturn?.otherFiles} dosya pakete
+                girmez.
+              </li>
+            )}
+          </ul>
+        }
+        confirmLabel="Dönüş paketi oluştur"
+        onConfirm={() => void exportFlow.createReturnPackage()}
+        onCancel={exportFlow.cancelReturnPackage}
+      />
 
       <PropagationChoiceModal
         request={proj.pendingPropagation}

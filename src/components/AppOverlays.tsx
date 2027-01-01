@@ -31,7 +31,7 @@ export function AppOverlays({
             </p>
             <p className="text-ui leading-relaxed text-fg-muted">
               docx, xlsx, pptx, resx, txt, md, srt, json, yaml, po, xliff,
-              sdlxliff, mqxliff
+              sdlxliff, mqxliff, sdlppx
             </p>
           </div>
         </div>

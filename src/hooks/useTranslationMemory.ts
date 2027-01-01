@@ -349,6 +349,7 @@ export function useTranslationMemory({
     tmCount,
     tmTotalCount,
     tmVersion,
+    bumpTmVersion,
     tmPhrases,
     fuzzyMatches,
     isSearchingFuzzy,

@@ -8,6 +8,7 @@ import {
   Download,
   FileCheck2,
   FolderDown,
+  PackageCheck,
   FileCode2,
   FileSpreadsheet,
   FileText,
@@ -54,6 +55,8 @@ interface HeaderProps {
   /** Number of files, when the project has several. */
   fileCount?: number;
   onExportAllFiles: () => void;
+  /** Set when the project came from a Trados package. */
+  onReturnPackage?: () => void;
   runQaShortcut?: string;
   onRunQa: () => void;
   onGeminiButtonClick: () => void;
@@ -137,6 +140,7 @@ export function Header({
   importedFormat,
   fileCount,
   onExportAllFiles,
+  onReturnPackage,
   runQaShortcut,
   onRunQa,
   onGeminiButtonClick,
@@ -322,6 +326,20 @@ export function Header({
                 role="menu"
                 className="hm-menu absolute right-0 z-40 mt-1 w-72"
               >
+                {onReturnPackage && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      onReturnPackage();
+                      setExportOpen(false);
+                    }}
+                    className="hm-menu-item font-semibold"
+                  >
+                    <PackageCheck aria-hidden="true" />
+                    <span>Trados dönüş paketi oluştur (.sdlrpx)</span>
+                  </button>
+                )}
                 {fileCount && (
                   <button
                     type="button"

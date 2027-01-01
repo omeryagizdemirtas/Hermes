@@ -353,6 +353,10 @@ function buildGuideSections(bindings: ShortcutBindings): GuideSectionConfig[] {
           title: 'Hepsini Dışa Aktarma',
           body: 'Dışa Aktar → Tüm dosyaları dışa aktar, her dosyayı kendi biçiminde seçtiğiniz klasöre yazar. Aynı adda bir dosya varsa üzerine yazılmaz, yeni dosyaya numara eklenir.',
         },
+        {
+          title: 'Trados Paketleri',
+          body: 'Ajanstan gelen .sdlppx paketini pencereye bırakın; dosyaları dil çiftiyle birlikte ayrı bir projede açılır. İş bitince Dışa Aktar → Trados dönüş paketi oluştur ile .sdlrpx dosyasını alıp ajansa gönderin. Çevrilmeyen segmentler boş, onaylanmayanlar taslak olarak gider. Paketteki çeviri belleği “(ajans)” adıyla ayrı bir bellek olarak eklenir ve projeye salt okunur bağlanır; onayladıklarınız kendi belleğinize kaydedilir. Terimce henüz açılmaz.',
+        },
       ],
     },
     {

@@ -7,6 +7,7 @@ mod livedocs;
 mod llm;
 mod preview;
 mod projects;
+mod sdltm;
 mod secrets;
 mod termbases;
 mod text_norm;
@@ -35,6 +36,7 @@ use projects::{
     backup_before_files, delete_project, init_project_tables, load_all_projects, load_project_blob, save_project,
     save_projects_order,
 };
+use sdltm::tm_import_sdltm;
 use secrets::{delete_api_key, get_api_key_status, has_api_key, save_api_key};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
@@ -198,6 +200,7 @@ pub fn run() {
             confirm_window_close,
             tm_upsert,
             tm_bulk_upsert,
+            tm_import_sdltm,
             tm_fuzzy_search,
             tm_search_fuzzy,
             tm_batch_best_scores,

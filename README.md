@@ -2,7 +2,7 @@
 
 **Çevirmenler için ücretsiz, hızlı ve tamamen yerel çalışan masaüstü çeviri (CAT) ve kalite kontrol (QA) aracı.**
 
-👉 **[Windows için İndir (v2.2.1)](https://github.com/omeryagizdemirtas/Hermes/releases/latest)**
+👉 **[Windows için İndir (v2.3.0)](https://github.com/omeryagizdemirtas/Hermes/releases/latest)**
 
 > *Not: Açık kaynaklı ve imzasız bir uygulama olduğu için Windows kurulumda uyarı gösterebilir — devam etmek için **Ek bilgi → Yine de çalıştır** adımlarını izleyin.*
 
@@ -27,6 +27,7 @@
 * **Müşteriye göre ayrı bellekler:** Her projenin bir ana belleği vardır; onaylanan çeviriler yalnızca oraya yazılır. Başka bellekler salt okunur referans olarak eklenip sıralanabilir. Öneriler, `F3` araması, öngörülü yazım, analiz ve AI örnekleri yalnızca projeye bağlı bellekleri görür. Eski kayıtlar `Genel` bellekte kalır, projeye göre başka belleğe taşınabilir.
 * **Ortak terimceler:** Müşteriye veya alana göre terimce açıp birden çok projeye bağlayın; bir düzeltme hepsinde geçerli olur. Çakışmada önce projenin kendi terimi, sonra listede üstte olan terimce kullanılır.
 * **Çok dosyalı projeler:** Farklı biçimlerdeki dosyaları tek projede toplayın. Editör hepsini tek listede ya da dosya dosya gösterir; tekrarlar, arama, QA ve AI ön çeviri bütün projede veya seçili dosyada çalışır. Analiz toplamı ve her dosyayı ayrı verir, dosyalar arası tekrarları bir kez tam sayar. **Tüm dosyaları dışa aktar** her dosyayı kendi biçiminde seçtiğiniz klasöre yazar ve var olan dosyaların üzerine yazmaz.
+* **Trados paketleri:** Ajanstan gelen `.sdlppx` paketini pencereye bırakın; dosyalar dil çiftiyle birlikte tek projede açılır. İş bitince **Dönüş paketi oluştur** ile ajansa göndereceğiniz `.sdlrpx` dosyasını alın. Masaüstü uygulamasında paketteki bellek (`.sdltm`) projeye salt okunur ayrı bir bellek olarak bağlanır. Terimce (`.sdltb`) henüz açılmaz.
 * **Otomatik yedekleme ve geri yükleme:** Projeler, bellekler, terimceler, ekran görüntüleri, LiveDocs ve ayarlar her gün tarihli bir klasöre kopyalanır (varsayılan `Belgeler\Hermes Yedekleri`). Son 7 gün ve önceki 4 haftanın birer yedeği tutulur. **Ayarlar → Yedekleme** sekmesinden geri yüklersiniz; önce şu anki durumun yedeği alınır. Yedekler şifrelenmez, API anahtarları yedeğe girmez.
 * **ISO 17100 çalışma modları:** `Çeviri | Revizyon | Son Okuma`. Revizyon değişiklikleri izler, tek tek ya da toplu kabul/ret sunar ve revizyon onayını çevirmen onayından ayrı tutar. Son Okuma hedef metni kesintisiz bir belge olarak gösterir; düzeltmeler aynı segmentlere ve belleğe yazılır.
 * **LiveDocs ve LiveAlign:** Eski çevirilerinizi (`.docx`, `.txt`, `.md`, `.srt`, yapıştırılan metin, `.tmx`, `.xliff`) çevrimdışı hizalayıp ana belleği kirletmeden ayrı bir SQLite deposunda saklayın. Benzer cümleler **Bağlam** panelinde ve `F3` aramasında, komşu cümleleriyle görünür. Her belge bir belleğe bağlanır: yalnızca o belleği kullanan projeler (ve AI bağlamı) görür; istenirse tüm projelere açılır.
@@ -42,7 +43,7 @@
 
 ## Kurulum
 
-1. [Son sürüm sayfasından](https://github.com/omeryagizdemirtas/Hermes/releases/latest) **`Hermes_2.2.1_x64-setup.exe`** dosyasını indirip kurun.
+1. [Son sürüm sayfasından](https://github.com/omeryagizdemirtas/Hermes/releases/latest) **`Hermes_2.3.0_x64-setup.exe`** dosyasını indirip kurun.
 2. Kurulum yapmadan kullanmak isterseniz taşınabilir **`hermes.exe`** dosyasını indirip doğrudan çalıştırabilirsiniz.
 
 ---

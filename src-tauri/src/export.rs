@@ -48,6 +48,7 @@ fn filter_for_extension(ext: &str) -> (&'static str, Vec<&'static str>) {
         "xliff" => ("XLIFF Çeviri Dosyası (*.xliff)", vec!["xliff", "xlf"]),
         "xlf" => ("XLIFF Çeviri Dosyası (*.xlf)", vec!["xlf", "xliff"]),
         "sdlxliff" => ("Trados SDLXLIFF Dosyası (*.sdlxliff)", vec!["sdlxliff"]),
+        "sdlrpx" => ("Trados Dönüş Paketi (*.sdlrpx)", vec!["sdlrpx"]),
         "mqxliff" => ("memoQ MQXLIFF Dosyası (*.mqxliff)", vec!["mqxliff"]),
         "tmx" => ("TMX Çeviri Belleği (*.tmx)", vec!["tmx"]),
         "tbx" => ("TBX Terimce Dosyası (*.tbx)", vec!["tbx"]),
@@ -211,7 +212,7 @@ mod tests {
     #[test]
     fn provides_specific_save_dialog_filters_for_all_supported_formats() {
         for ext in [
-            "xlsx", "pptx", "resx", "sdlxliff", "mqxliff", "po", "pot", "yaml", "yml", "xml",
+            "xlsx", "pptx", "resx", "sdlxliff", "sdlrpx", "mqxliff", "po", "pot", "yaml", "yml", "xml",
         ] {
             let (label, exts) = filter_for_extension(ext);
             assert_ne!(
