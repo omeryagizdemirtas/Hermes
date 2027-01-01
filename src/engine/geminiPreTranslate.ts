@@ -11,6 +11,7 @@ import {
   type Segment,
   type TmMatch,
 } from '../types/qa';
+import { isCutInTag, tagsForAi, tagsFromAi } from './aiTags';
 import { neighbourInFile } from '../utils/projectFiles';
 import { extractTags } from '../utils/tagUtils';
 import { matchGlossaryTermsForSource } from '../utils/turkishMorph';
@@ -360,7 +361,7 @@ export async function preTranslateSegmentWithContext({
     model: activeModel,
     localBaseUrl:
       settings.provider === 'local' ? settings.localBaseUrl : undefined,
-    prompt,
+    prompt: tagsForAi(prompt),
     localOnly: Boolean(localOnlyPolicy),
   });
 
@@ -374,8 +375,15 @@ export async function preTranslateSegmentWithContext({
     );
   }
 
+  const translation = tagsFromAi(result.translation.trim(), current.source);
+  if (isCutInTag(translation, current.source)) {
+    throw new Error(
+      'AI tam bir çeviri metni üretmedi: yanıt bir etiketin ortasında kesildi. Lütfen tekrar deneyin.'
+    );
+  }
+
   return {
-    translation: result.translation.trim(),
+    translation,
     tmMatchCount: tmMatches.length,
     glossaryTermCount: matchedApproved.length,
     toneProfile: effectiveTone,

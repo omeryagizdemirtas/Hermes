@@ -1,4 +1,5 @@
 import { invokeLlmSemanticQa } from '../services/llmService';
+import { isCutInTag, tagsForAi, tagsFromAi } from './aiTags';
 import {
   CATEGORY_LABELS,
   LANGUAGE_OPTIONS,
@@ -42,8 +43,8 @@ export function buildQaPrompt(
   const segmentsJson = JSON.stringify(
     batch.map((s) => ({
       segmentIndex: s.index,
-      source: s.source,
-      target: s.target,
+      source: tagsForAi(s.source),
+      target: tagsForAi(s.target),
     })),
     null,
     2
@@ -180,6 +181,11 @@ export async function runGeminiQa(
         ? rawSeverity
         : defaultSeverity;
 
+      const fix =
+        typeof item.suggestedFix === 'string'
+          ? tagsFromAi(item.suggestedFix.trim(), `${seg.source}\n${seg.target}`)
+          : '';
+
       collectedIssues.push({
         id: `ai-${issueSeq++}-${seg.index}`,
         segmentId: seg.id,
@@ -194,10 +200,7 @@ export async function runGeminiQa(
             : CATEGORY_LABELS[category],
         description:
           typeof item.description === 'string' ? item.description.trim() : '',
-        suggestedFix:
-          typeof item.suggestedFix === 'string' && item.suggestedFix.trim()
-            ? item.suggestedFix.trim()
-            : undefined,
+        suggestedFix: fix && !isCutInTag(fix, seg.target) ? fix : undefined,
       });
     }
   }
