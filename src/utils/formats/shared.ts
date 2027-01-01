@@ -18,8 +18,16 @@ const LEGACY_ENCODINGS: Record<string, string> = {
   AR: 'windows-1256',
 };
 
+/** Language codes as written in the file, such as `de-DE`. */
+export interface FileLanguages {
+  source?: string;
+  target?: string;
+}
+
 export interface ImportedProjectPayload {
   projectName: string;
+  /** Only for formats that name their languages. */
+  languages?: FileLanguages;
   importedFile: ImportedFileInfo;
   segments: Segment[];
   confirmedSegmentIds?: Record<string, boolean>;
