@@ -36,3 +36,7 @@ tokio = { version = "1", features = ["time", "rt", "rt-multi-thread"] }
 url = "2"
 quick-xml = "0.42"
 open = { version = "5", features = ["shellexecute-on-windows"] }
+
+# The speed tests measure searches, which an unoptimised SQLite does not show fairly
+[profile.dev.package.libsqlite3-sys]
+opt-level = 3
