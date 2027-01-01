@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import type {
   LanguageCode,
   Project,
@@ -15,6 +16,13 @@ import {
   type XlsxImportOptions,
   type XlsxWorkbookPreview,
 } from '../utils/formats/xlsxFormat';
+import {
+  describeFileLanguages,
+  describePair,
+  isOtherPair,
+  pairForFiles,
+  type LanguagePair,
+} from '../utils/fileLanguages';
 import type { NotifyFn } from './useAppSettings';
 import { addFilesToProject, createFileIds, isFileProject } from '../utils/projectFiles';
 import { createProject, NO_SEGMENT_STATE } from '../utils/projectModel';
@@ -40,6 +48,13 @@ export type ImportMode = 'together' | 'separate' | 'add';
 export interface FileProblem {
   fileName: string;
   message: string;
+}
+
+/** Files in other languages than the project they are about to go into. */
+export interface PendingLanguages {
+  /** The project's pair; undefined when every file gets a project of its own. */
+  pair?: string;
+  files: { fileName: string; languages: string }[];
 }
 
 /** Answers that also hold for the other files of the same type. */
@@ -94,6 +109,8 @@ export function useFileImport({
   const fileImportInputRef = useRef<HTMLInputElement | null>(null);
 
   const [pendingChoice, setPendingChoice] = useState<File[] | null>(null);
+  const [pendingLanguages, setPendingLanguages] = useState<PendingLanguages | null>(null);
+  const answerLanguagesRef = useRef<(goOn: boolean) => void>(() => {});
   const [problems, setProblems] = useState<FileProblem[]>([]);
   /** Whether the file picker was opened to add to the project. */
   const isAddingRef = useRef(false);
@@ -165,11 +182,37 @@ export function useFileImport({
     });
   };
 
+  /** Asks before files go into a project in other languages. False: the user cancelled. */
+  const confirmLanguages = async (
+    payloads: ImportedProjectPayload[],
+    mode: ImportMode,
+    current: LanguagePair
+  ): Promise<boolean> => {
+    const pair = mode === 'add' ? current : pairForFiles(payloads, current);
+    const others = payloads.filter((p) =>
+      isOtherPair(p, mode === 'separate' ? pairForFiles([p], current) : pair)
+    );
+    if (others.length === 0) return true;
+    setPendingLanguages({
+      pair: mode === 'separate' ? undefined : describePair(pair),
+      files: others.map((p) => ({
+        fileName: p.projectName,
+        languages: describeFileLanguages(p.languages!),
+      })),
+    });
+    return new Promise<boolean>((resolve) => {
+      answerLanguagesRef.current = resolve;
+    }).finally(() => setPendingLanguages(null));
+  };
+
   /** Puts read files into the open project if it is empty, else into a new one. */
-  const openAsProject = useEventCallback((payloads: ImportedProjectPayload[]) => {
+  const openAsProject = useEventCallback((
+    payloads: ImportedProjectPayload[],
+    pair: LanguagePair
+  ) => {
     const [first] = payloads;
     const ids = createFileIds(payloads.length);
-    const fill = (p: Project): Project =>
+    const fillFiles = (p: Project): Project =>
       payloads.length > 1
         ? {
             ...addFilesToProject(p, payloads, ids),
@@ -184,6 +227,7 @@ export function useFileImport({
             structuredSegments: first.segments,
             confirmedSegmentIds: first.confirmedSegmentIds ?? {},
           };
+    const fill = (p: Project): Project => ({ ...fillFiles(p), ...pair });
     const isEmpty =
       !isFileProject(activeProject) &&
       activeProject.sourceText.trim().length === 0 &&
@@ -193,7 +237,7 @@ export function useFileImport({
       onResetActiveQa();
     } else {
       // Another client's terms must not follow into this project
-      appendAndSelectProject(fill(createProject('', '', [], sourceLang, targetLang)));
+      appendAndSelectProject(fill(createProject('', '', [])));
     }
     onHighlightSegment(first.segments[0]?.id ?? null);
   });
@@ -207,6 +251,7 @@ export function useFileImport({
     isReadingRef.current = true;
     const files = [...picked].sort((a, b) => byName.compare(a.name, b.name));
     const targetId = activeProject.id;
+    const current: LanguagePair = { sourceLang, targetLang };
     const payloads: ImportedProjectPayload[] = [];
     const failed: FileProblem[] = [];
     const shared: SharedAnswers = {};
@@ -224,6 +269,7 @@ export function useFileImport({
           });
         }
       }
+      if (!(await confirmLanguages(payloads, mode, current))) return;
     } finally {
       isReadingRef.current = false;
     }
@@ -231,13 +277,23 @@ export function useFileImport({
     if (payloads.length > 0) {
       const count = payloads.reduce((sum, p) => sum + p.segments.length, 0);
       if (mode === 'add') onAddFiles(targetId, payloads);
-      else if (mode === 'together') openAsProject(payloads);
-      else for (const payload of payloads) await openSeparately(payload);
+      else if (mode === 'together') openAsProject(payloads, pairForFiles(payloads, current));
+      else {
+        for (const payload of payloads) {
+          openSeparately(payload, pairForFiles([payload], current));
+        }
+      }
       onSwitchToEditor();
+      const pair = pairForFiles(payloads, current);
+      // Said only when the file changed the languages, so it does not go unnoticed
+      const change =
+        mode === 'together' && describePair(pair) !== describePair(current)
+          ? `, ${describePair(pair)}`
+          : '';
       showToast(
         payloads.length === 1
-          ? `"${payloads[0].projectName}" içe aktarıldı (${count} segment).`
-          : `${payloads.length} dosya içe aktarıldı (${count} segment).`
+          ? `"${payloads[0].projectName}" içe aktarıldı (${count} segment${change}).`
+          : `${payloads.length} dosya içe aktarıldı (${count} segment${change}).`
       );
     }
     if (failed.length === 1 && files.length === 1) showToast(failed[0].message, 'error');
@@ -245,9 +301,10 @@ export function useFileImport({
   });
 
   /** Lets the page take in one project before the next looks for an empty one. */
-  const openSeparately = async (payload: ImportedProjectPayload) => {
-    openAsProject([payload]);
-    await new Promise((resolve) => setTimeout(resolve, 0));
+  const openSeparately = (payload: ImportedProjectPayload, pair: LanguagePair) => {
+    // Without a finished render the next file would still see the empty project and
+    // take its place
+    flushSync(() => openAsProject([payload], pair));
   };
 
   const handlePickedFiles = useEventCallback((files: File[]) => {
@@ -272,6 +329,7 @@ export function useFileImport({
     []
   );
   const cancelXlsxImport = useCallback(() => answerXlsxRef.current(null), []);
+  const answerLanguages = useCallback((goOn: boolean) => answerLanguagesRef.current(goOn), []);
   const closeProblems = useCallback(() => setProblems([]), []);
 
   const handleFileInputChange = useEventCallback(
@@ -349,6 +407,8 @@ export function useFileImport({
     cancelXlsxImport,
     pendingChoice,
     chooseImportMode,
+    pendingLanguages,
+    answerLanguages,
     problems,
     closeProblems,
     triggerAddFiles,
